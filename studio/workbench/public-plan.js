@@ -17,7 +17,7 @@ function prompt(intent,contract={}){
 function expand(reply){
  if(typeof reply!=='string'||reply.length>12000)fail('Neispravan odgovor modela.');
  let raw=reply.trim(),fence=raw.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i);if(fence)raw=fence[1].trim();
- let p;try{p=JSON.parse(raw);}catch{fail('Qwen nije vratio kompletan JSON.');}
+ let p;try{p=JSON.parse(raw);}catch{fail('CLEA nije završila prijedlog.');}
  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).sort().join(',')!=='e,s,v')fail('Plan mora sadržavati samo v, e, s.');
  const state=list(p.v,32).map(row=>{const [id,value]=tuple(row,2);const type=typeof value==='string'?'Text':typeof value==='number'&&Number.isFinite(value)?'Number':typeof value==='boolean'?'Boolean':null;if(!type||typeof value==='string'&&value.length>800)fail('Neispravan početni podatak.');return {name:name(id),type,value};});
  const events=list(p.e,32).map(row=>{const [id,steps]=tuple(row,2);return {name:name(id),steps:list(steps,32).map(step=>{const [target,expr]=tuple(step,2);return {op:'set',target:name(target),expression:str(expr)};})};});
@@ -30,7 +30,7 @@ async function requestText(question,{endpoint='https://voting-crafty-protegee.ng
  const response=await fetch(endpoint+'/chat/stream',{method:'POST',headers,body:JSON.stringify({question}),credentials:'omit',cache:'no-store',redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(240000)]):AbortSignal.timeout(240000)});
  if(!response.ok||!response.body||!response.headers.get('content-type')?.includes('application/x-ndjson'))fail('Qwen servis nije dostupan ('+response.status+').');
  const reader=response.body.getReader(),decoder=new TextDecoder();let carry='',reply='',done=false;
- try{while(!done){const part=await reader.read();if(part.done)break;carry+=decoder.decode(part.value,{stream:true});if(carry.length>65536)fail('Prevelik odgovor.');const lines=carry.split('\n');carry=lines.pop()||'';for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.type==='status')onStatus(e.message);else if(e.type==='delta'){if(typeof e.text!=='string'||reply.length+e.text.length>12000)fail('Prevelik plan.');reply+=e.text;onStatus('Qwen sastavlja plan · '+reply.length+' znakova');}else if(e.type==='error')fail(e.message||'Qwen nije završio prijedlog.');else if(e.type==='done'){done=true;break;}}}}finally{await reader.cancel().catch(()=>{});}
+ try{while(!done){const part=await reader.read();if(part.done)break;carry+=decoder.decode(part.value,{stream:true});if(carry.length>65536)fail('Prevelik odgovor.');const lines=carry.split('\n');carry=lines.pop()||'';for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.type==='status')onStatus(e.message);else if(e.type==='delta'){if(typeof e.text!=='string'||reply.length+e.text.length>12000)fail('Prevelik plan.');reply+=e.text;onStatus('CLEA sastavlja plan · '+reply.length+' znakova');}else if(e.type==='error')fail(e.message||'CLEA nije završila prijedlog.');else if(e.type==='done'){done=true;break;}}}}finally{await reader.cancel().catch(()=>{});}
  if(!done||!reply.trim())fail('Model nije završio plan.');
  return {reply,modelProfile:'qwen3.5-9b-q4_k_m'};
 }
