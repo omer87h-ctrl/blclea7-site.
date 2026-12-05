@@ -19,3 +19,6 @@ sense/vendor/ocr/** -text
 release/native-core-0422/bil-compiler.js whitespace=-blank-at-eof
 release/native-core-0422/bil-runtime.js whitespace=-blank-at-eof
 sdk-source/web/workbench/bil-designer.js whitespace=-blank-at-eof
+
+# Byte-verified BIL downloads use release line endings on Windows.
+downloads/*.bil text eol=lf

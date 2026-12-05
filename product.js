@@ -13,7 +13,7 @@ document.getElementById('product-intent').addEventListener('submit', e => {
   const response = await fetch('clea-ai-config.json', {cache:'no-store', signal:AbortSignal.timeout(6000)});
   if(!response.ok) throw Error('configuration'); const config=await response.json();
   status.textContent = config.enabled === true && config.publicHTTPSHealthVerified === true
-   ? 'AI veza je podešena. Dostupnost modela provjeri u razgovoru.'
-   : 'Razgovor radi u Studiju na ovom uređaju, bez koda. Draw, BIL, Sense i izvoz ostaju u istom CLEA okruženju.';
+   ? 'CLEA AI je spreman u Studiju.'
+   : 'CLEA AI je u Studiju.';
  } catch {status.textContent='Razgovor radi u Studiju na ovom uređaju. Draw, BIL i Sense ostaju dostupni.';}
 })();

@@ -1,6 +1,6 @@
 'use strict';
 (() => {
- const endpoint='https://voting-crafty-protegee.ngrok-free.dev';
+ const endpoint='http://127.0.0.1:18087';
  const form=document.getElementById('chat'),question=document.getElementById('question'),send=document.getElementById('send'),stop=document.getElementById('stop'),state=document.getElementById('state'),log=document.getElementById('log');
  let busy=false,online=false,streaming=false,checking=false,history=[],generation=0,controller=null;
  const headers={'ngrok-skip-browser-warning':'1'};

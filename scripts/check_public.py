@@ -88,7 +88,7 @@ assert 'workspace=clea-chat' in (ROOT/'ai.html').read_text()
 standalone=(ROOT/'razgovor/index.html').read_text()
 assert 'https://clea7.brzoilokalno.com/razgovor/' in standalone
 assert 'Content-Security-Policy' in standalone and '20 CLEA tema' in standalone
-assert 'href="razgovor/"' in (ROOT/'ai.html').read_text()
+assert 'href="studio/workbench/?workspace=clea-chat">Otvori CLEA AI' in (ROOT/'ai.html').read_text()
 assert 'studio.js' not in standalone and 'clea-chat' in standalone
 print('PUBLIC_ORIGINAL_CHAT model, Studio overlay and exact source hashes verified')
 

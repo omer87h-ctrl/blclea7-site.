@@ -4,3 +4,11 @@
 @media(max-width:800px){.wrap{width:calc(100% - 36px)}header{position:relative;padding:18px}.brand{font-size:22px}.brand small{font-size:12px}.menu{display:block}.nav{display:none;position:absolute;top:100%;left:18px;right:18px;z-index:10;flex-direction:column;align-items:stretch;background:#173337;padding:20px;border:1px solid #63817f;border-radius:12px;font-size:17px}.nav.open{display:flex}.nav a{padding:8px}.hero{grid-template-columns:1fr;gap:30px;padding-block:44px 30px}h1{font-size:43px}.lead{font-size:18px}.hero .actions .button{font-size:15px;padding:12px 15px}.section{padding-top:55px}.section-heading{display:block}.feature-grid{grid-template-columns:repeat(2,1fr);gap:12px}.feature{padding:20px}.feature h3{font-size:20px}.workflow{grid-template-columns:1fr;gap:35px}.download-grid{grid-template-columns:1fr;gap:12px}.related{align-items:start;flex-direction:column;margin-block:50px 30px}.create-strip{padding:25px 22px}.create-strip form{align-items:stretch;flex-direction:column}.create-strip input{width:100%}.create-strip .button{width:100%}.create-strip h2{font-size:26px}footer{gap:20px}footer .brand{width:100%}.product-window figcaption{padding:15px}.eyebrow{font-size:12px}.window-head{padding:15px}.feature p{font-size:15px}}
 @media(max-width:470px){.feature-grid{grid-template-columns:1fr}.feature{padding:24px}.feature-icon{height:48px}.server-state{min-height:60px}.hero .actions{align-items:stretch}.hero .actions .button{flex:1}h1{font-size:39px}.product-window{border-radius:15px}.lead{line-height:1.6}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+.hero{grid-template-columns:1fr;padding-block:56px 28px}
+.hero h1{max-width:16ch}
+.ledger{border-top:1px solid var(--line)}
+.ledger a{display:grid;grid-template-columns:9rem 1fr;gap:8px 28px;align-items:baseline;padding:16px 0;border-bottom:1px solid var(--line);text-decoration:none}
+.ledger a:hover b{color:var(--mint)}
+.ledger span{color:var(--muted)}
+#dalje a{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:800px){.ledger a{grid-template-columns:1fr;gap:2px;padding:14px 0}}
