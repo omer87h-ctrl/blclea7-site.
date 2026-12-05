@@ -1,7 +1,7 @@
 {
   "format": "clea7.final-acceptance/1",
   "dateUTC": "2026-12-05T21:19:04.535500+00:00",
-  "sourceCommit": "e3549cb669ff7d90a04e4ad7c3541a29cb3d3e49",
+  "sourceCommit": "0c187beb4080947912cb6510e25b324ca776d260",
   "publicBaseCommit": "1783119d6e398f1a44d337811db966a703faaeba",
   "masterComplete": false,
   "trainingThisTurn": false,
@@ -117,6 +117,15 @@
       "id": "legacy-full-browser-ci",
       "status": "NOT_RUN",
       "reason": "Prior public CI failed on obsolete hidden entry selectors. Current Draw and Sense harnesses migrated and separately executed. Whole historical browser workflow is not claimed green."
+    },
+    {
+      "id": "standalone-and-authentication-followup",
+      "status": "PASS",
+      "command": "node tests/test_standalone_chat_browser.cjs; node tests/test_clea_protected_preview.cjs; node tests/test_unified_ai_browser.cjs",
+      "platform": "actual Chromium with explicit authenticated transport fixtures",
+      "proof": "release/final-20261205/additional-browser.json",
+      "limits": "No real HP, protected email delivery,70B or physical device claim."
     }
-  ]
+  ],
+  "coreRegressionCommit": "e3549cb669ff7d90a04e4ad7c3541a29cb3d3e49"
 }

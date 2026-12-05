@@ -1,0 +1,10 @@
+{
+  "format": "clea7.additional-browser-verification/1",
+  "sourceCommit": "0c187beb4080947912cb6510e25b324ca776d260",
+  "actualChromium": true,
+  "standaloneChecks": 9,
+  "standaloneNeuralInference": true,
+  "protectedAuthentication": "PASS; authenticated browser/HTTP fixtures, no HP or real email proof",
+  "unifiedAI": "PASS; actual compiler/runtime, model transport fixtures where declared",
+  "privateDataIncluded": false
+}

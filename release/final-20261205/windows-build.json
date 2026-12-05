@@ -3,8 +3,8 @@
   "files": [
     {
       "name": "CLEA7500-Setup-Windows.exe",
-      "bytes": 2290818,
-      "sha256": "8dc8c80c80f44046feb24faea8068a5de980c49f0dcd5269157a30f26912c50c",
+      "bytes": 2284492,
+      "sha256": "aa25e52bff14326acdf61c0f265de7825ff5914c20914c42d393ad0842998f4a",
       "publicPath": "downloads/CLEA7500-Setup-Windows-0.1.10-test.exe"
     },
     {
@@ -14,8 +14,8 @@
     },
     {
       "name": "CLEA7500-Windows-portable.zip",
-      "bytes": 2668395,
-      "sha256": "3ff88ac4022c9b1c08927d1a0e98b282a330fb774c01b998730579d42ef4a95b",
+      "bytes": 2668405,
+      "sha256": "811e7ce3be2cbca88d0c8017e1178eb82842d41c427a4941371114a93c15ef4c",
       "publicPath": "downloads/CLEA7500-Windows-portable-0.1.10-test.zip"
     }
   ],
@@ -29,7 +29,6 @@
   "changesWindowsSecuritySettings": false,
   "changesOld9B": false,
   "privateKeysIncluded": false,
-  "buildSourceCommit": "e3549cb669ff7d90a04e4ad7c3541a29cb3d3e49",
-  "publishedAt": "release/final-20261205/windows-build.json",
+  "buildSourceCommit": "0c187beb4080947912cb6510e25b324ca776d260",
   "privateKeyArchiveScanPassed": true
 }

@@ -13,13 +13,15 @@ const base=process.env.CLEA7_WEB_BASE||'http://127.0.0.1:4173',out='test-evidenc
  async function check(name,fn){await fn();checks.push(name);console.log('PASS standalone CLEA '+name);}
  async function info(response){const d=response.locator('details');if(await d.getAttribute('open')===null)await d.locator('summary').click();return JSON.parse(await d.locator('pre').innerText());}
  async function ask(text){const before=await page.locator('#chat-log .assistant').count();await page.locator('#chat-question').fill(text);await page.locator('#chat-send').click();await page.waitForFunction(n=>document.querySelectorAll('#chat-log .assistant').length>n&&!CLEA7ChatWorkspace.busy,before);return page.locator('#chat-log .assistant').last();}
- async function diagnostics(){await page.locator('#conversation-diagnostics>summary').click();assert.equal(await page.locator('#conversation-diagnostics').getAttribute('open'),'');}
+ async function reveal(selector){const parents=await page.locator(selector).evaluate(n=>{const ids=[];for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS'&&!p.open&&p.id)ids.unshift(p.id);return ids;});for(const id of parents)await page.locator('#'+id+'>summary').click();}
+ async function diagnostics(){await reveal('#conversation-diagnostics');await page.locator('#conversation-diagnostics>summary').click();assert.equal(await page.locator('#conversation-diagnostics').getAttribute('open'),'');}
  try{
   await page.goto(base+'/razgovor/');
-  await check('one connection space and explicit offline help verify the original Worker without booting Studio',async()=>{
-   await page.locator('#clea-connect-model').waitFor();assert((await page.locator('#chat-ready').innerText()).includes('nije povezan'));assert(await page.locator('#chat-send').isDisabled());
-   await page.locator('#clea-ai-settings>summary').click();await page.locator('#clea-offline-options>summary').click();await page.locator('#clea-offline-help').check();
+  await check('automatic owned local readiness verifies the original Worker without booting Studio',async()=>{
+   await page.locator('#clea-connect-model').waitFor();
    await page.waitForFunction(()=>document.querySelector('#chat-ready').textContent.includes('je provjeren'));
+   assert.equal(await page.locator('#chat-send').isDisabled(),false);
+   assert.equal(await page.locator('#clea-offline-help').isChecked(),true);
    assert.equal(await page.evaluate(()=>typeof CLEA7Workbench),'undefined');
    const description=await page.evaluate(()=>CLEA7ChatWorkspace.description);
    assert.equal(description.parameterCount,135349);assert.equal(description.privacy.externalWeights,false);assert.equal(description.privacy.network,false);
@@ -47,7 +49,7 @@ const base=process.env.CLEA7_WEB_BASE||'http://127.0.0.1:4173',out='test-evidenc
    await page.evaluate(()=>{document.querySelector('#chat-question').value='Kako radi Adaptive Recovery?';document.querySelector('#chat-form').requestSubmit();document.querySelector('#chat-stop').click();});
    await page.waitForFunction(()=>!CLEA7ChatWorkspace.busy&&!document.querySelector('#chat-send').disabled);
    assert.equal(await page.evaluate(()=>CLEA7ChatWorkspace.history.length),count);assert((await page.locator('#chat-log .chat-error').last().innerText()).includes('zaustavljen'));
-   await diagnostics();await page.locator('#chat-cache').uncheck();await page.locator('#conversation-diagnostics>summary').click();
+   await diagnostics();await reveal('#chat-cache');await page.locator('#chat-cache').uncheck();await page.locator('#conversation-diagnostics>summary').click();
    const resumed=await ask('Šta je BIL?');assert.equal(await resumed.getAttribute('data-mode'),'neural');
   });
   await check('already-loaded model computes offline without an answer service',async()=>{

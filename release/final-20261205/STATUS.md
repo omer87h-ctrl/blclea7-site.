@@ -49,3 +49,7 @@ No new model training was run. No total completion or70B capability is claimed.
 Only the two CLEA repositories changed. No TECH archive/RSS, Wear project,
 Firebase/DNS or unrelated production application was edited. No private keys,
 owner bootstrap, CV, conversations or approval tokens are in public artifacts.
+
+Follow-up: standalone conversation9/9, unified AI tools, and protected authenticated
+browser transport passed locally. Owned asset requests retain same-origin cookies;
+no cross-origin credential forwarding is enabled. Windows build source: 0c187beb4080947912cb6510e25b324ca776d260.
