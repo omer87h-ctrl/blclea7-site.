@@ -1,0 +1,122 @@
+{
+  "format": "clea7.final-acceptance/1",
+  "dateUTC": "2026-12-05T21:19:04.535500+00:00",
+  "sourceCommit": "e3549cb669ff7d90a04e4ad7c3541a29cb3d3e49",
+  "publicBaseCommit": "1783119d6e398f1a44d337811db966a703faaeba",
+  "masterComplete": false,
+  "trainingThisTurn": false,
+  "privateDataPublished": false,
+  "checks": [
+    {
+      "id": "core-regression",
+      "status": "PASS",
+      "command": "python3 -m unittest discover -s tests -v",
+      "platform": "Linux",
+      "total": 466,
+      "passed": 464,
+      "skipped": 2,
+      "proof": "test-evidence/final-20261205/core-unittest-final.log",
+      "limits": "Two actual Windows DPAPI tests skipped; not passed."
+    },
+    {
+      "id": "public-regression",
+      "status": "PASS",
+      "command": "python3 -m unittest discover -s tests (public repo)",
+      "platform": "Linux",
+      "total": 73,
+      "passed": 73,
+      "proof": "test-evidence/final-20261205/public-unittest-final.log"
+    },
+    {
+      "id": "source-runtime-factory",
+      "status": "PASS",
+      "command": "python3 -m unittest discover -s tests -p test_synthesis_integration.py; test_factory_recovery.py",
+      "platform": "Linux + Node Core",
+      "total": 12,
+      "limits": "Deterministic fixture plans and injected errors; no neural generation or HP claim."
+    },
+    {
+      "id": "one-document-mobile",
+      "status": "PASS",
+      "command": "python3 tests/browser_app_shell.py --site PUBLIC --output EVIDENCE",
+      "platform": "Chromium 390px",
+      "proof": "release/final-20261205/app-shell/verification.json"
+    },
+    {
+      "id": "draft-deletion-and-local-answer",
+      "status": "PASS",
+      "command": "python3 tests/browser_final_integrity.py --site PUBLIC --output EVIDENCE",
+      "platform": "Chromium + actual IndexedDB + owned browser weights",
+      "proof": "release/final-20261205/integrity/verification.json"
+    },
+    {
+      "id": "draw-input-export-persistence",
+      "status": "PASS",
+      "command": "python3 tests/browser_clea_draw.py --site PUBLIC --output EVIDENCE",
+      "platform": "Chromium + real shared Runtime",
+      "proof": "release/final-20261205/draw/verification.json"
+    },
+    {
+      "id": "sense-live-dialog-privacy",
+      "status": "PASS",
+      "command": "python3 tests/browser_sense_navigation.py --site PUBLIC --output EVIDENCE",
+      "platform": "Chromium touch 390px; speech/haptic adapter fixture",
+      "proof": "release/final-20261205/sense/verification.json",
+      "limits": "Physical speech/haptics and user evaluation NOT_RUN; retired modal is not asserted."
+    },
+    {
+      "id": "windows-package",
+      "status": "PASS",
+      "command": "python3 scripts/build_clea7500_windows.py --tools NSIS --output OUTPUT",
+      "platform": "Linux cross-build to actual Windows PE",
+      "limits": "Installer structure and bundled files verified; actual Windows installation NOT_RUN. Requires existing Python3.10+ and Node22+ for SDK."
+    },
+    {
+      "id": "android-build",
+      "status": "PASS",
+      "command": "python3 scripts/build_clea7500_android.py --tools ANDROID35 --output OUTPUT",
+      "platform": "Official Android35 tools + actual javac/d8/aapt2/apksigner",
+      "limits": "Built test APK only. Not installed. Not promoted over the incompatible public019 signer."
+    },
+    {
+      "id": "android-public-upgrade",
+      "status": "BLOCKED",
+      "reason": "Available private signer6248430f differs from currently published019 signerd6506ea6. Existing public APK and user installation retained."
+    },
+    {
+      "id": "hp-live-qwen",
+      "status": "BLOCKED",
+      "reason": "Existing public beta /health returned HTTP404 during real anonymous check. No current HP access/model inference proof. Offline model is limited CLEA help, not a general LLM."
+    },
+    {
+      "id": "hp-both-ssds",
+      "status": "NOT_RUN",
+      "reason": "No physical HP/500GB/240GB volume access in this environment. Existing configurable resumable index preserved."
+    },
+    {
+      "id": "training-this-turn",
+      "status": "NOT_RUN",
+      "reason": "Existing owned174897-parameter weights preserved and bundled. No new training,7B/9B inference,70B quality or superior general model claimed."
+    },
+    {
+      "id": "vision-model-inspection",
+      "status": "NOT_RUN",
+      "reason": "Optional local multimodal weights/service not available. Model self-review cannot pass independent visual acceptance."
+    },
+    {
+      "id": "windows-installed-exe",
+      "status": "NOT_RUN",
+      "reason": "No actual Windows environment; DPAPI and installer launch not represented by cross-build."
+    },
+    {
+      "id": "android-installed-task-pr",
+      "status": "NOT_RUN",
+      "reason": "No physical Android + HP private test repo execution. Java route test passed separately; no installed APK/PR task proof."
+    },
+    {
+      "id": "legacy-full-browser-ci",
+      "status": "NOT_RUN",
+      "reason": "Prior public CI failed on obsolete hidden entry selectors. Current Draw and Sense harnesses migrated and separately executed. Whole historical browser workflow is not claimed green."
+    }
+  ]
+}

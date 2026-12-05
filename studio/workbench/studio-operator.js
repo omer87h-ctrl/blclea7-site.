@@ -111,7 +111,7 @@ async function modelContext(source,{intent='',maximumBytes=3600}={}){
  if(size()>8000)fail('Struktura projekta prelazi trenutni modelski prozor. Izvor nije poslan.');return data;
 }
 function emit(plan,{source=null}={}){
- shape(plan,['format','operations'],['checks']);if(plan.format!==FORMAT||!Array.isArray(plan.operations)||!plan.operations.length||plan.operations.length>32||new TextEncoder().encode(q(plan)).length>12000)fail('Nepodržan ili prevelik Studio plan.');
+ shape(plan,['format','operations'],['checks']);if(plan.format!==FORMAT||!Array.isArray(plan.operations)||!plan.operations.length||plan.operations.length>32||new TextEncoder().encode(q(plan)).length>120000)fail('Nepodržan ili prevelik Studio plan.');
  if(source!==null&&(typeof source!=='string'||new TextEncoder().encode(source).length>131072))fail('Neispravan postojeći BIL izvor.');
  const operations=[];let next=source,projectName=null;
  for(const [index,op]of plan.operations.entries()){

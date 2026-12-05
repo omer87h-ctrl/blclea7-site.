@@ -1,0 +1,16 @@
+{
+  "format": "clea7.final-browser-integrity/1",
+  "passed": true,
+  "actualChromium": true,
+  "actualIndexedDB": true,
+  "draftDeletion": true,
+  "cancelPreservesDraft": true,
+  "concurrentWritePreserved": true,
+  "savedProjectPreserved": true,
+  "applicationDataPreserved": true,
+  "sameDocumentHomeAndExport": true,
+  "localWeightsInference": true,
+  "physicalAndroid": false,
+  "hpInference": false,
+  "errors": []
+}

@@ -1,0 +1,15 @@
+{
+  "format": "clea7.sense-touch-browser/1",
+  "passed": true,
+  "actualChromium": true,
+  "touchMobile390px": true,
+  "liveGuidancePersistsAcrossDialog": true,
+  "measuredFocusCaption": true,
+  "privateInputNotSpoken": true,
+  "singleSwitchStopsGuidance": true,
+  "modalDoesNotBlockWorkspace": true,
+  "speechAdapterFixture": true,
+  "physicalSpeechVerified": false,
+  "legacyModalNotClaimed": true,
+  "errors": []
+}
