@@ -1,0 +1,94 @@
+"""Real mobile DOM/Studio/Runtime/ZIP; explicitly controlled model transport."""
+import hashlib
+import json
+import mimetypes
+import os
+from pathlib import Path
+import zipfile
+from urllib.parse import unquote, urlsplit
+from playwright.sync_api import sync_playwright
+
+site = Path(__file__).resolve().parents[1]
+out = Path(os.environ.get('CLEA_EXECUTION_EVIDENCE', '/tmp/clea-public-execution-browser'))
+out.mkdir(parents=True, exist_ok=True)
+fixture = json.loads((site / 'tests/fixtures/public-execution-transport.json').read_text())
+requests = []
+errors = []
+checks = []
+origin = 'https://clea7.brzoilokalno.com'
+gateway = 'voting-crafty-protegee.ngrok-free.dev'
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ.get('CLEA7_CHROME', '/usr/bin/chromium'), args=['--no-sandbox'])
+    context = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, accept_downloads=True)
+
+    def route(r):
+        url = urlsplit(r.request.url)
+        if url.hostname == 'clea7.brzoilokalno.com':
+            file = (site / unquote(url.path).lstrip('/')).resolve()
+            if file.is_dir():
+                file /= 'index.html'
+            if not file.is_relative_to(site) or not file.is_file():
+                return r.fulfill(status=404, body='Not found')
+            return r.fulfill(path=str(file), content_type=mimetypes.guess_type(file)[0] or 'application/octet-stream')
+        if url.hostname == gateway:
+            headers = {'Access-Control-Allow-Origin': origin,
+                       'Access-Control-Allow-Headers': 'Content-Type,ngrok-skip-browser-warning',
+                       'Access-Control-Allow-Methods': 'GET,POST,OPTIONS'}
+            if r.request.method == 'OPTIONS':
+                return r.fulfill(status=204, headers=headers)
+            if url.path == '/health':
+                return r.fulfill(json={'service': 'CLEA public beta', 'ready': True, 'streaming': True,
+                    'studioTools': 'clea7.studio-tools/1', 'executionEngine': fixture['format']}, headers=headers)
+            if url.path == '/author/stream':
+                request = r.request.post_data_json
+                requests.append(request)
+                assert request['authoring']['representation'] == 'engine'
+                assert set(request) == {'question', 'authoring'}
+                raw = json.dumps(fixture, ensure_ascii=False)
+                frames = [{'type': 'status', 'message': 'Explicit transport fixture; executing actual project.'}]
+                frames += [{'type': 'delta', 'text': raw[i:i+1800]} for i in range(0, len(raw), 1800)]
+                frames += [{'type': 'done', 'source': 'explicit-transport-fixture'}]
+                return r.fulfill(headers=headers, content_type='application/x-ndjson',
+                                 body=''.join(json.dumps(e) + '\n' for e in frames))
+        return r.abort()
+
+    context.route('**/*', route)
+    page = context.new_page()
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(origin + '/studio/workbench/?workspace=clea-chat&audience=public')
+    page.wait_for_function('()=>globalThis.CLEA7StudioUiReady&&!!globalThis.CLEA7Workbench')
+    original = page.evaluate('()=>CLEA7.stable(CLEA7Workbench.snapshot())')
+    page.locator('#chat-question').fill('Create a completely new interactive counter experiment')
+    page.locator('#chat-send').click()
+    page.locator('[data-ai-app-proposal=true]').wait_for(timeout=30000)
+    preview = page.locator('[data-ai-app-preview=true]')
+    preview.wait_for()
+    preview.get_by_role('button', name='Advance', exact=True).click()
+    preview.get_by_text('11', exact=True).wait_for()
+    assert page.evaluate('()=>CLEA7.stable(CLEA7Workbench.snapshot())') == original
+    checks.append('Actual engine-result transport, source hash, independent compiler, Runtime and interactive mobile preview')
+    with page.expect_download() as event:
+        page.locator('[data-ai-project-download=true]').click()
+    package = out / 'downloaded-studio-project.zip'
+    event.value.save_as(str(package))
+    assert hashlib.sha256(package.read_bytes()).hexdigest() == fixture['projectZip']['sha256']
+    with zipfile.ZipFile(package) as archive:
+        assert archive.read('app.bil').decode() == fixture['source']
+        assert {'app.bil', 'project.json', 'tests.json', 'application.json', 'PROVENANCE.json'} <= set(archive.namelist())
+    checks.append('Actual ZIP download matches executed source and contains editable project plus tests')
+    assert not page.locator('[data-ai-app-reviewed=true]').is_checked()
+    page.locator('[data-ai-app-reviewed=true]').check()
+    page.locator('[data-ai-app-apply=true]').click()
+    page.wait_for_function('()=>document.querySelector("[data-ai-app-status]").textContent.includes("stvarno pokrenuta")')
+    assert page.evaluate('()=>CLEA7Workbench.snapshot().bil.source') == fixture['source']
+    checks.append('Explicit review applies the generated project through original Studio history and runs it')
+    page.screenshot(path=str(out / 'mobile.png'), full_page=True)
+    assert not errors, errors
+    report = {'format': 'clea7.public-execution-browser/1', 'passed': True, 'checks': checks,
+              'actualNeuralInference': False, 'modelTransportFixture': True,
+              'physicalDeviceTested': False, 'productionDeploymentTested': False,
+              'errors': errors, 'requests': len(requests)}
+    (out / 'verification.json').write_text(json.dumps(report, indent=2) + '\n')
+    print(json.dumps(report))
+    browser.close()

@@ -37,6 +37,7 @@ function classify(question,hasProject,lastIntent){
  const w=question.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  if(/^(kako|sta je|objasni|zasto|what|why)\b/.test(w))return null;
  if(hasProject&&/\b(dodaj|promijeni|izmijeni|uredi|pomjeri|ukloni|oboj|povecaj|smanji|popravi|change|add|edit|move|remove|fix)\b/.test(w))return 'change';
+ if(/^(?:molim\s+)?(?:napravi|kreiraj|izradi|nacrtaj|iscrtaj|dizajniraj|create|build|make|generate|draw|design)\b/.test(w))return 'create';
  if(/\b(napravi|kreiraj|izradi|hocu|zelim|create|build|make|generate)\b/.test(w)&&/\b(aplikacij\w*|app|application|igr\w*|game|program\w*|kalkulator\w*|kalucator\w*|calculator\w*|brojac\w*|counter|timer|stoperic\w*|editor\w*|galerij\w*|gallery|rokovnik|planer|kalendar|dnevnik|ekran\w*|scen\w*|cv|ocr|3d)\b/.test(w))return 'create';
  if(lastIntent&&/^(?:\d+|jedan|dva|tri|cetiri|pet|sest|sedam|osam|devet|deset)\s+ekran/.test(w))return 'create';
  return null;
