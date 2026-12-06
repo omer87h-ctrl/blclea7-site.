@@ -1,5 +1,7 @@
 name: Verify staged Studio local contracts
 on:
+  pull_request:
+    paths: [.github/workflows/staged-agent-local.yml, studio/workbench/public-studio-agent.js, tests/test_staged_studio_agent.cjs]
   push:
     branches: [main]
     paths: [.github/workflows/staged-agent-local.yml, studio/workbench/public-studio-agent.js, tests/test_staged_studio_agent.cjs]

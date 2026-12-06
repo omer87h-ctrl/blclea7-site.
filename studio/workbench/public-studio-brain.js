@@ -27,8 +27,9 @@ function toolPrompt(intent,c){
  while(q(ctx).length>Math.max(150,2950-intro.length-tail.length)){if(ctx.components.length)ctx.components.pop();else if(ctx.state.length>2)ctx.state.pop();else if(ctx.events.length>2)ctx.events.pop();else if(ctx.screens.length>1)ctx.screens.pop();else if(ctx.objectModel)delete ctx.objectModel;else break;}
  const p=intro+(c.mode==='change'?'\nProject: '+q(ctx):'')+tail;if(p.length>3000)throw Error('Opis je predug za model.');return p;
 }
-async function generateTools(intent,{authoring,signal,ask=s.CLEA7PublicPlan?.requestText}={}){
+async function generateTools(intent,{authoring,signal,structured=false,ask=s.CLEA7PublicPlan?.requestText}={}){
  if(typeof ask!=='function')throw Error('CLEA transport za Studio alate nije učitan.');
+ if(structured&&authoring?.mode==='create')return ask(intent,{signal,authoring:{...authoring,representation:'tools'}});
  const r=await ask(toolPrompt(intent,authoring),{signal});
  return r;
 }

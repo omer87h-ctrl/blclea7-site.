@@ -8,23 +8,24 @@ const structure={title:'Notes',v:[['draft','Text'],['entries','List<Text>']],e:[
 const add={steps:[['set','entries','collections.append(entries,draft)']],test:{inputs:{draft:'test entry'},expect:{entries:['test entry']}}};
 const clear={steps:[['set','entries','collections.slice(entries,0,0)']],test:{inputs:{},expect:{entries:[]}}};
 const screen={bg:'#112233',fg:'#ffffff',accent:'#445566',layout:'column',nodes:[['card','New note',[['m','draft','Note'],['b','Add','add']]],['o','entries'],['b','Clear','clear']]};
-const eventWire=v=>[...v.steps.map(x=>[x[0].toUpperCase(),...x.slice(1)].join('|')),...Object.entries(v.test.inputs).map(([k,x])=>'INPUT|'+k+'|'+JSON.stringify(x)),...Object.entries(v.test.expect).map(([k,x])=>'EXPECT|'+k+'|'+JSON.stringify(x)),'END'].join('\n');
-const designWire=v=>['THEME|'+[v.bg,v.fg,v.accent,v.layout].join('|'),...v.nodes.map(n=>n[0]==='card'||n[0]==='row'?'TREE|'+JSON.stringify(n):n.map((x,i)=>i===0?x.toUpperCase():x).join('|')),'END'].join('\n');
 (async()=>{
- let bad=true;const calls=[];
- const ask=async question=>{calls.push(question);let value;
+ let bad=true;const calls=[],contracts=[];
+ const ask=async (question,options)=>{calls.push(question);let value;
  if(question.startsWith('Plan only the app title'))return {reply:'TITLE|Notes\nPAGE|home|Notes|Write notes\nEND'};
  else if(question.startsWith('Plan data and actions'))return {reply:'V|draft|Text\nV|entries|List<Text>\nE|add|append note\nE|clear|clear all notes\nEND'};
- else if(question.startsWith('Write event add:')){if(bad){bad=false;return {reply:'{"broken":true}'};}value=add;}
- else if(question.startsWith('Write event clear:'))value=clear;
- else if(question.startsWith('Design screen home '))value=screen;
+ else if(question.startsWith('Write event add:')){contracts.push(options.eventContract);if(bad){bad=false;return {reply:'{"broken":true}'};}value=add;}
+ else if(question.startsWith('Write event clear:')){contracts.push(options.eventContract);value=clear;}
+ else if(question.startsWith('Design screen home ')){contracts.push(options.drawContract);value=screen;}
  else throw Error('Unexpected phase');
- return {reply:value.steps?eventWire(value):designWire(value)};
+ return {reply:JSON.stringify(value)};
  };
  const result=await CLEA7PublicStudioAgent.generate('A new independent notes app',{ask});
  assert.equal(result.checks.length,2);assert.ok(result.trace.some(t=>!t.passed));assert.ok(result.source.includes('collections.append'));
  assert.ok(result.source.includes('background "#112233"'));
  assert.equal(calls.length,6);
+ assert.equal(contracts.length,4);
+ assert.ok(contracts.every(c=>c.states.includes('draft')&&c.states.includes('entries')&&c.screens.includes('home')));
+ assert.deepEqual(contracts.at(-1).events,['add','clear']);
  assert.equal(CLEA7PublicStudioAgent.requestedScreens('Pet ekrana i to je rokovnik'),5);
  assert.throws(()=>CLEA7PublicStudioAgent.lineRows('TITLE|Notes\nPAGE|home|Notes|Write',['TITLE','PAGE']));
  assert.deepEqual(CLEA7PublicStudioAgent.json('Plan:\n{"a":1}\n'),{a:1});
@@ -39,10 +40,10 @@ const designWire=v=>['THEME|'+[v.bg,v.fg,v.accent,v.layout].join('|'),...v.nodes
  const planned=await CLEA7PublicStudioAgent.generate('Pet ekrana za bilješke',{ask:async question=>{
   if(question.startsWith('Plan only the app title'))return {reply:'TITLE|Multi\n'+pages.map(id=>'PAGE|'+id+'|'+id+'|Local notes').join('\n')+'\nEND'};
   if(question.startsWith('Plan data and actions'))return {reply:'V|draft|Text\nV|entries|List<Text>\nE|add|append note\nE|clear|clear notes\nEND'};
-  if(question.startsWith('Write event add:'))return {reply:eventWire(add)};
-  if(question.startsWith('Write event clear:'))return {reply:eventWire(clear)};
+  if(question.startsWith('Write event add:'))return {reply:JSON.stringify(add)};
+  if(question.startsWith('Write event clear:'))return {reply:JSON.stringify(clear)};
   const page=pages.find(id=>question.startsWith('Design screen '+id+' '));
-  if(page)return {reply:designWire({...screen,nodes:page==='write'?[['m','draft','Note'],['b','Add','add']]:page==='list'?[['o','entries'],['b','Clear','clear']]:[['h',page]]})};
+  if(page)return {reply:JSON.stringify({...screen,nodes:page==='write'?[['m','draft','Note'],['b','Add','add']]:page==='list'?[['o','entries'],['b','Clear','clear']]:[['h',page]]})};
   throw Error('Unexpected phase');
  }});
  const multi=CLEA7BIL.compile(planned.source);assert.equal(multi.ir.ui.screens.length,5);
