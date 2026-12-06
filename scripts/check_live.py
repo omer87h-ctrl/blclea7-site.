@@ -58,6 +58,29 @@ def native_checks(native):
    head=response.read(4096);assert valid_magic(item,head)
   verified.append({'key':item.get('key') or item['name'],'bytes':item['size_bytes'],'sha256':item['sha256'],'anonymousDownloadProbeBytes':len(head),'releaseDigestMatches':True,'metadataStatus':'verified'})
  return verified
+
+def native_manifests(catalog):
+ """Resolve the current Windows/Android pointer without treating it as a tag."""
+ manifests=[];seen=set()
+ current=catalog.get('native_current',catalog['native'])
+ keys=['native']
+ if current.get('state')=='published' and 'tag' not in current:
+  for platform in ('windows','android'):
+   key=current.get(platform)
+   assert key==platform+'_current','Unknown current native catalog pointer.'
+   entry=catalog[key]
+   assert entry.get('state')=='published' and entry.get('version')==current['version'],'Current native pointer/version differs.'
+   keys.append(key)
+ elif current.get('state')=='published':
+  manifests.append(current);seen.add((current['repository'],current['tag']))
+ keys.extend(key for key in ('windows_current','android_current') if key in catalog)
+ for key in keys:
+  entry=catalog[key]
+  if entry.get('state')!='published':continue
+  assert entry.get('tag') and entry.get('assets'),'Published native release has no tag/assets.'
+  identity=(entry['repository'],entry['tag'])
+  if identity not in seen:manifests.append(entry);seen.add(identity)
+ return manifests
 def read(path,maximum_bytes=8*1024*1024):
  assert type(maximum_bytes) is int and 0<maximum_bytes<=16*1024*1024
  request=urllib.request.Request(BASE+path,headers={'User-Agent':'BL-CLEA7-public-delivery-check','Cache-Control':'no-cache'})
@@ -114,10 +137,7 @@ def check():
   data=read(path);assert len(data)==entry['size_bytes'] and hashlib.sha256(data).hexdigest()==entry['sha256'],path
   verified.append({'path':path,'bytes':len(data),'sha256':entry['sha256']})
  if expected['native']['state']=='published':assert catalog['native']==expected['native'],'Published catalog is not yet current.'
- current=catalog.get('native_current',catalog['native'])
- native=native_checks(current) if current['state']=='published' else []
- if catalog.get('windows_current',{}).get('state')=='published':native+=native_checks(catalog['windows_current'])
- if catalog.get('android_current',{}).get('state')=='published':native+=native_checks(catalog['android_current'])
+ native=[asset for manifest in native_manifests(catalog) for asset in native_checks(manifest)]
  report={'format':'clea7.live-delivery-check/2','url':BASE,'anonymous':True,'runtimeMatchesVerifiedSource':True,'publicPagesMatchVerifiedSource':verified_pages,'currentAI':ai_current,'downloads':verified,'nativeStatus':catalog['native']['state'],'nativeDownloads':native}
  target=ROOT/'test-evidence/live-delivery.json';target.parent.mkdir(exist_ok=True);target.write_text(json.dumps(report,indent=2)+'\n');print('PUBLIC_LIVE_DELIVERY '+json.dumps(report))
 if __name__=='__main__':
