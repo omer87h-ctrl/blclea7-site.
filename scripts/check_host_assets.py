@@ -13,7 +13,7 @@ assert value['schema'] == 'clea7.ai-public-host-assets/1' and len(value['files']
 for row in value['files']:
     name = row['path']; rel = PurePosixPath(name)
     assert not rel.is_absolute() and str(rel) == name and name not in seen
-    assert name == 'clea-mark.svg' or rel.parts[0] in ('studio', 'sense')
+    assert name in ('clea-mark.svg', 'site.css', 'site.js') or rel.parts[0] in ('studio', 'sense')
     assert not any(x.startswith('.') or '\\' in x for x in rel.parts)
     seen.add(name); file = root / name
     assert file.is_file() and not file.is_symlink() and file.resolve().is_relative_to(root)
