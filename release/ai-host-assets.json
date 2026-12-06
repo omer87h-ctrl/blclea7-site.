@@ -13,18 +13,18 @@
     },
     {
       "path": "sense/app.js",
-      "bytes": 41812,
-      "sha256": "f17ad4e666235ad1634736d405a35981b2eff9cd16eb23870bb5bea9fa476fb4"
+      "bytes": 42120,
+      "sha256": "5b4c161e9251b224c3c3e3dc4d5d0dc70723238d3a72bb0210153f6ed8870fc1"
     },
     {
       "path": "sense/clea-interface.js",
-      "bytes": 1153,
-      "sha256": "a802e85d6f5f9a6b27215f3408d0bd50f90737896fb479fc1ce1d62d93d519f6"
+      "bytes": 2104,
+      "sha256": "57497292f8d5a12e9ace3d71941a99141e9c45d6e8ea233da94a1517b4bad5ec"
     },
     {
       "path": "sense/clea-theme.css",
-      "bytes": 8280,
-      "sha256": "2df8e16b7a6080b4c447f2aa6cb94697454d61498c083d7f66febcf2525b9847"
+      "bytes": 15837,
+      "sha256": "4b46f77e44c222e02e42c7c98362aa81e2344485bd0676d7576b52561942d096"
     },
     {
       "path": "sense/cv-offline.js",
@@ -153,8 +153,8 @@
     },
     {
       "path": "sense/index.html",
-      "bytes": 26831,
-      "sha256": "be2fde44394c6fd839249ce0d86ae90312c0179dc5a6dec8621061d4de1060d8"
+      "bytes": 29606,
+      "sha256": "5a8e478564a66c301761178e9e1bf662bbeb2874eba8ee5219a6fd5454dae1d9"
     },
     {
       "path": "sense/offline-assets.js",
@@ -163,8 +163,8 @@
     },
     {
       "path": "sense/sense-authoring.js",
-      "bytes": 12095,
-      "sha256": "3389639f688c70bc9f40d1cc4640863ecc93f78c09c60a16f619416a84dc673b"
+      "bytes": 12187,
+      "sha256": "1f183b65289fdcc720d5275f0f32ae499b5b9e48e423d8181f33eabbaceb6ee2"
     },
     {
       "path": "sense/sense-coach.js",
@@ -173,8 +173,8 @@
     },
     {
       "path": "sense/sense-communication.js",
-      "bytes": 6316,
-      "sha256": "b2c8e1dae0160a7f02e1c7cdf57deebe3223452425316540a3f2b9c476116e90"
+      "bytes": 8389,
+      "sha256": "f4d2e16637e303648444957242f58049b8e153bd3fe64151c6c5b4c54aff7161"
     },
     {
       "path": "sense/sense-document.js",
@@ -213,13 +213,13 @@
     },
     {
       "path": "sense/sense-navigation.css",
-      "bytes": 2400,
-      "sha256": "8549f22bba58ddc2c66bc42be307e74268cbb3b14b536c1051638bcba948d828"
+      "bytes": 11657,
+      "sha256": "2cba8d190cdc9a60df4b03610506b8316ab2648772193525b0d0be859a032aa3"
     },
     {
       "path": "sense/sense-navigation.js",
-      "bytes": 24007,
-      "sha256": "f199d1b9334635fc635621363a997ec841028a6a0f18d92b8d39d100004e00ce"
+      "bytes": 45353,
+      "sha256": "2fbef770b3ca9dada07afc32a1b9c428980b187ec60a170abb5cbd65c86271d8"
     },
     {
       "path": "sense/sense-ocr-policy.js",
@@ -243,8 +243,8 @@
     },
     {
       "path": "sense/sense-sdk.js",
-      "bytes": 6697,
-      "sha256": "cfac98c54be426442b5cc0220cb4fce4f8d82a80e156cad109a4cbbd25371316"
+      "bytes": 6984,
+      "sha256": "68bca4a519595fe0e4b1484e5f302f6a4128f53b965d9f4510fedbf03486c39a"
     },
     {
       "path": "sense/sense-spatial.css",
@@ -448,8 +448,8 @@
     },
     {
       "path": "studio/clea-ai-lab.html",
-      "bytes": 750,
-      "sha256": "6f8d6f10c4752dc963593508f63100aea7694d3ea40c5b5d722ef6b65acfb68e"
+      "bytes": 755,
+      "sha256": "0caef1de5c09adfeaefc31d19ab9f474d8677a15b2f1181e2128e383d86ef2dd"
     },
     {
       "path": "studio/clea-ai-lab.js",
@@ -463,13 +463,13 @@
     },
     {
       "path": "studio/index.html",
-      "bytes": 2354,
-      "sha256": "e552742719dd703d1e636a90b5debaacefafe4eb3595627cd52f95e24dc2f3e7"
+      "bytes": 929,
+      "sha256": "aca4895e00fd8fba5171bfc6c89fe201fa0d076dbff3f15abfac22d631df9d86"
     },
     {
       "path": "studio/launcher/index.html",
-      "bytes": 4068,
-      "sha256": "fac68ffea1f4e44a9a4c406e4b758afa1e9091b262197ffe940f508a42e6b6a8"
+      "bytes": 4087,
+      "sha256": "f4496a9c03351d2dc36eef6a1f88b7409cd703f433b53b839925d76bdcb1433b"
     },
     {
       "path": "studio/launcher/launcher.css",
@@ -483,8 +483,8 @@
     },
     {
       "path": "studio/launcher/player.html",
-      "bytes": 4312,
-      "sha256": "cd22243996a37707c7ea8e0a2076d1fbf0881edd0afb7c1331cf2fcc3a9fe22d"
+      "bytes": 4325,
+      "sha256": "2c2e707f7d6033ed159388e776d3325527605a4a968a78132bceb71e8049fbbc"
     },
     {
       "path": "studio/launcher/player.js",
@@ -508,8 +508,8 @@
     },
     {
       "path": "studio/workbench/ai-authoring.js",
-      "bytes": 16716,
-      "sha256": "8b7d77a4eca66f29c555cdf93fb9256c0aed8a14a66dff628f6b58b4e3c62264"
+      "bytes": 17270,
+      "sha256": "44d2b8779ce1823baaa31805b57befb549ed12a50e5fbf9b65cff51f3551599b"
     },
     {
       "path": "studio/workbench/ai-controls.js",
@@ -563,13 +563,13 @@
     },
     {
       "path": "studio/workbench/chat/assets.js",
-      "bytes": 3803,
-      "sha256": "862c4f0e0a7b53b07bcb7aa02d146f620e2e99a7f1959bbe467ae8e9c1d2d503"
+      "bytes": 3810,
+      "sha256": "a63cdf44494934e4fdfbeedbd4f4f46b797694036a110d3de9c21a5d27ac4762"
     },
     {
       "path": "studio/workbench/chat/chat.css",
-      "bytes": 6065,
-      "sha256": "b54a6f432f2eaec3e3c4cd1e1a865173237b20d73467c113aa0994a2670d5578"
+      "bytes": 6309,
+      "sha256": "1b35857edbf1e2de05121d1919463a0c9a6ebc17b298109e7765ecc4120fc982"
     },
     {
       "path": "studio/workbench/chat/knowledge.json",
@@ -598,8 +598,8 @@
     },
     {
       "path": "studio/workbench/chat/ui.js",
-      "bytes": 67322,
-      "sha256": "9e1fe4795267c91050ab6c896cc57ae506cd1cae42ea53763d47468702caf428"
+      "bytes": 82547,
+      "sha256": "a0fd45a54db53ab458deba2f8a7cc6b920fe9b786c33de45170fb279e9247cc5"
     },
     {
       "path": "studio/workbench/chat/worker.js",
@@ -608,8 +608,8 @@
     },
     {
       "path": "studio/workbench/clea-ai-engine.js",
-      "bytes": 16727,
-      "sha256": "f207a6c0c44dd2d53bb25f77a325c34ebda20654667da0bbcb4888fb75e051d6"
+      "bytes": 17481,
+      "sha256": "ca7b15134743bc4540a82c5e0fadce4712c4912f8e2c1db994ce68a836f24799"
     },
     {
       "path": "studio/workbench/clea-ai-studio.js",
@@ -623,8 +623,8 @@
     },
     {
       "path": "studio/workbench/clea-draw.js",
-      "bytes": 39255,
-      "sha256": "9a092c2c4b3db1f555cf037c306ce9e0fbd2bb390b81f724ed85881452a669c4"
+      "bytes": 39821,
+      "sha256": "8631a721ca5ccf2d146ffc851beae6967dc0053583f964e15a4875cec7756d2f"
     },
     {
       "path": "studio/workbench/clea-intent-model.js",
@@ -633,8 +633,8 @@
     },
     {
       "path": "studio/workbench/clea-theme.css",
-      "bytes": 8280,
-      "sha256": "2df8e16b7a6080b4c447f2aa6cb94697454d61498c083d7f66febcf2525b9847"
+      "bytes": 16761,
+      "sha256": "e053d0d92b2143fdae82f4b03ecb98eace9b4149fece90ca1fd7ef5758eda58b"
     },
     {
       "path": "studio/workbench/code-editor.js",
@@ -693,13 +693,13 @@
     },
     {
       "path": "studio/workbench/index.html",
-      "bytes": 18126,
-      "sha256": "d9709b2239afbcbe62315f0ab9e5c5808fcbc4ade9f72cc72a19023b0cd238f1"
+      "bytes": 18795,
+      "sha256": "7e6658e84c492f81436b37453ad8ab9d3a68d3ccdbc4f411c005be4f6b8eca0b"
     },
     {
       "path": "studio/workbench/intelligence.js",
-      "bytes": 17052,
-      "sha256": "480a56f6356980ee5a208e811255e03112e3dc013c940c9a6bb4e02bba126dfb"
+      "bytes": 19080,
+      "sha256": "3b538b81fb4175692a31a9f9bcb77b34f8a441897656c7f03815319da6673ebb"
     },
     {
       "path": "studio/workbench/living.js",
@@ -738,18 +738,18 @@
     },
     {
       "path": "studio/workbench/product-entry.js",
-      "bytes": 1501,
-      "sha256": "9d595d67fb5d15e60b5594ec2accfb4cb867d57b0739f0b30a2713115f55ce43"
+      "bytes": 1986,
+      "sha256": "dabe23df2b48e8d453d402fe613b791a16284a720d959acd405f03304c7e6660"
     },
     {
       "path": "studio/workbench/product-shell.css",
-      "bytes": 11224,
-      "sha256": "0e49ddc77746ea8d197141556f859414eb8974ce8b2adb9786b69fafe08f9da2"
+      "bytes": 16130,
+      "sha256": "4e9a2b4087f18321f429b563b072fd8d6e9d3a1cb89bed44096ed57991a27726"
     },
     {
       "path": "studio/workbench/product-shell.js",
-      "bytes": 4618,
-      "sha256": "9ef5d9bb001b5ff24aeb4bf2d5e67da8a08319036c9261c7b5d38b2e70439c85"
+      "bytes": 10018,
+      "sha256": "48fd131be540a5e221f2cc31e54962a417b61218bf98b917d9fdad142a2ea08f"
     },
     {
       "path": "studio/workbench/publisher.js",
@@ -803,13 +803,13 @@
     },
     {
       "path": "studio/workbench/sense-navigation.css",
-      "bytes": 2400,
-      "sha256": "8549f22bba58ddc2c66bc42be307e74268cbb3b14b536c1051638bcba948d828"
+      "bytes": 11657,
+      "sha256": "2cba8d190cdc9a60df4b03610506b8316ab2648772193525b0d0be859a032aa3"
     },
     {
       "path": "studio/workbench/sense-navigation.js",
-      "bytes": 24007,
-      "sha256": "f199d1b9334635fc635621363a997ec841028a6a0f18d92b8d39d100004e00ce"
+      "bytes": 45353,
+      "sha256": "2fbef770b3ca9dada07afc32a1b9c428980b187ec60a170abb5cbd65c86271d8"
     },
     {
       "path": "studio/workbench/sense-ocr-policy.js",
@@ -823,8 +823,8 @@
     },
     {
       "path": "studio/workbench/sense-sdk.js",
-      "bytes": 6815,
-      "sha256": "3b37d9ec0206e8e660aa83aae38ff00daf38d53f2c9833a626a03c414724698b"
+      "bytes": 6984,
+      "sha256": "68bca4a519595fe0e4b1484e5f302f6a4128f53b965d9f4510fedbf03486c39a"
     },
     {
       "path": "studio/workbench/setup-navigation.js",
@@ -848,8 +848,8 @@
     },
     {
       "path": "studio/workbench/studio-operator.js",
-      "bytes": 43795,
-      "sha256": "9abfbb4b6d4d36338e63c8590ffd22addf8e22ed74388e6f11c98a418e0197df"
+      "bytes": 44314,
+      "sha256": "e3087e81fac3d8b27e37d02d3208f6c12531e4c133961f03a7265f519404454e"
     },
     {
       "path": "studio/workbench/studio-sense.js",
@@ -868,8 +868,8 @@
     },
     {
       "path": "studio/workbench/studio.js",
-      "bytes": 61835,
-      "sha256": "89f47fd960e69cb9f2ad00a9a049a5e50cd907754dc8b29cd0916f3d71e77e94"
+      "bytes": 63041,
+      "sha256": "15bb8dfbab6476e46ea2b5aa6b3d46aefd662b4a0d78f0217edcbc4d58cf60d9"
     },
     {
       "path": "studio/workbench/toolchain-ui.js",
@@ -885,6 +885,11 @@
       "path": "studio/workbench/working-cache.js",
       "bytes": 13568,
       "sha256": "3cc36cc7794f62c771bc1ed662158547b17032b5bc9d6d31454fe77383166f08"
+    },
+    {
+      "path": "clea-mark.svg",
+      "bytes": 344,
+      "sha256": "cf474278f0d7753fa70994933d6b0e816c1438cbb26171789733291796c41678"
     }
   ]
 }
