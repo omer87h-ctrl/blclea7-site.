@@ -87,5 +87,38 @@
       "bytes": 877,
       "sha256": "de2018fb0ee367d691a0ef95dff35d2bac8c18d0ac82b21132736922e85d0fa8"
     }
-  ]
+  ],
+  "actualOriginalModernCalculator": {
+    "format": "clea7.actual-modern-calculator/1",
+    "passed": true,
+    "exactUserRequest": "Napravi mi moderan kalkulator",
+    "actualHTTPSModel": false,
+    "actualOriginalCLEATool": true,
+    "originalModelAndCompiler": true,
+    "actualCompiler": true,
+    "actualRuntimeMounted": true,
+    "sourceSHA256": "72f7bc908db9dd651985d2c6a257c59d297ae1df55c07898de2b4ac0544c52c7",
+    "seconds": 0.49,
+    "candidateStaticFiles": true,
+    "publishedByThisTest": false,
+    "errors": []
+  },
+  "explicitWebSearch": {
+    "implemented": true,
+    "actualServerSourcesObserved": true,
+    "sourcesBeforeModelSeconds": 1.68,
+    "sourcesShownAsLinks": true,
+    "providers": [
+      "DuckDuckGo Instant Answers",
+      "Wikipedia search"
+    ],
+    "arbitraryURLFetch": false,
+    "privateIndexUsed": false
+  },
+  "publicCreatorFact": {
+    "name": "Omer Hotović",
+    "role": "Creator of the Brzo i Lokalno application",
+    "source": "https://brzoilokalno.com/#creator",
+    "livePrimarySourceChecked": true
+  }
 }
