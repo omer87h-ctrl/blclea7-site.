@@ -3,6 +3,8 @@
 All data are explicit synthetic test content. No neural/device/network fixture is
 presented as a physical-device or production-backend result.
 """
+from studio_actions import create_blank, panel as open_panel
+
 import argparse,functools,http.server,json,os,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -27,7 +29,7 @@ def main():
    browser=pw.chromium.launch(executable_path=os.environ.get('CLEA7_CHROME','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
    context=browser.new_context(viewport={'width':1200,'height':900},accept_downloads=True);page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
    def author(page,source):
-    page.goto(base+prefix+'workbench/',wait_until='networkidle');page.locator('#guided-start').click();page.locator('[data-panel="bil"]').click();page.locator('#bil-source').fill(source);page.locator('#bil-apply').click()
+    page.goto(base+prefix+'workbench/',wait_until='networkidle');create_blank(page);open_panel(page,'bil');page.locator('#bil-source').fill(source);page.locator('#bil-apply').click()
    author(page,ORIGINAL);owner=page.evaluate('CLEA7Workbench.project.id');panel=page.locator('#bil-card-collections');panel.locator('summary').click();page.locator('#bil-cards-id').fill('library');page.locator('#bil-cards-label').fill('Moje lekcije');page.locator('#bil-cards-add').click()
    authored=page.locator('#bil-source').input_value();assert 'fn own_logic(n: Number) -> Number { return n * 3 }' in authored;assert 'heading "Original application" key original_heading' in authored;assert 'cards library_items' in authored;assert page.evaluate('CLEA7Workbench.project.id')==owner
    page.locator('#bil-undo').click();assert page.locator('#bil-source').input_value()==ORIGINAL
@@ -40,7 +42,7 @@ def main():
    search=collection.get_by_role('searchbox',name='Pretraži Moje lekcije');search.fill('Prva');assert collection.get_by_role('button',name='Otvori detalje · Prva lekcija',exact=True).is_visible();assert collection.get_by_role('button',name='Otvori detalje · Druga lekcija',exact=True).count()==0
    search.fill('NEMA_OVO');assert collection.get_by_text('Nema rezultata pretrage.',exact=True).is_visible();search.fill('')
    checks.append('Real typed inputs add records; keyboard card action, selection/details and search execute without AI')
-   page.locator('[data-panel="build"]').click()
+   open_panel(page,'build')
    with page.expect_download() as downloading:page.locator('#export-package').click()
    data=Path(downloading.value.path()).read_bytes();package=json.loads(data);assert package['manifest']['runtime']=='0.40.0';(a.output/'authored-cards.clea7').write_bytes(data)
    page.goto(base+prefix+'launcher/');page.wait_for_function('()=>globalThis.CLEA7Library');page.locator('#package-file').set_input_files({'name':'cards.clea7','mimeType':'application/json','buffer':data});page.get_by_role('button',name='Instaliraj',exact=True).click()

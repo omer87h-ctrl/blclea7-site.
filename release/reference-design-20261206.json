@@ -120,5 +120,32 @@
     "role": "Creator of the Brzo i Lokalno application",
     "source": "https://brzoilokalno.com/#creator",
     "livePrimarySourceChecked": true
+  },
+  "ownerMaster40": {
+    "issue": "https://github.com/omer87h-ctrl/BL-Clea7-by-brzoilokalno/issues/40",
+    "complete": false,
+    "checkpoint": "clea40-20261206-a",
+    "changes": [
+      "Studio ready signal follows project chooser initialization",
+      "source proposals require actual user review",
+      "prepared examples separated from default model authoring",
+      "public AI retries availability after automatic offline fallback"
+    ],
+    "localBrowserChecks": [
+      "graph authoring / package / independent Runtime (9 paths)",
+      "actual local WASM OCR / reviewed content / independent Runtime",
+      "living 2D scene / input / collision / persistence",
+      "public recovery transport fixture (not neural acceptance)"
+    ],
+    "actualPublicService": {
+      "checked": "2026-12-06",
+      "modelReply": "137 - 58 = 79",
+      "firstTokenSeconds": 6.8,
+      "totalSeconds": 7.39,
+      "fixture": false
+    },
+    "publication": "candidate; PR93 merge approval blocked",
+    "physicalNewAPKTested": false,
+    "trainedOwnerWeightsChanged": false
   }
 }

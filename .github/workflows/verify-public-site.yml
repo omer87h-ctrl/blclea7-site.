@@ -70,6 +70,7 @@ jobs:
           node tests/test_public_appearance_ui.cjs
           python tests/test_universal018_browser.py --output test-evidence/universal018-browser
           browser_failed=0
+          python tests/browser_public_reconnection.py || browser_failed=1
           # The retired inspector/topic tabs are covered by Core unit tests.
           # Exercise their replacement through the actual single conversation.
           node tests/test_unified_ai_browser.cjs || browser_failed=1

@@ -1,4 +1,6 @@
 """Real Studio-authored behavioral tests, isolation and SDK-format round trip."""
+from studio_actions import create_blank, panel
+
 import argparse,functools,http.server,json,os,subprocess,sys,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -20,8 +22,8 @@ def main():
   with sync_playwright() as pw:
    browser=pw.chromium.launch(executable_path=os.environ.get('CLEA7_CHROME','/usr/bin/chromium'),headless=True,args=['--no-sandbox']);page=browser.new_page(accept_downloads=True);page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
    page.goto(f'http://127.0.0.1:{server.server_port}/{route}',wait_until='networkidle');page.wait_for_function('()=>Boolean(globalThis.CLEA7StudioTests)')
-   page.locator('#guided-start').click();page.locator('[data-panel="bil"]').click();page.locator('#bil-source').fill(CODE);page.locator('#bil-apply').click();page.wait_for_function("()=>CLEA7Workbench.project.bil?.source.includes('let clicks')")
-   page.locator('[data-panel="test"]').click()
+   create_blank(page);panel(page,'bil');page.locator('#bil-source').fill(CODE);page.locator('#bil-apply').click();page.wait_for_function("()=>CLEA7Workbench.project.bil?.source.includes('let clicks')")
+   panel(page,'test')
    def add(name,flow,values):
     page.locator('#studio-test-name').fill(name);page.select_option('#studio-test-flow',flow);page.locator('#studio-test-values').fill(json.dumps(values));page.select_option('#studio-test-screen','main');page.locator('#studio-test-add').click()
    add('Dva koraka i restart','increase',{'clicks':1});add('Dva koraka i restart','increase',{'clicks':2});add('Dva koraka i restart',':restart',{'clicks':2});add('Nova instanca','increase',{'clicks':1})
@@ -44,9 +46,9 @@ def main():
    checks.append('An incorrect expected value genuinely fails and leaves real application data/source untouched')
    count=len(page.evaluate('CLEA7StudioTests.suite.cases'));page.locator('#studio-test-file').set_input_files({'name':'bad.json','mimeType':'application/json','buffer':b'{"format":"bad","cases":[]}'})
    page.wait_for_function("()=>document.getElementById('studio-test-status').textContent.includes('SDK test paket')");assert len(page.evaluate('CLEA7StudioTests.suite.cases'))==count
-   page.locator('[data-panel="bil"]').click();page.locator('#bil-source').fill(CODE+'\n# new unsaved work\n');assert page.evaluate('CLEA7StudioTests.last') is None
+   panel(page,'bil');page.locator('#bil-source').fill(CODE+'\n# new unsaved work\n');assert page.evaluate('CLEA7StudioTests.last') is None
    checks.append('Invalid suite imports preserve existing tests; source edits invalidate stale success evidence')
-   assert not errors,errors;page.locator('[data-panel="test"]').click();page.screenshot(path=str(a.output/'studio-tests.png'),full_page=True)
+   assert not errors,errors;panel(page,'test');page.screenshot(path=str(a.output/'studio-tests.png'),full_page=True)
    report={'format':'clea7.studio-behavior-tests-browser/1','passed':True,'checks':checks,'actualSDKRoundTrip':True,'actualNeuralInference':False,'errors':errors};(a.output/'report.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report));browser.close()
  finally:server.shutdown();server.server_close()
 if __name__=='__main__':main()
