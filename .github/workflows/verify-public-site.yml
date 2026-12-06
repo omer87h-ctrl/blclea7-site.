@@ -35,6 +35,7 @@ jobs:
           node neural/test_decoder.cjs
           node neural/runtime-audit.cjs
       - run: node tests/test_public_bil_apps.cjs
+      - run: node tests/test_public_authoring_wire.cjs
       - run: node tests/test_bil_guided_authoring.cjs
       - run: CLEA7_SOURCE_WEB=studio node tests/test_bil_working_elements.cjs
       - run: CLEA7_SOURCE_WEB=studio node tests/test_bil_cards.cjs
