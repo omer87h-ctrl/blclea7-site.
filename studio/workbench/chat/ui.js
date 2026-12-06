@@ -307,14 +307,14 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  taskMode.onchange=()=>{techMonitor.hidden=taskMode.value!=='forum';sourceLabel.hidden=!['change','tools'].includes(taskMode.value);if(sourceLabel.hidden)sourceApproved.checked=false;};
  if(globalThis.CLEA7Workbench)submit.disabled=false;
  let authorController=null;const proposalTests=new WeakMap();let studioIntent={selected:null,screen:null};
- const publicBetaEndpoint='https://voting-crafty-protegee.ngrok-free.dev';let publicProgress=null;
+ const publicBetaEndpoint='https://voting-crafty-protegee.ngrok-free.dev';let publicProgress=null,publicNativeTools=false;
  async function publicBetaAuthor(intent,{authoring,signal}){
   const onStatus=message=>{feedback.textContent=message;status.textContent=message;if(publicProgress)publicProgress.textContent=message;};
   if(authoring.representation==='plan')return CLEA7PublicPlan.requestText(intent,{authoring,signal,onStatus});
   return CLEA7PublicStudioAgent.generate(intent,{signal,onStatus});
  }
- const publicAuthor=globalThis.CLEA7AppAuthoring?.create({generate:publicBetaAuthor,attempts:1,onEvent:event=>{if(event.phase==='model')feedback.textContent='CLEA sastavlja aplikaciju · pokušaj '+event.attempt;if(event.phase==='repair')feedback.textContent='BIL kompajler traži ispravku · '+event.diagnostic;if(event.phase==='verification')feedback.textContent='Kompajler i Runtime provjeravaju stvarnu aplikaciju…';}});
- const publicToolAuthor=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>CLEA7PublicBrain.generateTools(intent,options),attempts:3,onEvent:event=>{feedback.textContent=event.phase==='repair'?'Studio kompajler traži popravku · '+event.diagnostic:'CLEA AI koristi registrovane Studio alate · '+event.phase;if(publicProgress)publicProgress.textContent=feedback.textContent;}});
+ const publicAuthor=globalThis.CLEA7AppAuthoring?.create({generate:publicBetaAuthor,attempts:2,onEvent:event=>{if(event.phase==='model')feedback.textContent='CLEA sastavlja aplikaciju · pokušaj '+event.attempt;if(event.phase==='repair')feedback.textContent='BIL kompajler traži ispravku · '+event.diagnostic;if(event.phase==='verification')feedback.textContent='Kompajler i Runtime provjeravaju stvarnu aplikaciju…';}});
+ const publicToolAuthor=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>CLEA7PublicBrain.generateTools(intent,{...options,structured:publicNativeTools,onStatus:message=>{feedback.textContent=message;status.textContent=message;if(publicProgress)publicProgress.textContent=message;}}),attempts:3,onEvent:event=>{feedback.textContent=event.phase==='repair'?'Studio kompajler traži popravku · '+event.diagnostic:'CLEA AI koristi registrovane Studio alate · '+event.phase;if(publicProgress)publicProgress.textContent=feedback.textContent;}});
  async function publicCreate(question,mode='create',intent=question){
   if(loading)return;closeAIPreview();
   if(!publicAuthor||!globalThis.CLEA7Workbench){feedback.textContent='Studio još nije spreman. Pokušaj ponovo.';return;}
@@ -323,13 +323,14 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   try{
    const h=await fetch(publicBetaEndpoint+'/health',{headers:{'ngrok-skip-browser-warning':'1'},signal:AbortSignal.any([authorController.signal,AbortSignal.timeout(8000)]),cache:'no-store',credentials:'omit'});
    const health=await h.json();if(!h.ok||health.ready!==true)throw Error('Veza s HP serverom trenutno nije dostupna.');if(health.streaming!==true)throw Error('Ovaj servis trenutno nema aktivan prijenos modelskog odgovora.');
-   input.value='';const project=CLEA7Workbench.snapshot(),tools=mode==='change'||CLEA7PublicBrain.specialized(intent),selected=mode==='change'?globalThis.CLEA7StudioTests?.activeChecks():null;
+   publicNativeTools=health.studioTools==='clea7.studio-tools/1';
+   input.value='';const project=CLEA7Workbench.snapshot(),tools=mode==='change'||CLEA7PublicBrain.specialized(intent),compact=publicNativeTools&&!tools&&(CLEA7PublicStudioAgent.requestedScreens(intent)??1)===1,selected=mode==='change'?globalThis.CLEA7StudioTests?.activeChecks():null;
    const options={project,mode,sourceApproved:mode==='change'&&sourceApproved.checked,checks:selected?.checks||[],signal:authorController.signal};
    let proposal;
-   try{proposal=await (tools?publicToolAuthor:publicAuthor).propose(intent,{...options,representation:tools?'tools':'public-staged',projectContext:tools});}
+   try{proposal=await (tools?publicToolAuthor:publicAuthor).propose(intent,{...options,representation:tools?'tools':compact?'plan':'public-staged',projectContext:tools});}
    catch(error){
-    if(tools||authorController.signal.aborted||!error.trace?.some(t=>t.passed===false))throw error;
-    feedback.textContent='Fazni plan nije završen. CLEA AI prelazi na direktne Studio alate i novu lokalnu provjeru.';
+    if(tools||authorController.signal.aborted||!(error.trace?.some(t=>t.passed===false)||error.attempts?.some(t=>t.passed===false)))throw error;
+    feedback.textContent='Plan nije prošao provjeru. CLEA koristi direktne Studio alate za popravku.';
     progress.textContent=feedback.textContent;
     try{proposal=await publicToolAuthor.propose(intent,{...options,representation:'tools',projectContext:true});}
     catch(fallback){fallback.trace=[...error.trace,...(fallback.attempts||fallback.trace||[])];throw fallback;}

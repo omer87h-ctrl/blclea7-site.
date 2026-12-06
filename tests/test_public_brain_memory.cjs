@@ -23,6 +23,12 @@ const store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,
  const before=JSON.stringify(structure);const prompt=brain.toolPrompt('Dodaj ekran',{structure,mode:'change'});assert.ok(prompt.length<=3000);assert.equal(JSON.stringify(structure),before);
  for(const t of tools.manifest().tools)assert.ok(prompt.includes(t.id+'('),t.id);
  assert.equal(brain.classify('Dodaj dugme',true,''),'change');assert.equal(brain.classify('Napravi igru',false,''),'create');
+ let request=null,progress='';
+ await brain.generateTools('Napravi novu aplikaciju',{structured:true,onStatus:value=>{progress=value;},authoring:{format:'bil.author/1',mode:'create',representation:'tools'},ask:async(question,options)=>{request={question,options};options.onStatus('actual transport status fixture');return {reply:'transport fixture'};}});
+ assert.equal(request.question,'Napravi novu aplikaciju');
+ assert.equal(request.options.authoring.representation,'tools');assert.equal(request.options.authoring.mode,'create');
+ assert.equal(request.options.authoring.source,undefined);
+ assert.equal(progress,'actual transport status fixture');
  const plan={format:tools.FORMAT,operations:[{tool:'project.create',screen:'home',title:'Test'},{tool:'screen.add',screen:'details',title:'Details'},{tool:'bil.declaration',source:'let amount = 0'},{tool:'bil.event',source:'on increment { amount = amount + 1; open details }'},{tool:'bil.item',screen:'home',source:'button "Add" runs increment key add'}]};
  const converted=tools.emit(plan),compiled=globalThis.CLEA7BIL.compile(converted.source);
  assert.equal(compiled.ir.ui.screens.length,2);
