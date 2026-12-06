@@ -99,6 +99,10 @@ function designRows(raw){
  return {bg,fg,accent,layout,nodes};
 }
 const palettes=v=>{if(typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v))fail('Boja mora biti heksadecimalna.');return v;};
+function readableInk(hex){
+ const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+ const light=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];return (light+.05)/.05>=1.05/(light+.05)?'#000000':'#ffffff';
+}
 function design(v,screen,structure){
  exact(v,['bg','fg','accent','layout','nodes']);const bg=palettes(v.bg),fg=palettes(v.fg),accent=palettes(v.accent);
  if(!['column','row'].includes(v.layout))fail('Raspored treba row ili column.');
@@ -111,7 +115,7 @@ function design(v,screen,structure){
   if(kind==='i'||kind==='m'){tuple(row,3);return {kind:'input',id,bind:state(row[1]),label:text(row[2]),...(kind==='m'?{multiline:true}:{})};}
   if(kind==='t'){tuple(row,3);return {kind:'toggle',id,bind:state(row[1]),label:text(row[2])};}
   if(kind==='select'){tuple(row,4);return {kind:'select',id,bind:state(row[1]),label:text(row[2]),options:arr(row[3],1,16).map(x=>text(x,80))};}
-  if(kind==='b'||kind==='nav'){tuple(row,3);return {kind:'button',id,label:text(row[1]),...(kind==='b'?{runs:event(row[2])}:{opens:page(row[2])}),style:{background:accent,color:fg,padding:12,radius:8}};}
+  if(kind==='b'||kind==='nav'){tuple(row,3);return {kind:'button',id,label:text(row[1]),...(kind==='b'?{runs:event(row[2])}:{opens:page(row[2])}),style:{background:accent,color:readableInk(accent),padding:12,radius:8}};}
   if(kind==='o'){tuple(row,2);return {kind:'show',id,bind:state(row[1])};}
   if(kind==='h'||kind==='p'){tuple(row,2);return {kind:kind==='h'?'heading':'text',id,label:text(row[1]),style:{color:fg,...(kind==='h'?{fontSize:24,fontWeight:700}:{})}};}
   if(kind==='card'||kind==='row'){tuple(row,3);return {kind,id,label:text(row[1]),children:arr(row[2],1,16).map(x=>node(x,depth+1)),style:{direction:kind==='row'?'row':'column',gap:12,padding:12,radius:10,wrap:'wrap'}};}
@@ -140,7 +144,7 @@ const phaseFormat=label=>label.startsWith('1a')?'{"title":"App title","s":[["hom
 async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan.requestText}={}){
  if(typeof intent!=='string'||!intent.trim()||intent.length>1200)fail('Opiši aplikaciju do 1200 znakova.');
  const trace=[],check=()=>{if(signal?.aborted)fail('Izrada je zaustavljena.');};
- async function stage(label,instruction,validate,initialDiagnostic='',wire='json',eventContract=null){
+ async function stage(label,instruction,validate,initialDiagnostic='',wire='json',eventContract=null,drawContract=null){
   let diagnosis=initialDiagnostic,previous='';
   for(let attempt=1;attempt<=3;attempt++){
    check();const alternative=wire==='lines'&&attempt===3;
@@ -153,7 +157,7 @@ async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan
    const question=instruction+task+repair+prior+suffix;
    if(question.length>3000)fail('Opis prelazi radni prozor modela.');
    let reply;
-   try{const r=await ask(question,{signal,...(eventContract?{eventContract}:{}),onStatus:x=>onStatus(label+' · '+x)});reply=r.reply;check();const result=await validate(alternative?phaseJSON(label,reply):wire==='lines'?reply:json(reply));trace.push({stage:label,attempt,passed:true,wire:alternative?'json':wire});return result;}
+   try{const r=await ask(question,{signal,...(eventContract?{eventContract}:{}),...(drawContract?{drawContract}:{}),onStatus:x=>onStatus(label+' · '+x)});reply=r.reply;check();const result=await validate(alternative?phaseJSON(label,reply):wire==='lines'?reply:json(reply));trace.push({stage:label,attempt,passed:true,wire:alternative?'json':wire});return result;}
    catch(error){check();diagnosis=String(error.message).slice(0,180);previous=reply||'';trace.push({stage:label,attempt,passed:false,diagnostic:diagnosis,wire:alternative?'json':wire});if(attempt===3)throw Object.assign(Error(label+': '+diagnosis),{trace,failedProposal:reply});}
   }
  }
@@ -183,9 +187,9 @@ async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan
  }
  async function screenPhase(i,diagnostic=''){
   const screen=structure.screens[i],context=q(structure.events.map((e,j)=>[e.name,e.goal,Object.keys(tests[j]?.inputs||{})]));
-  const view=await stage('3 · Draw '+screen.title,'Design screen '+screen.id+' '+screen.goal+'. Context '+ctx+'. Events and test inputs '+context+'. Output THEME|#112233|#ffffff|#335577|column (choose colors), then rows H|heading, P|text, I|variable|label, M|variable|multiline label, T|variable|toggle label, B|label|event, O|variable, NAV|label|screen, SHAPE|circle|label, CLOCK|milliseconds|event, SELECT|variable|label|JSON array options. Only declared names. Include usable controls for this screen. Navigation to home is added automatically. END.',v=>{
+  const view=await stage('3 · Draw '+screen.title,'Design screen '+screen.id+' '+screen.goal+'. Context '+ctx+'. Events and test inputs '+context+'. Return one JSON object {bg,fg,accent,layout,nodes}. Colors are six-digit hex. layout is column or row. nodes contains arrays: ["h",heading], ["p",text], ["i",dataId,label], ["m",dataId,label], ["t",dataId,label], ["b",label,eventId], ["o",dataId], ["nav",label,screenId], ["shape",geometry,label], ["clock",milliseconds,eventId], ["select",dataId,label,options], or ["card"/"row",label,childNodes]. Only declared identifiers. Include usable inputs, buttons and result displays. No pipe rows or BIL code in the layout.',v=>{
    const value=design(typeof v==='string'?designRows(v):v,screen,structure),screens=plan.screens.slice();screens[i]=value;compile({...plan,screens});return value;
-  },diagnostic,'lines');
+  },diagnostic,'json',null,{states:structure.state.map(x=>x.name),events:structure.events.map(x=>x.name),screens:structure.screens.map(x=>x.id)});
   plan.screens[i]=view;
  }
  for(let i=0;i<structure.events.length;i++)await eventPhase(i);
@@ -217,5 +221,5 @@ async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan
  if(!verification)fail('Runtime nije završio provjeru.');
  return {reply:q(plan),modelProfile:'qwen3.5-9b-q4_k_m',title:structure.title,trace,checks:tests,source};
 }
-scope.CLEA7PublicStudioAgent=Object.freeze({generate,outline,handler,design,lineRows,requestedScreens,json,eventRows,designRows,phaseJSON});
+scope.CLEA7PublicStudioAgent=Object.freeze({generate,outline,handler,design,lineRows,requestedScreens,json,eventRows,designRows,phaseJSON,readableInk});
 })(globalThis);
