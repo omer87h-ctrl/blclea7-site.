@@ -76,6 +76,8 @@ function eventRows(raw){
  const rows=lineRows(raw,['SET','OPEN','BIL','INPUT','EXPECT']),steps=[],inputs=Object.create(null),expect=Object.create(null);
  for(const row of rows){
   const [kind,key,...rest]=row;
+  const expected=kind==='OPEN'||kind==='BIL'?2:3;
+  if(row.length!==expected)fail(kind+' row requires exactly '+expected+' columns. '+(kind==='BIL'?'Use BIL|complete BIL statement, or SET|dataId|expression for assignment.':kind==='OPEN'?'Use OPEN|screenId only; do not append a title or expression.':'Use '+kind+'|dataId|'+(kind==='SET'?'BIL expression':'literal JSON value')+'.'));
   if(kind==='SET'){if(rest.length!==1)fail('SET treba ime i BIL izraz.');steps.push(['set',key,rest[0]]);}
   else if(kind==='OPEN'||kind==='BIL'){tuple(row,2);steps.push([kind.toLowerCase(),key]);}
   else{
@@ -174,7 +176,7 @@ async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan
  async function eventPhase(i,diagnostic=''){
   const event=structure.events[i],names=structure.state.map(x=>x.name),screens=structure.screens.map(x=>x.id),previousValues=Object.assign(Object.create(null),...structure.state.map(x=>({[x.name]:x.value})),...tests.slice(0,i).map(x=>x.expect));
   const context='Allowed data identifiers: '+q(names)+'. Allowed screen identifiers: '+q(screens)+'. Current test values (read-only context, not identifiers): '+q(previousValues).slice(0,500)+'.';
-  const built=await stage('2 · BIL '+event.name,'Write event '+event.name+': '+event.goal+'. Types '+q(structure.state.map(x=>[x.name,x.type]))+'. '+context+' Use ONLY the listed data identifiers as SET/INPUT/EXPECT targets and variable references in expressions. Never use context labels such as prior as variables; never invent data. For navigation only, emit OPEN|exactScreenId then END, with NO SET, INPUT or EXPECT. Otherwise SET|dataId|BIL expression, optional OPEN|screenId, or BIL|statement; INPUT|dataId|JSON value only for user inputs, EXPECT|dataId|JSON value for changed data. Quote string literals. collections.append(list,value), collections.remove(list,index), collections.length(list), collections.slice(list,0,0). No device operations. END.',v=>{
+  const built=await stage('2 · BIL '+event.name,'Write event '+event.name+': '+event.goal+'. Types '+q(structure.state.map(x=>[x.name,x.type]))+'. '+context+' Use ONLY the listed data identifiers as SET/INPUT/EXPECT targets and variable references in expressions. Never use context labels such as prior as variables; never invent data. Use OPEN only for an actual screen transition: OPEN|exactScreenId has TWO columns. Calculations normally need SET, not OPEN. For a navigation-only event use OPEN then END, with NO SET, INPUT or EXPECT. Otherwise SET|dataId|BIL expression, optional OPEN|screenId, or BIL|complete statement (TWO columns, never BIL|target|expression; prefer SET for assignments); INPUT|dataId|JSON value only for user inputs, EXPECT|dataId|JSON value for changed data. Quote string literals. collections.append(list,value), collections.remove(list,index), collections.length(list), collections.slice(list,0,0). No device operations. END.',v=>{
    const value=handler(typeof v==='string'?eventRows(v):v,event,structure),events=plan.events.slice();events[i]={name:value.name,steps:value.steps};compile({...plan,events});return value;
   },diagnostic,'lines');
   plan.events[i]={name:built.name,steps:built.steps};tests[i]=testFor(built);

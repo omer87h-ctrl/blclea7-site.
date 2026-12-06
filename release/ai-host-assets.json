@@ -923,13 +923,13 @@
     },
     {
       "path": "studio/workbench/public-studio-agent.js",
-      "bytes": 20626,
-      "sha256": "afed0a1f440d856243ddd76b2bb1705982da696caa797e300a2e5e300f047619"
+      "bytes": 21206,
+      "sha256": "1825056109beb38ca42bdb1b0e8bc7e3be55b03f463ab155f9ac8d9d2d0e5963"
     },
     {
       "path": "studio/workbench/public-studio-brain.js",
-      "bytes": 6521,
-      "sha256": "f0202c2dab2bb7e7011c2286034289a094b753d7fa0dda4b26fef9831d043fc0"
+      "bytes": 6711,
+      "sha256": "1f6758f691a5e0b29ede1af23eba72c3c3a0639741c7c5688b5f994af1c68f53"
     }
   ]
 }
