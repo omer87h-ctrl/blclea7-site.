@@ -54,6 +54,8 @@ jobs:
           python -m clea7 bil check sdk/examples/bil/core.bil
           python -m clea7 bil run sdk/examples/bil/core.bil
       - run: npm install --prefix /tmp/clea7-public-qa --no-audit --no-fund playwright@1.56.1
+      - name: Actual reference dashboard, local weights, gallery and mobile viewport
+        run: python tests/browser_reference_dashboard.py --site . --output test-evidence/reference-dashboard
       - name: Actual Chrome website and create-package-install-persist acceptance
         shell: bash
         run: |

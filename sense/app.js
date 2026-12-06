@@ -292,3 +292,6 @@ sourceReturnButton=button('Vrati se na nalaz','button secondary',()=>{const id=s
 applyPreferences();renderAll();setView(location.hash.slice(1));
 if(!engine){$('analyze').disabled=true;$('run-scenario').disabled=true;$('build-draft').disabled=true;}
 })();
+
+// Dashboard shortcuts select the actual local source field; never import data.
+{const action=new URLSearchParams(location.search).get('action');if(['cv','job','compare'].includes(action)){setView('workspace');if(action==='compare')$('analyze').focus();else $(action==='cv'?'cv-text':'job-text').focus();}}

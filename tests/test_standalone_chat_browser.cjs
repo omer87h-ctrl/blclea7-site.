@@ -19,7 +19,7 @@ const base=process.env.CLEA7_WEB_BASE||'http://127.0.0.1:4173',out='test-evidenc
   await page.goto(base+'/razgovor/');
   await check('automatic owned local readiness verifies the original Worker without booting Studio',async()=>{
    await page.locator('#clea-connect-model').waitFor();
-   await page.waitForFunction(()=>document.querySelector('#chat-ready').textContent.includes('je provjeren'));
+   await page.waitForFunction(()=>CLEA7ChatWorkspace.description?.parameterCount===135349);
    assert.equal(await page.locator('#chat-send').isDisabled(),false);
    assert.equal(await page.locator('#clea-offline-help').isChecked(),true);
    assert.equal(await page.evaluate(()=>typeof CLEA7Workbench),'undefined');

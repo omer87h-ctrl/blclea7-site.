@@ -1,4 +1,5 @@
 'use strict';
+const {clickStudioPanel}=require('./studio_navigation.cjs');
 /* Real Studio/Runtime/DOM with explicitly labelled inference transport fixtures.
  * Actual HP model authoring has a separate, non-fixture verification job. */
 const fs=require('node:fs/promises');
@@ -17,7 +18,7 @@ const plan={format:'clea7.authoring-plan/1',state:[{name:'player',type:'Text',va
  });await new Promise(r=>server.listen(8765,'127.0.0.1',r));
  const browser=await chromium.launch({executablePath:process.env.CLEA7_CHROME||'/usr/bin/chromium',args:['--no-sandbox']}),context=await browser.newContext({acceptDownloads:true}),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- const connect=async path=>{await page.goto(siteOrigin+'/'+path);await page.waitForSelector('#clea-ai-task-mode',{state:'attached'});if(await page.locator('[data-panel="clea-chat"]').count())await page.locator('[data-panel="clea-chat"]').click();await page.locator('#clea-ai-settings>summary').click();await page.locator('.chat-local-model-controls summary').first().click();await page.locator('#clea-local-model-opt-in').check();await page.waitForFunction(()=>document.querySelector('#clea-local-model-status').textContent.includes('uključen')||document.querySelector('#clea-local-model-status').textContent.includes('spreman'));};
+ const connect=async path=>{await page.goto(siteOrigin+'/'+path);await page.waitForSelector('#clea-ai-task-mode',{state:'attached'});if(await clickStudioPanel(page,'[data-panel="clea-chat"]').count())await page.locator('[data-panel="clea-chat"]');await page.locator('#clea-ai-settings>summary').click();await page.locator('.chat-local-model-controls summary').first().click();await page.locator('#clea-local-model-opt-in').check();await page.waitForFunction(()=>document.querySelector('#clea-local-model-status').textContent.includes('uključen')||document.querySelector('#clea-local-model-status').textContent.includes('spreman'));};
  try{
   await connect('studio/workbench/');const before=await page.evaluate(()=>CLEA7.stable(CLEA7Workbench.snapshot()));
   await page.locator('#chat-question').fill('Napravi aplikaciju: originalni kviz s imenom igrača, bodovima i ponovnim igranjem.');await page.locator('#chat-send').click();
@@ -31,7 +32,7 @@ const plan={format:'clea7.authoring-plan/1',state:[{name:'player',type:'Text',va
   await page.waitForFunction(()=>CLEA7Workbench.engine.state.bilValues.score===1);assert((await page.locator('#player').innerText()).includes('Mira test'));
   await page.locator('#player').getByRole('button',{name:'Igraj opet',exact:true}).click();await page.waitForFunction(()=>CLEA7Workbench.engine.state.bilValues.score===0);
   console.log('PASS actual authoring UI: rejected compiler error -> bounded model repair -> reviewed BIL app -> actual input, events and navigation (inference fixture)');
-  await page.locator('[data-panel="clea-chat"]').click();await page.locator('#clea-ai-task-mode').selectOption('change');
+  await clickStudioPanel(page,'[data-panel="clea-chat"]');await page.locator('#clea-ai-task-mode').selectOption('change');
   await page.locator('#chat-question').fill('Promijeni naslov kviza.');await page.locator('#chat-send').click();await page.waitForFunction(()=>!document.querySelector('#chat-send').disabled);
   assert.equal(received.length,2);assert((await page.locator('#clea-local-model-status').innerText()).includes('Odobri slanje izvora'));
   await page.locator('#clea-ai-source-approved').check();await page.locator('#chat-question').fill('Promijeni naslov kviza.');await page.locator('#chat-send').click();

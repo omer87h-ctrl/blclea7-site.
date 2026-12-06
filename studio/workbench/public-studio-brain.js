@@ -12,8 +12,10 @@ function memory(session,local){
 }
 const catalog=()=>s.CLEA7StudioTools?.manifest?.().tools||[];
 function chatQuestion(question,mem){
- const prefix='BL CLEA 7 context: you are the conversation model inside CLEA Studio. The browser orchestrator can invoke verified BIL, Draw, Runtime and Sense tools after planning; you do not directly execute them. BIL is the typed original language. Draw creates screens, controls, vectors, 2D/3D scenes. Runtime compiles, runs and tests. Sense provides accessible speech, OCR and documents with permission. Studio exports CLEA7/BIL/web and Android projects; APK needs a local toolchain. Ask for an application or modification in this conversation; verified proposals are shown for review. Never claim a tool succeeded without evidence. Registered tools: '+catalog().map(t=>t.id).join(', ')+'.';
- const recall=mem?.recall(question)||'';return prefix+(recall?'\nOlder conversation context: '+recall:'')+'\nAnswer in user language. User: '+question;
+ const related=/\b(?:clea|bil|draw|runtime|sdk|sense|caci|studio)\b/i.test(question);
+ const prefix=related?'CLEA facts: BL CLEA 7 joins Studio, Draw, BIL, Runtime, SDK and Sense. BIL is the typed CLEA language. Draw edits screens, controls and geometry. Runtime compiles, executes and tests supported BIL. Sense offers accessible guidance, local speech, OCR and documents. Verified Studio proposals can be reviewed and applied; the conversation model cannot itself claim an action succeeded. Public chat has no owner files, GitHub credentials or terminal. Reply in the user language.\n':'';
+ const recall=mem?.recall(question)||'';return prefix+(recall?'Previous context: '+fit(recall,420)+'\n':'')+question;
+
 }
 const schema='project.create(screen,title[,grammar]); screen.add(screen,title); object.remember(object,field,type,value); object.derive(object,field,expression[,whenTrue,whenFalse]); object.action(object,field,action,expression[,label]); object.label(object,field,label); ui.add(spec); ui.collection(spec); ui.compose(screen,nodes[,parent]); ui.style(target,style); ui.label(target,label); ui.move(target,parent); ui.duplicate(target); ui.remove(target); draw.add(spec); draw.position(object,x,y); draw.proximity(object,actor,radius); scene.add(screen,id); depth.transform(target[,origin,extent,rotation,surface,tint]); depth.from-drawing(drawing,world,id,origin,extent[,rotation,surface,tint]); resource.declare(id,kind); sense.cv(); sense.ocr(screen,id[,language,label]); bil.declaration(source); bil.event(source); bil.item(screen,source).';
 function toolPrompt(intent,c){
@@ -34,7 +36,7 @@ function classify(question,hasProject,lastIntent){
  const w=question.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  if(/^(kako|sta je|objasni|zasto|what|why)\b/.test(w))return null;
  if(hasProject&&/\b(dodaj|promijeni|izmijeni|uredi|pomjeri|ukloni|oboj|povecaj|smanji|popravi|change|add|edit|move|remove|fix)\b/.test(w))return 'change';
- if(/\b(napravi|kreiraj|izradi|hocu|zelim|create|build|make|generate)\b/.test(w)&&/\b(aplikacij\w*|app|application|igr\w*|game|program\w*|rokovnik|planer|kalendar|dnevnik|ekran\w*|scen\w*|cv|ocr|3d)\b/.test(w))return 'create';
+ if(/\b(napravi|kreiraj|izradi|hocu|zelim|create|build|make|generate)\b/.test(w)&&/\b(aplikacij\w*|app|application|igr\w*|game|program\w*|kalkulator\w*|kalucator\w*|calculator\w*|brojac\w*|counter|timer|stoperic\w*|editor\w*|galerij\w*|gallery|rokovnik|planer|kalendar|dnevnik|ekran\w*|scen\w*|cv|ocr|3d)\b/.test(w))return 'create';
  if(lastIntent&&/^(?:\d+|jedan|dva|tri|cetiri|pet|sest|sedam|osam|devet|deset)\s+ekran/.test(w))return 'create';
  return null;
 }

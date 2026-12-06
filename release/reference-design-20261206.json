@@ -1,0 +1,91 @@
+{
+  "format": "clea7.reference-design-release/1",
+  "date": "2026-12-06",
+  "publication": "candidate-for-review",
+  "actualChromium": true,
+  "actualPublicHPQwenReply": true,
+  "actualOwnedLocalWeights": true,
+  "actualPublicCounterGenerationAndRuntime": true,
+  "physicalAndroidTested": false,
+  "newModelTraining": false,
+  "masterCompleted": false,
+  "quality70BMeasured": false,
+  "siteOnly": "clea7.brzoilokalno.com",
+  "otherBrzoILokalnoProjectsChanged": false,
+  "tests": {
+    "python": 73,
+    "pythonPassed": 73,
+    "referenceDashboard": 8,
+    "indexedDBIntegrity": true,
+    "nativeStudioBrowser": 5,
+    "nativeExecution": false,
+    "bilApplicationsBrowser": 8,
+    "modelAuthoringBrowserUsesFixture": true
+  },
+  "proof": {
+    "browser": {
+      "format": "clea7.reference-dashboard-acceptance/1",
+      "checkedAtUTC": "2026-12-06T06:27:54.084894+00:00",
+      "passed": true,
+      "candidateStaticFiles": true,
+      "publishedByThisTest": false,
+      "actualLocalWeights": true,
+      "actualPublicHPInference": true,
+      "physicalAndroid": false,
+      "checks": [
+        "desktop reference composition, five cards, original images and no horizontal overflow",
+        "actual bundled local weights answer through the new dashboard",
+        "local TECH draft survives reload without publication",
+        "exported BIL gallery executes real navigation and state",
+        "project link opens the actual chooser",
+        "mobile Studio, AI and Sense switch inside the same dashboard",
+        "390px conversation follows real answer; composer remains visible at 844px and 560px height",
+        "candidate mobile chat receives actual live HP Qwen answer 43 through real HTTPS and CORS"
+      ],
+      "errors": []
+    },
+    "publicAuthoring": {
+      "format": "clea7.actual-public-authoring/1",
+      "completed": true,
+      "seconds": 86.29,
+      "bytes": 511,
+      "model": "Qwen3.5-9B",
+      "error": null,
+      "privateDataUsed": false,
+      "runtimeVerification": "passed",
+      "actualCompiler": true,
+      "actualCoreExecution": true,
+      "actualPackageValidation": true,
+      "incrementTwice": 2,
+      "reset": 0,
+      "sourceSHA256": "39220104687c2a5b28353bfe29a26bb1240a7d1e3c85f5f04f81cbfe6bea1d74"
+    }
+  },
+  "files": [
+    {
+      "path": "assets/clea-gallery.png",
+      "bytes": 2909966,
+      "sha256": "d6e43e74d2161c8076ad5f8ba3bac8f485b44d69be3010f44851d8c736257643"
+    },
+    {
+      "path": "assets/clea-ai-preview-20261206.png",
+      "bytes": 46505,
+      "sha256": "0d9e7e14c1515fe3d843a5fc1d3098a8f553ae79a4659eaa6640da9e5f9213a7"
+    },
+    {
+      "path": "downloads/CLEA-Galerija.html",
+      "bytes": 4394470,
+      "sha256": "58f8391ce7be21c145c570379bd9a8e4816d9b4d67cd920d6e919ad76c5ed017"
+    },
+    {
+      "path": "downloads/CLEA-Galerija-Studio.zip",
+      "bytes": 3665402,
+      "sha256": "5db905b904ef77c9a717fc15adb5f2c97ac39a4780a10646214d295b173f585d"
+    },
+    {
+      "path": "downloads/CLEA-Galerija.bil",
+      "bytes": 877,
+      "sha256": "de2018fb0ee367d691a0ef95dff35d2bac8c18d0ac82b21132736922e85d0fa8"
+    }
+  ]
+}

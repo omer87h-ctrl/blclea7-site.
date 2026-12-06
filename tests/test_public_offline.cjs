@@ -1,4 +1,5 @@
 'use strict';
+const {clickStudioPanel}=require('./studio_navigation.cjs');
 const {createRequire}=require('node:module'),{chromium}=createRequire('/tmp/clea7-qa/package.json')('playwright'),fs=require('node:fs/promises'),assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CLEA7_CHROME,args:['--no-sandbox']});
@@ -11,8 +12,8 @@ const {createRequire}=require('node:module'),{chromium}=createRequire('/tmp/clea
  await page.getByRole('button',{name:'Platno',exact:true}).click();
  const app=JSON.parse(await fs.readFile('sdk-source/sdk/examples/units.application.json','utf8'));await page.evaluate(app=>CLEA7Workbench.open(app),app);await page.locator('#run-top').click();
  const input=page.locator('#player').getByLabel('Kilometri',{exact:true});await input.fill('2.5');await input.press('Tab');await page.locator('#player').getByRole('button',{name:'Pretvori',exact:true}).click();await page.waitForFunction(()=>CLEA7Workbench.engine.state.metres===2500);
- await page.locator('[data-panel=build]').click();const downloadWait=page.waitForEvent('download');await page.locator('#export-project').click();const download=await downloadWait;const exported=JSON.parse(await fs.readFile(await download.path(),'utf8'));assert.equal(exported.format,'clea7.application/2');assert.equal(exported.id,app.id);
- await page.locator('[data-panel=design]').click();await page.getByRole('button',{name:'Platno',exact:true}).click();
+ await clickStudioPanel(page,'[data-panel=build]');const downloadWait=page.waitForEvent('download');await page.locator('#export-project').click();const download=await downloadWait;const exported=JSON.parse(await fs.readFile(await download.path(),'utf8'));assert.equal(exported.format,'clea7.application/2');assert.equal(exported.id,app.id);
+ await clickStudioPanel(page,'[data-panel=design]');await page.getByRole('button',{name:'Platno',exact:true}).click();
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
  await fs.mkdir('test-evidence',{recursive:true});await page.screenshot({path:'test-evidence/mobile-file-v2.png',fullPage:false});await fs.writeFile('test-evidence/mobile-file-v2.json',JSON.stringify({passed:true,checks:['actual Chrome file URL at 390px with touch','blocked IndexedDB boot','missing replaceChildren boot','real visual component add','real app input and calculation 2500','downloaded project identity','no HTTP requests','no horizontal overflow'],errors,requests},null,2));console.log('MOBILE_FILE_CHECKS 8 passed in actual Chrome; physical Android viewer remains untested');await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

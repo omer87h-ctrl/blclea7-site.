@@ -186,7 +186,7 @@ async function showStart(force=false){
  root.append(intro,ai,worlds,recent);$('studio-start')?.remove();document.querySelector('main').prepend(root);if(force||project.id===bootId&&!dirty&&document.body.dataset.workspace==='design')panel('studio-start');
 }
 const startButton=button('Početak Studija',async()=>{stopPlayer();await showStart(true);});startButton.id='studio-home';document.querySelector('nav[aria-label="Radni prostor"]').prepend(startButton);
-const entry=new URLSearchParams(location.search);if(!entry.has('workspace')&&!entry.has('collaboration')&&!entry.has('proposal'))await showStart();if(entry.get('example')==='depth-atlas')document.getElementById('studio-depth-start')?.scrollIntoView({block:'start'});
+const entry=new URLSearchParams(location.search);if((!entry.has('workspace')||entry.get('workspace')==='studio-start')&&!entry.has('collaboration')&&!entry.has('proposal'))await showStart();if(entry.get('example')==='depth-atlas')document.getElementById('studio-depth-start')?.scrollIntoView({block:'start'});
 
 // The linked workspace was selected before the first editor render.
 })();
