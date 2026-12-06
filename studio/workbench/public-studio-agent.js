@@ -140,7 +140,7 @@ const phaseFormat=label=>label.startsWith('1a')?'{"title":"App title","s":[["hom
 async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan.requestText}={}){
  if(typeof intent!=='string'||!intent.trim()||intent.length>1200)fail('Opiši aplikaciju do 1200 znakova.');
  const trace=[],check=()=>{if(signal?.aborted)fail('Izrada je zaustavljena.');};
- async function stage(label,instruction,validate,initialDiagnostic='',wire='json'){
+ async function stage(label,instruction,validate,initialDiagnostic='',wire='json',eventContract=null){
   let diagnosis=initialDiagnostic,previous='';
   for(let attempt=1;attempt<=3;attempt++){
    check();const alternative=wire==='lines'&&attempt===3;
@@ -153,7 +153,7 @@ async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan
    const question=instruction+task+repair+prior+suffix;
    if(question.length>3000)fail('Opis prelazi radni prozor modela.');
    let reply;
-   try{const r=await ask(question,{signal,onStatus:x=>onStatus(label+' · '+x)});reply=r.reply;check();const result=await validate(alternative?phaseJSON(label,reply):wire==='lines'?reply:json(reply));trace.push({stage:label,attempt,passed:true,wire:alternative?'json':wire});return result;}
+   try{const r=await ask(question,{signal,...(eventContract?{eventContract}:{}),onStatus:x=>onStatus(label+' · '+x)});reply=r.reply;check();const result=await validate(alternative?phaseJSON(label,reply):wire==='lines'?reply:json(reply));trace.push({stage:label,attempt,passed:true,wire:alternative?'json':wire});return result;}
    catch(error){check();diagnosis=String(error.message).slice(0,180);previous=reply||'';trace.push({stage:label,attempt,passed:false,diagnostic:diagnosis,wire:alternative?'json':wire});if(attempt===3)throw Object.assign(Error(label+': '+diagnosis),{trace,failedProposal:reply});}
   }
  }
@@ -176,9 +176,9 @@ async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan
  async function eventPhase(i,diagnostic=''){
   const event=structure.events[i],names=structure.state.map(x=>x.name),screens=structure.screens.map(x=>x.id),previousValues=Object.assign(Object.create(null),...structure.state.map(x=>({[x.name]:x.value})),...tests.slice(0,i).map(x=>x.expect));
   const context='Allowed data identifiers: '+q(names)+'. Allowed screen identifiers: '+q(screens)+'. Current test values (read-only context, not identifiers): '+q(previousValues).slice(0,500)+'.';
-  const built=await stage('2 · BIL '+event.name,'Write event '+event.name+': '+event.goal+'. Types '+q(structure.state.map(x=>[x.name,x.type]))+'. '+context+' Use ONLY the listed data identifiers as SET/INPUT/EXPECT targets and variable references in expressions. Never use context labels such as prior as variables; never invent data. Use OPEN only for an actual screen transition: OPEN|exactScreenId has TWO columns. Calculations normally need SET, not OPEN. For a navigation-only event use OPEN then END, with NO SET, INPUT or EXPECT. Otherwise SET|dataId|BIL expression, optional OPEN|screenId, or BIL|complete statement (TWO columns, never BIL|target|expression; prefer SET for assignments); INPUT|dataId|JSON value only for user inputs, EXPECT|dataId|JSON value for changed data. Quote string literals. collections.append(list,value), collections.remove(list,index), collections.length(list), collections.slice(list,0,0). No device operations. END.',v=>{
+  const built=await stage('2 · BIL '+event.name,'Write event '+event.name+': '+event.goal+'. Types '+q(structure.state.map(x=>[x.name,x.type]))+'. '+context+' Return a JSON object with steps and test. steps is an array of ["set",dataId,"BIL expression"] or ["open",screenId] or ["bil","complete BIL statement"]. Prefer set for assignments. test has inputs and expect maps keyed ONLY by declared data identifiers, containing literal JSON values. Include actual numeric/text/boolean test inputs and correct expected results. Use only declared variables in BIL expressions; no JavaScript, return statements, wrappers or invented names. For a calculation use the arithmetic BIL expression directly. For pure navigation use open and unchanged state expectations. No device effects.',v=>{
    const value=handler(typeof v==='string'?eventRows(v):v,event,structure),events=plan.events.slice();events[i]={name:value.name,steps:value.steps};compile({...plan,events});return value;
-  },diagnostic,'lines');
+  },diagnostic,'json',{states:names,screens});
   plan.events[i]={name:built.name,steps:built.steps};tests[i]=testFor(built);
  }
  async function screenPhase(i,diagnostic=''){
