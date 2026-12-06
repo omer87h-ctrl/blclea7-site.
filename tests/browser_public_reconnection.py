@@ -44,9 +44,11 @@ with sync_playwright() as pw:
     context.route('**/*', route)
     page = context.new_page(); errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.goto('https://clea7.brzoilokalno.com/studio/workbench/?workspace=clea-chat&audience=public')
+    page.goto('https://clea7.brzoilokalno.com/studio/workbench/?workspace=clea-chat')
     page.wait_for_function("()=>globalThis.CLEA7StudioUiReady&&document.documentElement.dataset.cleaBoot==='ready'")
     page.wait_for_function("()=>document.querySelector('#chat-ready').textContent.includes('lokalna pomoć')")
+    assert page.locator('.clea-chat-heading h1').inner_text() == 'CLEA AI'
+    assert page.locator('#clea-local-model-opt-in').is_hidden()
     service['ready'] = True
     page.locator('#chat-question').fill('Koliko je 44 + 19?')
     page.locator('#chat-send').click()

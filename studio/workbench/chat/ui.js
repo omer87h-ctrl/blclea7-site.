@@ -206,7 +206,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  const node=(tag,text)=>{const element=document.createElement(tag);if(text!==undefined)element.textContent=String(text);return element;};
  const root=document.getElementById('clea-chat'),form=document.getElementById('chat-form');
  if(!root||!form||!globalThis.CLEA7AI)return;
- const publicAudience=new URL(location.href).searchParams.get('audience')==='public',ownerPublicHost=location.origin==='https://clea7.brzoilokalno.com';
+ const ownerPublicHost=location.origin==='https://clea7.brzoilokalno.com',publicAudience=ownerPublicHost||new URL(location.href).searchParams.get('audience')==='public';
  const offlineSubmit=form.onsubmit;form.onsubmit=null;
  const input=document.getElementById('chat-question'),submit=document.getElementById('chat-send');
  const status=document.getElementById('chat-status'),log=document.getElementById('chat-log');
