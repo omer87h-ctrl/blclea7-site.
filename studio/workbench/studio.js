@@ -148,7 +148,7 @@ const localAI=CLEA7AIStudio.attach({root:$('clea-ai'),project:aiSnapshot,apply:a
 const initialWorkspace=new URLSearchParams(location.search).get('workspace');
 const initialPanel=['clea-chat','clea-ai','assistant'].includes(initialWorkspace)?'clea-chat':initialWorkspace==='draw'?'draw':'design';
 draw();panel(initialPanel);status(vault.persistent?'CLEA7 Studio je spreman · dizajn, logika, kod i lokalni Runtime.':'Trajno skladište nije dostupno; preuzimaj kopije.');globalThis.CLEA7Workbench={nativeAI:nativeToken?Object.freeze({status:async()=>await(await native('ai/clea-status',{})).json(),ask:async value=>await(await native('ai/clea-chat',value)).json()}):null,snapshot:aiSnapshot,applyReviewed:applyReviewedAI,undo:()=>applyHistory('undo'),redo:()=>applyHistory('redo'),get project(){return project;},get engine(){return engine;},save:saveProject,acknowledgeExternalSave:source=>{if(project.bil?.source!==source||bilStudio?.dirty)throw Error('Izvor je promijenjen tokom čuvanja. Dorada na ekranu ostaje sačuvana.');dirty=false;},open:p=>{const checked=F.validate(p);stopPlayer();project=checked;screen=project.start;selected=null;saved=null;bilStudio?.loadProject();draw();},run:startPlayer};
-globalThis.CLEA7StudioUiReady=true;globalThis.dispatchEvent(new Event('clea:studio-ready'));
+
 let archiveExport=null;const archivePanel=elem('div'),archiveDownload=elem('button','Preuzmi arhivu poništenih podataka'),archiveClear=elem('button','Ukloni preuzetu arhivu');archiveDownload.type=archiveClear.type='button';archiveClear.disabled=true;archivePanel.append(archiveDownload,archiveClear);$('build').append(archivePanel);
 archiveDownload.onclick=async()=>{try{if(project.remote)throw Error('Ova arhiva je za lokalne projekte bez udaljenog korisničkog konteksta.');const result=await CLEA7SchemaHistory.exportArchive(vault,project.id);download(project.id+'-historija-podataka.json',result.json);archiveExport={id:project.id,digest:result.digest};archiveClear.disabled=false;status('Preuzeta je lokalna arhiva. Aktivni podaci nisu promijenjeni.');}catch(e){status(e.message);}};
 archiveClear.onclick=async()=>{try{if(archiveExport?.id!==project.id)throw Error('Prvo preuzmi arhivu ovog projekta.');if(!confirm('Ukloniti samo preuzetu arhivu poništenih podataka? Aktivni podaci aplikacije ostaju.'))return;await CLEA7SchemaHistory.clearArchive(vault,project.id,{approved:true,expectedDigest:archiveExport.digest});archiveExport=null;archiveClear.disabled=true;status('Arhiva je uklonjena. Aktivni podaci nisu promijenjeni.');}catch(e){status(e.message);}};
@@ -186,8 +186,10 @@ async function showStart(force=false){
  root.append(intro,ai,worlds,recent);$('studio-start')?.remove();document.querySelector('main').prepend(root);if(force||project.id===bootId&&!dirty&&document.body.dataset.workspace==='design')panel('studio-start');
 }
 const startButton=button('Početak Studija',async()=>{stopPlayer();await showStart(true);});startButton.id='studio-home';document.querySelector('nav[aria-label="Radni prostor"]').prepend(startButton);
-const entry=new URLSearchParams(location.search);if(!entry.has('workspace')&&!entry.has('collaboration')&&!entry.has('proposal'))await showStart();if(entry.get('example')==='depth-atlas')document.getElementById('studio-depth-start')?.scrollIntoView({block:'start'});
+const entry=new URLSearchParams(location.search);if((!entry.has('workspace')||entry.get('workspace')==='studio-start')&&!entry.has('collaboration')&&!entry.has('proposal'))await showStart();if(entry.get('example')==='depth-atlas')document.getElementById('studio-depth-start')?.scrollIntoView({block:'start'});
 
+// Publish readiness only after the chooser and navigation are complete.
+globalThis.CLEA7StudioUiReady=true;globalThis.dispatchEvent(new Event('clea:studio-ready'));
 // The linked workspace was selected before the first editor render.
 })();
 

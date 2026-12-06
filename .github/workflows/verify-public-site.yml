@@ -20,6 +20,7 @@ jobs:
           node-version: '22'
       - run: python -m pip install playwright==1.62.0 Pillow==12.0.0
       - run: python scripts/check_public.py
+      - run: python scripts/check_host_assets.py
       - run: python scripts/check_search_visibility.py
       - run: python -m unittest discover -s tests -v
       - name: Actual original local model and shared conversation Runtime
@@ -34,6 +35,7 @@ jobs:
           node neural/test_decoder.cjs
           node neural/runtime-audit.cjs
       - run: node tests/test_public_bil_apps.cjs
+      - run: node tests/test_public_authoring_wire.cjs
       - run: node tests/test_bil_guided_authoring.cjs
       - run: CLEA7_SOURCE_WEB=studio node tests/test_bil_working_elements.cjs
       - run: CLEA7_SOURCE_WEB=studio node tests/test_bil_cards.cjs
@@ -54,6 +56,8 @@ jobs:
           python -m clea7 bil check sdk/examples/bil/core.bil
           python -m clea7 bil run sdk/examples/bil/core.bil
       - run: npm install --prefix /tmp/clea7-public-qa --no-audit --no-fund playwright@1.56.1
+      - name: Actual reference dashboard, local weights, gallery and mobile viewport
+        run: python tests/browser_reference_dashboard.py --site . --output test-evidence/reference-dashboard
       - name: Actual Chrome website and create-package-install-persist acceptance
         shell: bash
         run: |
@@ -68,6 +72,7 @@ jobs:
           node tests/test_public_appearance_ui.cjs
           python tests/test_universal018_browser.py --output test-evidence/universal018-browser
           browser_failed=0
+          python tests/browser_public_reconnection.py || browser_failed=1
           # The retired inspector/topic tabs are covered by Core unit tests.
           # Exercise their replacement through the actual single conversation.
           node tests/test_unified_ai_browser.cjs || browser_failed=1

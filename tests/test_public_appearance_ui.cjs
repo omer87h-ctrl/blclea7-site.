@@ -1,4 +1,5 @@
 'use strict';
+const {clickStudioPanel}=require('./studio_navigation.cjs');
 const {createRequire}=require('node:module'),{chromium}=createRequire('/tmp/clea7-qa/package.json')('playwright'),assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CLEA7_CHROME||'/usr/bin/google-chrome',args:['--no-sandbox']});
@@ -6,7 +7,7 @@ const {createRequire}=require('node:module'),{chromium}=createRequire('/tmp/clea
   const context=await browser.newContext({viewport:{width:1280,height:900}}),page=await context.newPage(),errors=[];
   page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>dialog.accept());
   await page.goto('http://127.0.0.1:4173/studio/workbench/');await page.waitForFunction(()=>globalThis.CLEA7Workbench);
-  await page.locator('[data-panel=bil]').click();await page.locator('#bil-example').click();
+  await clickStudioPanel(page,'[data-panel=bil]');await page.locator('#bil-example').click();
   const source='# Preserve original source\nlet offset = 0\non advance { offset = offset + 12 }\nscreen home "Motion laboratory" {\n text "Original artwork" key title\n card "Interactive scene" {\n  show offset key value\n  shape "circle" label "Light" style {\n   x offset\n   width 72\n   height 72\n   background "#ffac77"\n  } motion move 180 key light\n } gestures {\n  tap runs advance\n  swipeLeft runs advance\n } key scene\n}\n';
   await page.locator('#bil-source').fill(source);await page.locator('#bil-check').click();
   const row=page.locator('[data-bil-design="bilui_title"]'),details=()=>row.locator('.bil-appearance-controls');

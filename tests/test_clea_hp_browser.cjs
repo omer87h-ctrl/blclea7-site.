@@ -1,4 +1,5 @@
 'use strict';
+const {clickStudioPanel}=require('./studio_navigation.cjs');
 const siteOrigin='http://127.0.0.1:'+(process.env.CLEA7_TEST_PORT||4173);
 // Network fixtures test the actual browser UI/protocol, not real HP/TLS/model quality.
 const {chromium}=require('node:module').createRequire('/tmp/clea7-qa/package.json')('playwright');
@@ -38,7 +39,7 @@ const assert=require('node:assert/strict');
  });
  try{
   await page.goto((siteOrigin+"/studio/workbench/"));
-  await page.locator('[data-panel="clea-chat"]').click();
+  await clickStudioPanel(page,'[data-panel="clea-chat"]');
   await page.waitForFunction(()=>!document.getElementById('clea-public-model-opt-in').disabled);
   assert.equal(received.length,0);assert.equal(sessions,0);
   await page.locator('#clea-ai-settings>summary').click();await page.locator('.chat-local-model-controls summary').click();await page.locator('#clea-public-model-opt-in').check();

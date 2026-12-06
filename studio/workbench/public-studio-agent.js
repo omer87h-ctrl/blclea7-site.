@@ -76,6 +76,8 @@ function eventRows(raw){
  const rows=lineRows(raw,['SET','OPEN','BIL','INPUT','EXPECT']),steps=[],inputs=Object.create(null),expect=Object.create(null);
  for(const row of rows){
   const [kind,key,...rest]=row;
+  const expected=kind==='OPEN'||kind==='BIL'?2:3;
+  if(row.length!==expected)fail(kind+' row requires exactly '+expected+' columns. '+(kind==='BIL'?'Use BIL|complete BIL statement, or SET|dataId|expression for assignment.':kind==='OPEN'?'Use OPEN|screenId only; do not append a title or expression.':'Use '+kind+'|dataId|'+(kind==='SET'?'BIL expression':'literal JSON value')+'.'));
   if(kind==='SET'){if(rest.length!==1)fail('SET treba ime i BIL izraz.');steps.push(['set',key,rest[0]]);}
   else if(kind==='OPEN'||kind==='BIL'){tuple(row,2);steps.push([kind.toLowerCase(),key]);}
   else{
@@ -97,6 +99,10 @@ function designRows(raw){
  return {bg,fg,accent,layout,nodes};
 }
 const palettes=v=>{if(typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v))fail('Boja mora biti heksadecimalna.');return v;};
+function readableInk(hex){
+ const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+ const light=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];return (light+.05)/.05>=1.05/(light+.05)?'#000000':'#ffffff';
+}
 function design(v,screen,structure){
  exact(v,['bg','fg','accent','layout','nodes']);const bg=palettes(v.bg),fg=palettes(v.fg),accent=palettes(v.accent);
  if(!['column','row'].includes(v.layout))fail('Raspored treba row ili column.');
@@ -109,7 +115,7 @@ function design(v,screen,structure){
   if(kind==='i'||kind==='m'){tuple(row,3);return {kind:'input',id,bind:state(row[1]),label:text(row[2]),...(kind==='m'?{multiline:true}:{})};}
   if(kind==='t'){tuple(row,3);return {kind:'toggle',id,bind:state(row[1]),label:text(row[2])};}
   if(kind==='select'){tuple(row,4);return {kind:'select',id,bind:state(row[1]),label:text(row[2]),options:arr(row[3],1,16).map(x=>text(x,80))};}
-  if(kind==='b'||kind==='nav'){tuple(row,3);return {kind:'button',id,label:text(row[1]),...(kind==='b'?{runs:event(row[2])}:{opens:page(row[2])}),style:{background:accent,color:fg,padding:12,radius:8}};}
+  if(kind==='b'||kind==='nav'){tuple(row,3);return {kind:'button',id,label:text(row[1]),...(kind==='b'?{runs:event(row[2])}:{opens:page(row[2])}),style:{background:accent,color:readableInk(accent),padding:12,radius:8}};}
   if(kind==='o'){tuple(row,2);return {kind:'show',id,bind:state(row[1])};}
   if(kind==='h'||kind==='p'){tuple(row,2);return {kind:kind==='h'?'heading':'text',id,label:text(row[1]),style:{color:fg,...(kind==='h'?{fontSize:24,fontWeight:700}:{})}};}
   if(kind==='card'||kind==='row'){tuple(row,3);return {kind,id,label:text(row[1]),children:arr(row[2],1,16).map(x=>node(x,depth+1)),style:{direction:kind==='row'?'row':'column',gap:12,padding:12,radius:10,wrap:'wrap'}};}
@@ -138,7 +144,7 @@ const phaseFormat=label=>label.startsWith('1a')?'{"title":"App title","s":[["hom
 async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan.requestText}={}){
  if(typeof intent!=='string'||!intent.trim()||intent.length>1200)fail('Opiši aplikaciju do 1200 znakova.');
  const trace=[],check=()=>{if(signal?.aborted)fail('Izrada je zaustavljena.');};
- async function stage(label,instruction,validate,initialDiagnostic='',wire='json'){
+ async function stage(label,instruction,validate,initialDiagnostic='',wire='json',eventContract=null,drawContract=null){
   let diagnosis=initialDiagnostic,previous='';
   for(let attempt=1;attempt<=3;attempt++){
    check();const alternative=wire==='lines'&&attempt===3;
@@ -151,7 +157,7 @@ async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan
    const question=instruction+task+repair+prior+suffix;
    if(question.length>3000)fail('Opis prelazi radni prozor modela.');
    let reply;
-   try{const r=await ask(question,{signal,onStatus:x=>onStatus(label+' · '+x)});reply=r.reply;check();const result=await validate(alternative?phaseJSON(label,reply):wire==='lines'?reply:json(reply));trace.push({stage:label,attempt,passed:true,wire:alternative?'json':wire});return result;}
+   try{const r=await ask(question,{signal,...(eventContract?{eventContract}:{}),...(drawContract?{drawContract}:{}),onStatus:x=>onStatus(label+' · '+x)});reply=r.reply;check();const result=await validate(alternative?phaseJSON(label,reply):wire==='lines'?reply:json(reply));trace.push({stage:label,attempt,passed:true,wire:alternative?'json':wire});return result;}
    catch(error){check();diagnosis=String(error.message).slice(0,180);previous=reply||'';trace.push({stage:label,attempt,passed:false,diagnostic:diagnosis,wire:alternative?'json':wire});if(attempt===3)throw Object.assign(Error(label+': '+diagnosis),{trace,failedProposal:reply});}
   }
  }
@@ -174,16 +180,16 @@ async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan
  async function eventPhase(i,diagnostic=''){
   const event=structure.events[i],names=structure.state.map(x=>x.name),screens=structure.screens.map(x=>x.id),previousValues=Object.assign(Object.create(null),...structure.state.map(x=>({[x.name]:x.value})),...tests.slice(0,i).map(x=>x.expect));
   const context='Allowed data identifiers: '+q(names)+'. Allowed screen identifiers: '+q(screens)+'. Current test values (read-only context, not identifiers): '+q(previousValues).slice(0,500)+'.';
-  const built=await stage('2 · BIL '+event.name,'Write event '+event.name+': '+event.goal+'. Types '+q(structure.state.map(x=>[x.name,x.type]))+'. '+context+' Use ONLY the listed data identifiers as SET/INPUT/EXPECT targets and variable references in expressions. Never use context labels such as prior as variables; never invent data. For navigation only, emit OPEN|exactScreenId then END, with NO SET, INPUT or EXPECT. Otherwise SET|dataId|BIL expression, optional OPEN|screenId, or BIL|statement; INPUT|dataId|JSON value only for user inputs, EXPECT|dataId|JSON value for changed data. Quote string literals. collections.append(list,value), collections.remove(list,index), collections.length(list), collections.slice(list,0,0). No device operations. END.',v=>{
+  const built=await stage('2 · BIL '+event.name,'Write event '+event.name+': '+event.goal+'. Types '+q(structure.state.map(x=>[x.name,x.type]))+'. '+context+' Return a JSON object with steps and test. steps is an array of ["set",dataId,"BIL expression"] or ["open",screenId] or ["bil","complete BIL statement"]. Prefer set for assignments. test has inputs and expect maps keyed ONLY by declared data identifiers, containing literal JSON values. Include actual numeric/text/boolean test inputs and correct expected results. Use only declared variables in BIL expressions; no JavaScript, return statements, wrappers or invented names. For a calculation use the arithmetic BIL expression directly. For pure navigation use open and unchanged state expectations. No device effects.',v=>{
    const value=handler(typeof v==='string'?eventRows(v):v,event,structure),events=plan.events.slice();events[i]={name:value.name,steps:value.steps};compile({...plan,events});return value;
-  },diagnostic,'lines');
+  },diagnostic,'json',{states:names,screens});
   plan.events[i]={name:built.name,steps:built.steps};tests[i]=testFor(built);
  }
  async function screenPhase(i,diagnostic=''){
   const screen=structure.screens[i],context=q(structure.events.map((e,j)=>[e.name,e.goal,Object.keys(tests[j]?.inputs||{})]));
-  const view=await stage('3 · Draw '+screen.title,'Design screen '+screen.id+' '+screen.goal+'. Context '+ctx+'. Events and test inputs '+context+'. Output THEME|#112233|#ffffff|#335577|column (choose colors), then rows H|heading, P|text, I|variable|label, M|variable|multiline label, T|variable|toggle label, B|label|event, O|variable, NAV|label|screen, SHAPE|circle|label, CLOCK|milliseconds|event, SELECT|variable|label|JSON array options. Only declared names. Include usable controls for this screen. Navigation to home is added automatically. END.',v=>{
+  const view=await stage('3 · Draw '+screen.title,'Design screen '+screen.id+' '+screen.goal+'. Context '+ctx+'. Events and test inputs '+context+'. Return one JSON object {bg,fg,accent,layout,nodes}. Colors are six-digit hex. layout is column or row. nodes contains arrays: ["h",heading], ["p",text], ["i",dataId,label], ["m",dataId,label], ["t",dataId,label], ["b",label,eventId], ["o",dataId], ["nav",label,screenId], ["shape",geometry,label], ["clock",milliseconds,eventId], ["select",dataId,label,options], or ["card"/"row",label,childNodes]. Only declared identifiers. Include usable inputs, buttons and result displays. No pipe rows or BIL code in the layout.',v=>{
    const value=design(typeof v==='string'?designRows(v):v,screen,structure),screens=plan.screens.slice();screens[i]=value;compile({...plan,screens});return value;
-  },diagnostic,'lines');
+  },diagnostic,'json',null,{states:structure.state.map(x=>x.name),events:structure.events.map(x=>x.name),screens:structure.screens.map(x=>x.id)});
   plan.screens[i]=view;
  }
  for(let i=0;i<structure.events.length;i++)await eventPhase(i);
@@ -215,5 +221,5 @@ async function generate(intent,{signal,onStatus=()=>{},ask=scope.CLEA7PublicPlan
  if(!verification)fail('Runtime nije završio provjeru.');
  return {reply:q(plan),modelProfile:'qwen3.5-9b-q4_k_m',title:structure.title,trace,checks:tests,source};
 }
-scope.CLEA7PublicStudioAgent=Object.freeze({generate,outline,handler,design,lineRows,requestedScreens,json,eventRows,designRows,phaseJSON});
+scope.CLEA7PublicStudioAgent=Object.freeze({generate,outline,handler,design,lineRows,requestedScreens,json,eventRows,designRows,phaseJSON,readableInk});
 })(globalThis);

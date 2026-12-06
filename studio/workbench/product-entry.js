@@ -10,7 +10,7 @@
  root.dataset.cleaBoot='loading';
  if(publicClient)root.dataset.cleaAudience='public';
  if(query.get('client')==='android')root.dataset.cleaClient='android';
- let pending=request==='draw'?'draw':
+ let pending=request==='studio-start'?'studio-start':request==='bil'?'bil':request==='draw'?'draw':
    ['clea-chat','clea-ai','assistant'].includes(request)?'clea-chat':
    publicClient?'clea-chat':null;
  let router=null,completed=false;
@@ -28,7 +28,7 @@
  },30000);
  globalThis.CLEA7ProductEntry=Object.freeze({
   request(panel){
-   if(!['clea-chat','draw'].includes(panel))return false;
+   if(!['clea-chat','draw','studio-start','bil'].includes(panel))return false;
    pending=panel;if(router)router.open(panel);return true;
   },
   ready(value){

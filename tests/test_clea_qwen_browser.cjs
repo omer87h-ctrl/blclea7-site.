@@ -1,4 +1,5 @@
 'use strict';
+const {clickStudioPanel}=require('./studio_navigation.cjs');
 const siteOrigin='http://127.0.0.1:'+(process.env.CLEA7_TEST_PORT||4173);
 const {chromium}=require('/tmp/clea7-qa/node_modules/playwright'),http=require('node:http');
 const assert=require('node:assert/strict');
@@ -25,7 +26,7 @@ const assert=require('node:assert/strict');
   assert.equal(await page.locator('[data-panel="assistant"]').isVisible(),false);
   assert.equal(await page.locator('#clea-local-model-opt-in').isChecked(),false);
   assert.equal(received.length,0);console.log('PASS BL CLEA AI: same Studio interface, opt-in off and no transmitted data');
-  await page.locator('[data-panel="clea-chat"]').click();
+  await clickStudioPanel(page,'[data-panel="clea-chat"]');
   await page.locator('#clea-ai-settings>summary').click();await page.locator('.chat-local-model-controls summary').click();
   await page.locator('#clea-local-model-opt-in').check();
   await page.waitForFunction(()=>document.getElementById('clea-local-model-status').textContent.includes('spreman'),null,{timeout:10000});

@@ -1,0 +1,18 @@
+# Original CLEA gallery. The packaged illustration is an image, not a 3D render.
+resurs gallery vrsta slika.
+let visits = 0
+on explore { visits = visits + 1; open details }
+on back { open home }
+screen home "Galerija" {
+    heading "Forma i prostor" key title
+    text "Istraži skulpturu, svjetlo i prostor." key introduction
+    sprite gallery label "Kamena skulptura i drvo u svijetloj galeriji" key gallery style { width 1000; height 625 } gestures { tap runs explore }
+    button "Istraži skulpturu" runs explore key explore
+}
+screen details "Forma i prostor" {
+    heading "Forma i prostor" key detailTitle
+    text "Kamena petlja uokviruje pogled. Dnevno svjetlo iz kružnog otvora mijenja odnos skulpture, stabla i prostorije." key description
+    text "Posjete ovom djelu" key visitsLabel
+    show visits key visits
+    button "Nazad u galeriju" runs back key back
+}

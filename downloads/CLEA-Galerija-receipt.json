@@ -1,0 +1,28 @@
+{
+  "format": "clea7.gallery-export/1",
+  "actualCoreExecution": true,
+  "actualPackageValidation": true,
+  "illustrationIsEngineRender": false,
+  "modelInvoked": false,
+  "nativeBuild": false,
+  "targets": [
+    "browser"
+  ],
+  "files": [
+    {
+      "name": "CLEA-Galerija.html",
+      "bytes": 4394470,
+      "sha256": "58f8391ce7be21c145c570379bd9a8e4816d9b4d67cd920d6e919ad76c5ed017"
+    },
+    {
+      "name": "CLEA-Galerija.clea7",
+      "bytes": 5182261,
+      "sha256": "78820235a7bb81eef7fd18c8a0d98be5368b6c73c5626498a3221c6296f283e9"
+    },
+    {
+      "name": "CLEA-Galerija.bil",
+      "bytes": 877,
+      "sha256": "de2018fb0ee367d691a0ef95dff35d2bac8c18d0ac82b21132736922e85d0fa8"
+    }
+  ]
+}

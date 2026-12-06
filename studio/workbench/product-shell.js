@@ -13,7 +13,7 @@
     summary.textContent = 'Svi alati'; more.append(summary, list);
     const open = name => document.querySelector('[data-panel="' + name + '"]')?.click();
     const router=Object.freeze({open(name){
-      if(!['clea-chat','draw'].includes(name))return false;
+      if(!['clea-chat','draw','studio-start','bil'].includes(name))return false;
       open(name);const url=new URL(location.href);url.searchParams.set('workspace',name);history.replaceState(null,'',url);return true;
     }});
     globalThis.CLEA7ProductNavigation=router;
@@ -99,11 +99,13 @@
       const highlight = () => document.getElementById('studio-depth-start')?.scrollIntoView({block:'center'});
       setTimeout(highlight, 250);
     }
+    try{const raw=sessionStorage.getItem('clea.dashboard.intent.v1');if(raw){sessionStorage.removeItem('clea.dashboard.intent.v1');const value=JSON.parse(raw);if(value&&value.mode==='create'&&typeof value.question==='string'&&value.question.length<=1200&&value.question.trim()&&Number.isFinite(value.createdAt)&&Date.now()-value.createdAt>=0&&Date.now()-value.createdAt<120000){sessionStorage.removeItem('clea-public-intent');open('clea-chat');const mode=document.getElementById('clea-ai-task-mode');if(mode){mode.value='create';mode.dispatchEvent(new Event('change'));}const input=document.getElementById('chat-question');if(input)input.value=value.question;const form=document.getElementById('chat-form'),send=document.getElementById('chat-send');if(send?.disabled){const wait=new MutationObserver(()=>{if(input?.value!==value.question){wait.disconnect();return;}if(!send.disabled){wait.disconnect();form?.requestSubmit();}});wait.observe(send,{attributes:true,attributeFilter:['disabled']});setTimeout(()=>wait.disconnect(),30000);}else form?.requestSubmit();}}}catch{}
     const question = sessionStorage.getItem('clea-public-intent');
     if (question) {
       sessionStorage.removeItem('clea-public-intent'); open('clea-chat');
       const input = document.getElementById('chat-question'); if (input) input.value = question;
     }
+    if(new URLSearchParams(location.search).get('tool')==='resources'){open('draw');const library=document.getElementById('draw-resource-library');if(library){library.open=true;library.scrollIntoView({block:'nearest'});}}
     globalThis.CLEA7ProductEntry?.ready(router);
     compact();
   }
@@ -112,4 +114,17 @@
   // switch between legacy chrome, splash, and the actual Studio start.
   if (globalThis.CLEA7StudioUiReady) ready();
   else globalThis.addEventListener('clea:studio-ready', ready, {once:true});
+})();
+
+// Keep the conversation and composer within the usable mobile viewport.
+(function(){
+ const room=document.querySelector('.clea-chat-room'),log=document.getElementById('chat-log');if(!room||!log)return;
+ let scheduled=false,following=true;
+ function fit(){scheduled=false;if(document.body.dataset.workspace!=='clea-chat'||innerWidth>600){room.style.removeProperty('--clea-chat-available');return;}const viewport=visualViewport,height=(viewport?.height||innerHeight)+(viewport?.offsetTop||0)-room.getBoundingClientRect().top-8;room.style.setProperty('--clea-chat-available',Math.max(200,Math.floor(height))+'px');if(following)log.scrollTop=log.scrollHeight;}
+ function queue(){if(!scheduled){scheduled=true;requestAnimationFrame(fit);}}
+ log.addEventListener('scroll',()=>{following=log.scrollHeight-log.scrollTop-log.clientHeight<64;},{passive:true});
+ new MutationObserver(()=>{if(following)requestAnimationFrame(()=>{log.scrollTop=log.scrollHeight;});}).observe(log,{childList:true,subtree:true,characterData:true});
+ document.getElementById('chat-form')?.addEventListener('submit',()=>{following=true;queue();});
+ new MutationObserver(queue).observe(document.body,{attributes:true,attributeFilter:['data-workspace']});
+ addEventListener('resize',queue);visualViewport?.addEventListener('resize',queue);visualViewport?.addEventListener('scroll',queue);queue();
 })();
