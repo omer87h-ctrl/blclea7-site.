@@ -164,7 +164,23 @@ async function showStart(force=false){
  ai.append(elem('h2','Opiši, izgradi i provjeri'),prompt,button('Izradi novu aplikaciju s CLEA AI',()=>{if(!prompt.value.trim())throw Error('Opiši šta želiš napraviti.');panel('clea-chat');const mode=$('clea-ai-task-mode'),question=$('chat-question');if(!mode||!question)throw Error('AI radni prostor još nije učitan.');mode.value='create';mode.dispatchEvent(new Event('change'));question.value=prompt.value.trim();$('chat-form').requestSubmit();}),elem('p','Slobodno generisanje koristi tvoj povezani lokalni model. Rezultat prolazi BIL provjeru i pregled prije primjene.'));
  const worlds=elem('article');worlds.id='studio-depth-start';worlds.append(elem('h2','Iz ideje u3D prostor'),elem('p','Sastavi vlastite geometrije, izvuci svoju konturu u3D, poveži BIL radnje i izvezi aplikaciju. Depth Atlas je jedan uredljiv primjer, a ne granica alata.'),button('Otvori i uredi Depth Atlas',async()=>{try{const response=await fetch('examples/depth-atlas.bil',{cache:'no-cache'});if(!response.ok)throw Error('Primjer trenutno nije dostupan.');const source=await response.text();if(new TextEncoder().encode(source).length>131072)throw Error('Primjer prelazi BIL budžet.');CLEA7BIL.compile(source);if(bilStudio.createBlank('Priprema3D projekta')===false)return;const candidate=CLEA7BIL.compile(source,{id:project.id,name:'CLEA Depth Atlas',package:project.package}).application;globalThis.CLEA7Workbench.open(candidate);bilStudio.loadProject();draft();panel('draw');status('Uređuješ novu kopiju Depth Atlasa. Tvoji prethodni projekti ostaju sačuvani.');}catch(e){status(e.message);}}));
  const recent=elem('article');recent.id='studio-recent-projects';recent.append(elem('h2','Nastavi svoj projekt'));const listed=new Set();
- for(const row of drafts){try{const p=F.validate(row.value.project);if(listed.has('draft:'+p.id)||listed.size>=12)continue;listed.add('draft:'+p.id);recent.append(button('Nastavi skicu: '+p.name,()=>{stopPlayer();project=F.clone(p);saved=F.clone(row.value.base);screen=project.start;selected=null;undo=[];redo=[];bilStudio?.loadProject();draft();draw();panel(project.bil?'draw':'design');status('Otvorena je izabrana skica: '+project.name);}));}catch{}}
+ for(const row of drafts){try{
+  const p=F.validate(row.value.project);if(listed.size>=40)continue;listed.add('draft:'+row.key);
+  const entry=elem('div');entry.className='studio-recent-entry';entry.dataset.draftKey=row.key;
+  entry.append(button('Nastavi skicu: '+p.name,()=>{stopPlayer();project=F.clone(p);saved=F.clone(row.value.base);screen=project.start;selected=null;undo=[];redo=[];bilStudio?.loadProject();draft();draw();panel(project.bil?'draw':'design');status('Otvorena je izabrana skica: '+project.name);}));
+  const remove=button('Obriši skicu',async()=>{
+   if(!confirm('Obrisati skicu „'+p.name+'“? Sačuvani projekti i podaci aplikacija ostaju.'))return;
+   remove.disabled=true;
+   try{
+    await saveTail;
+    if(project.id===p.id&&(dirty||bilStudio?.dirty)&&CLEA7.stable(project)!==CLEA7.stable(p))throw Error('Skica je promijenjena. Sačuvaj izmjene pa ponovo otvori početak Studija.');
+    await CLEA7Drafts.remove(vault,row);
+    if(project.id===p.id&&row.key==='draft2:'+p.id+':'+session){stopPlayer();project=F.project('blank');saved=null;dirty=false;undo=[];redo=[];screen=project.start;selected=null;bilStudio?.loadProject();draw();}
+    await showStart(true);status('Izabrana skica je obrisana. Sačuvani projekti i podaci aplikacija ostaju.');
+   }catch(error){status(error.message);}finally{remove.disabled=false;}
+  });
+  remove.setAttribute('aria-label','Obriši skicu: '+p.name);entry.append(remove);recent.append(entry);
+ }catch{}}
  for(const row of await vault.entries('project2:')){try{const p=F.validate(row.value);if(listed.has('saved:'+p.id)||listed.size>=20)continue;listed.add('saved:'+p.id);recent.append(button('Otvori projekt: '+p.name,()=>{stopPlayer();project=F.clone(p);saved=F.clone(p);dirty=false;screen=project.start;selected=null;undo=[];redo=[];bilStudio?.loadProject();draw();panel(project.bil?'draw':'design');status('Otvoren je izabrani projekt: '+project.name);}));}catch{}}
  if(!listed.size)recent.append(elem('p','Ovdje će biti tvoji sačuvani projekti. Nema automatskog otvaranja tuđe ili ranije aplikacije.'));
  root.append(intro,ai,worlds,recent);$('studio-start')?.remove();document.querySelector('main').prepend(root);if(force||project.id===bootId&&!dirty&&document.body.dataset.workspace==='design')panel('studio-start');

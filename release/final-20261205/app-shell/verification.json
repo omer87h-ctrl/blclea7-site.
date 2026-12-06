@@ -1,0 +1,16 @@
+{
+  "format": "clea7.actual-app-shell-browser/1",
+  "passed": true,
+  "actualChromium": true,
+  "actualEditorLoadDelayed": true,
+  "wrongDesignScreenVisible": false,
+  "aiDrawSwitchInOneDocument": true,
+  "unsentQuestionRetained": true,
+  "projectIdentityRetained": true,
+  "mainDocumentRequests": 1,
+  "mobile390px": true,
+  "ownerNativeBridgeAttached": false,
+  "physicalAndroid": false,
+  "modelInferenceExecuted": false,
+  "errors": []
+}

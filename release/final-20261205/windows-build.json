@@ -1,0 +1,34 @@
+{
+  "format": "clea7500.actual-nsis-build/1",
+  "files": [
+    {
+      "name": "CLEA7500-Setup-Windows.exe",
+      "bytes": 2284492,
+      "sha256": "aa25e52bff14326acdf61c0f265de7825ff5914c20914c42d393ad0842998f4a",
+      "publicPath": "downloads/CLEA7500-Setup-Windows-0.1.10-test.exe"
+    },
+    {
+      "name": "CLEA7500.exe",
+      "bytes": 106939,
+      "sha256": "ac3b51ea45a839ca5a5177afcac7c5bba5fb5864bed05fe4df265ba7ad78d45f"
+    },
+    {
+      "name": "CLEA7500-Windows-portable.zip",
+      "bytes": 2668405,
+      "sha256": "811e7ce3be2cbca88d0c8017e1178eb82842d41c427a4941371114a93c15ef4c",
+      "publicPath": "downloads/CLEA7500-Windows-portable-0.1.10-test.zip"
+    }
+  ],
+  "actualWindowsPE": true,
+  "builder": "NSIS3.11; official Debian tool; licence/provenance bundled",
+  "ownWeightsBundled": true,
+  "pythonBundled": false,
+  "windowsExecutionVerified": false,
+  "authenticodeSigned": false,
+  "adminRightsRequired": false,
+  "changesWindowsSecuritySettings": false,
+  "changesOld9B": false,
+  "privateKeysIncluded": false,
+  "buildSourceCommit": "0c187beb4080947912cb6510e25b324ca776d260",
+  "privateKeyArchiveScanPassed": true
+}

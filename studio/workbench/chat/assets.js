@@ -10,7 +10,7 @@ async function read(url,maximum,expected,onProgress,options={}){
  const budget=options.timeoutMs===undefined?15000:options.timeoutMs;if(!Number.isInteger(budget)||budget<1||budget>15000)throw fault('AssetLimit','Neispravan rok učitavanja.');
  const timer=setTimeout(()=>{timedOut=true;controller.abort();},budget);
  try{
- const response=await fetch(url,{credentials:'omit',redirect:'error',cache:'no-cache',signal:controller.signal});if(!response.ok)throw fault('Asset','Nije učitana lokalna datoteka ('+response.status+').');
+ const response=await fetch(url,{credentials:'same-origin',redirect:'error',cache:'no-cache',signal:controller.signal});if(!response.ok)throw fault('Asset','Nije učitana lokalna datoteka ('+response.status+').');
  const length=Number(response.headers.get('content-length'));if(Number.isFinite(length)&&length>maximum)throw fault('AssetLimit','Datoteka prelazi odobreni budžet.');
  let bytes;
  if(response.body?.getReader){const reader=response.body.getReader(),chunks=[];let count=0;try{for(;;){const next=await reader.read();if(next.done)break;count+=next.value.byteLength;if(count>maximum)throw fault('AssetLimit','Datoteka prelazi odobreni budžet.');chunks.push(next.value);onProgress?.(count);}bytes=new Uint8Array(count);let at=0;for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.length;}}catch(error){await reader.cancel().catch(()=>{});throw error;}}

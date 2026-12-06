@@ -31,15 +31,37 @@
     navigation.append(draw); if (code) navigation.append(code);
     navigation.append(run); if (chat) navigation.append(chat); navigation.append(more);
     for (const node of old) if (![draw, code, chat, home].includes(node)) list.append(node);
+    // Small screens retain the same controls and handlers behind one menu.
+    // Move nodes instead of recreating forms, model state or project editors.
+    const smallScreen=matchMedia('(max-width:600px)'), moved=[];
+    const form=document.getElementById('chat-form'), options=document.createElement('details');
+    options.className='chat-compact-options';
+    const optionsTitle=document.createElement('summary');optionsTitle.textContent='Opcije razgovora';options.append(optionsTitle);
+    function move(node,target){if(!node||moved.some(row=>row.node===node))return;const marker=document.createComment('CLEA responsive position');node.replaceWith(marker);target.append(node);moved.push({node,marker});}
+    function compact(){
+      if(smallScreen.matches){
+        if(form&&!options.isConnected)form.prepend(options);
+        const mode=document.getElementById('clea-ai-task-mode')?.closest('label');
+        for(const node of [mode,document.getElementById('clea-ai-source-approved')?.closest('label'),document.querySelector('label[for="chat-language"]'),document.getElementById('clea-chat-speak-replies')?.closest('label'),document.getElementById('clea-chat-read-reply')])move(node,options);
+        for(const node of [code,run,...['save','undo','redo'].map(id=>document.getElementById(id)),document.querySelector('.studio-topbar>a.primary')])move(node,list);
+      }else{
+        for(const {node,marker}of moved.splice(0))marker.replaceWith(node);
+        options.remove();
+      }
+    }
+    smallScreen.addEventListener('change',compact);
     const brand = document.querySelector('.studio-topbar>a');
     if (brand) {
-      brand.href = '../../'; brand.replaceChildren();
+      brand.href = '#studio'; brand.onclick = event => {event.preventDefault();home?.click();}; brand.replaceChildren();
       const icon = document.createElement('img'); icon.src = '../../clea-mark.svg';
       icon.alt = ''; icon.width = icon.height = 34;
       brand.append(icon, document.createTextNode('BL CLEA 7 · CLEA Studio'));
     }
     const downloads = document.querySelector('.studio-topbar>a.primary');
-    if (downloads) { downloads.href = '../../preuzimanja.html'; downloads.textContent = 'Preuzimanja'; }
+    if (downloads) { downloads.href = '#build'; downloads.textContent = 'Izvoz'; downloads.onclick = event => {event.preventDefault();open('build');}; }
+    const connect = document.getElementById('clea-connect-model');
+    const connectionSettings = document.getElementById('clea-ai-settings');
+    if(connect&&connectionSettings)connectionSettings.append(connect);
     const focus = document.getElementById('sense-focus-companion');
     const launch = document.querySelector('body>[data-sense-touch-launch]');
     // One Studio switch controls live guidance. A modal must NOT cover the
@@ -83,6 +105,7 @@
       const input = document.getElementById('chat-question'); if (input) input.value = question;
     }
     globalThis.CLEA7ProductEntry?.ready(router);
+    compact();
   }
   // Workbench API exists before its asynchronous project chooser is ready.
   // Waiting for the explicit initialization signal avoids a mid-paint
