@@ -1,0 +1,20 @@
+{
+  "format": "clea7.owner-routes/1",
+  "passed": true,
+  "checks": [
+    "One visible settings action on desktop and mobile",
+    "Sense on and off preference survives actual home/Studio navigation",
+    "Add CV opens the real guided CV editor",
+    "Compare starts at the actual missing CV input",
+    "DOCX route selects its real authoring/export path without exporting private content",
+    "OCR route enables the real local document importer and waits for user file selection",
+    "Projects route opens the saved-project list and reopens actual local saved source",
+    "Actual BIL material insertion preserves the app and runs its new button through the original Runtime",
+    "Visible labelled materials insertion control and tools menu at 1440px",
+    "Visible labelled materials insertion control and tools menu at 390px"
+  ],
+  "errors": [],
+  "productionDeploymentTested": false,
+  "actualNeuralInference": false,
+  "physicalDeviceTested": false
+}

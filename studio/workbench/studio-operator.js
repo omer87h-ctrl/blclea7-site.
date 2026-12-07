@@ -38,6 +38,7 @@ const TOOLS=Object.freeze({
  'draw.proximity':'Poveži postojeća vrata s igračem i provjerenom udaljenošću.',
  'bil.declaration':'Dodaj provjerenu deklaraciju, funkciju ili izvedenu vrijednost.',
  'bil.event':'Dodaj provjereni BIL događaj.',
+ 'bil.replace':'Zamijeni jednu imenovanu BIL deklaraciju ili događaj, uz očuvanje ostatka izvora.',
  'bil.item':'Dodaj provjerenu BIL komponentu postojećem ekranu.'
 });
 const NODE_KINDS=Object.freeze(['row','card','heading','text','input','toggle','select','button','show','visualize','shape','drawing','space','clock','pad','world','mesh','sprite','sound']);
@@ -100,14 +101,15 @@ function context(source){
   ...(c.ir.resources?{resources:c.ir.resources.items}:{}),objects:draw.objects.map(({key,label,role,screen,x,y,width,height})=>({key,label,role,screen,x,y,width,height})),
   ...(c.ir.objects?{grammar:'bil.objects/1',objectModel:c.ir.objects.objects}:{}),components,state:Object.entries(c.ir.globals).map(([id,s])=>({id,type:s.type,mutable:s.mutable})),events:Object.keys(c.ir.handlers).filter(n=>!n.startsWith('ui_'))};
 }
-async function modelContext(source,{intent='',maximumBytes=3600}={}){
+async function modelContext(source,{intent='',maximumBytes=3600,includeDefinitions=false}={}){
  const value=context(source),data={format:'clea7.studio-context/1',fingerprint:await scope.CLEA7.digest(source),screens:value.screens,state:value.state.map(x=>({id:x.id,type:typeof x.type==='string'?x.type:'Structured',mutable:x.mutable})),events:value.events,components:value.components.map(x=>({...x,label:x.label.slice(0,80)})),omitted:0};
  if(value.resources)data.resources=value.resources;
  if(value.grammar){data.grammar=value.grammar;data.objectModel=value.objectModel;}
  const words=String(intent).toLocaleLowerCase().match(/[\p{L}\p{N}_]{3,}/gu)||[],score=value=>words.reduce((n,w)=>n+(q(value).toLocaleLowerCase().includes(w)?1:0),0),rank=rows=>rows.sort((a,b)=>score(b)-score(a));
+ if(includeDefinitions&&!value.grammar){data.definitions=rank(B.parse(source).body.filter(n=>['declare','constant','function','derive','handler','record'].includes(n.kind)&&n.name).map(n=>({kind:n.kind,name:n.name,source:source.slice(n.loc.start,n.loc.end)}))).filter(n=>n.source.length<=1600).slice(0,8);}
  rank(data.components);rank(data.state);rank(data.events);if(data.objectModel)for(const object of data.objectModel){rank(object.fields);rank(object.actions);}
  const size=()=>new TextEncoder().encode(q(data)).length;
- while(size()>maximumBytes){let changed=false;if(data.components.length>3){data.components.pop();changed=true;}else if(data.state.length>4){data.state.pop();changed=true;}else if(data.events.length>4){data.events.pop();changed=true;}else if(data.screens.length>3){data.screens.pop();changed=true;}else if(data.objectModel){const largest=[...data.objectModel].sort((a,b)=>b.fields.length-a.fields.length).find(x=>x.fields.length>4);if(largest){largest.fields.pop();changed=true;}else{const action=data.objectModel.find(x=>x.actions.length>4);if(action){action.actions.pop();changed=true;}else if(data.objectModel.length>1){data.objectModel.pop();changed=true;}}}if(!changed)break;data.omitted++;}
+ while(size()>maximumBytes){let changed=false;if(data.definitions?.length>1){data.definitions.pop();changed=true;}else if(data.components.length>3){data.components.pop();changed=true;}else if(data.state.length>4){data.state.pop();changed=true;}else if(data.events.length>4){data.events.pop();changed=true;}else if(data.screens.length>3){data.screens.pop();changed=true;}else if(data.objectModel){const largest=[...data.objectModel].sort((a,b)=>b.fields.length-a.fields.length).find(x=>x.fields.length>4);if(largest){largest.fields.pop();changed=true;}else{const action=data.objectModel.find(x=>x.actions.length>4);if(action){action.actions.pop();changed=true;}else if(data.objectModel.length>1){data.objectModel.pop();changed=true;}}}if(!changed)break;data.omitted++;}
  if(size()>8000)fail('Struktura projekta prelazi trenutni modelski prozor. Izvor nije poslan.');return data;
 }
 function emit(plan,{source=null}={}){
@@ -163,6 +165,12 @@ function emit(plan,{source=null}={}){
     shape(op,['tool','object','x','y']);next=scope.CLEA7Draw.setPosition(next,text(op.object,64),op.x,op.y);
    }else if(op.tool==='draw.proximity'){
     shape(op,['tool','object','actor','radius']);next=scope.CLEA7Draw.setProximity(next,text(op.object,64),text(op.actor,64),op.radius);
+   }else if(op.tool==='bil.replace'){
+    shape(op,['tool','kind','target','source']);name(op.target);text(op.source,8000);
+    if(sentence||!['declare','constant','function','derive','handler','record'].includes(op.kind))fail('Zamjena treba imenovanu konstrukciju klasičnog BIL-a.');
+    const nodes=B.parse(op.source).body,existing=B.parse(next).body.filter(n=>n.kind===op.kind&&n.name===op.target);
+    if(nodes.length!==1||nodes[0].kind!==op.kind||nodes[0].name!==op.target||existing.length!==1)fail('Zamjena mora zadržati vrstu i jedinstveno ime postojeće konstrukcije.');
+    const previous=existing[0];next=next.slice(0,previous.loc.start)+op.source+next.slice(previous.loc.end);
    }else{
     shape(op,op.tool==='bil.item'?['tool','screen','source']:['tool','source']);text(op.source,8000);
     if(op.tool==='bil.item'){

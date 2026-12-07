@@ -13,8 +13,9 @@
     summary.textContent = 'Svi alati'; more.append(summary, list);
     const open = name => document.querySelector('[data-panel="' + name + '"]')?.click();
     const router=Object.freeze({open(name){
-      if(!['clea-chat','draw','studio-start','bil'].includes(name))return false;
-      open(name);const url=new URL(location.href);url.searchParams.set('workspace',name);history.replaceState(null,'',url);return true;
+      if(!['clea-chat','draw','studio-start','bil','projects'].includes(name))return false;
+      if(name==='projects')void api.projects();else open(name);
+      const url=new URL(location.href);url.searchParams.set('workspace',name);history.replaceState(null,'',url);return true;
     }});
     globalThis.CLEA7ProductNavigation=router;
     const button = (text, action) => {

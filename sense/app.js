@@ -291,7 +291,7 @@ try{if(!globalThis.CLEA7Sense?.SenseEngine)throw Error('Sense izvršni modul nij
 sourceReturnButton=button('Vrati se na nalaz','button secondary',()=>{const id=sourceReturn;if(!state.report||!id)throw Error('Nalaz više nije dostupan. Pokreni provjeru.');const index=filteredRequirements().findIndex(r=>r.id===id);if(index>=0)guidedIndex=index;renderReport();setView('review',{focus:true});document.querySelector('[data-requirement-id="'+CSS.escape(id)+'"] h3')?.focus();});sourceReturnButton.id='sense-return-source';sourceReturnButton.hidden=true;$('status').after(sourceReturnButton);
 applyPreferences();renderAll();setView(location.hash.slice(1));
 if(!engine){$('analyze').disabled=true;$('run-scenario').disabled=true;$('build-draft').disabled=true;}
+const shortcut=new URLSearchParams(location.search).get('action');
+if(['cv','job','compare','docx','ocr'].includes(shortcut))setView('workspace');
+if(shortcut==='job')$('job-text').focus();
 })();
-
-// Dashboard shortcuts select the actual local source field; never import data.
-{const action=new URLSearchParams(location.search).get('action');if(['cv','job','compare'].includes(action)){setView('workspace');if(action==='compare')$('analyze').focus();else $(action==='cv'?'cv-text':'job-text').focus();}}
