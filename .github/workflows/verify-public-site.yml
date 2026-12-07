@@ -36,6 +36,8 @@ jobs:
           node neural/runtime-audit.cjs
       - run: node tests/test_public_bil_apps.cjs
       - run: node tests/test_public_authoring_wire.cjs
+      - name: Original execution adapter and independent compiler/Runtime (labelled transport fixture)
+        run: node tests/test_public_execution_browser.cjs
       - run: node tests/test_bil_guided_authoring.cjs
       - run: CLEA7_SOURCE_WEB=studio node tests/test_bil_working_elements.cjs
       - run: CLEA7_SOURCE_WEB=studio node tests/test_bil_cards.cjs

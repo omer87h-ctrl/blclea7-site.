@@ -87,9 +87,17 @@ function emitPlan(plan){
  scope.CLEA7BIL.parse(source);return {source,sourceMap,inferred};
 }
 function decode(reply,{source:baseSource=null}={}){
- if(typeof reply!=='string'||reply.length>12000)throw fault('Source','Model nije vratio ograničen BIL odgovor.');
+ if(typeof reply!=='string'||new TextEncoder().encode(reply).length>4194304)throw fault('Source','Model nije vratio ograničen BIL odgovor.');
  const trimmed=reply.trim();
- if(trimmed.startsWith('{')){let plan;try{plan=JSON.parse(trimmed);}catch{throw fault('Plan','Model nije završio JSON plan; nepotpun prijedlog nije primijenjen.');}if(plan.format==='clea7.studio-tools/1'){if(!scope.CLEA7StudioTools)throw fault('Host','Ovaj host nema Studio alate.');return {...scope.CLEA7StudioTools.emit(plan,{source:baseSource}),planFormat:plan.format};}return {...emitPlan(plan),representation:'plan',planFormat:PLAN_FORMAT};}
+ if(trimmed.startsWith('{')){let plan;try{plan=JSON.parse(trimmed);}catch{throw fault('Plan','Model nije završio JSON plan; nepotpun prijedlog nije primijenjen.');}
+  if(plan.format==='clea7.executed-creation/1'){
+   const e=plan.execution,z=plan.projectZip;
+   if(Object.keys(plan).sort().join('|')!=='checks|execution|format|name|projectZip|source|sourceSHA256'||typeof plan.name!=='string'||!plan.name.trim()||plan.name.length>100||typeof plan.source!=='string'||new TextEncoder().encode(plan.source).length>131072||!plan.source.trim()||!/^[0-9a-f]{64}$/.test(plan.sourceSHA256)||!Array.isArray(plan.checks)||!plan.checks.length||plan.checks.length>20||e?.modelInvoked!==true||!Number.isInteger(e.modelCalls)||e.modelCalls<1||e.actualSharedSDK!==true||e.verification?.passed!==true||e.ownerDataUsed!==false||e.engine?.format!==plan.format||!/^[0-9a-f]{64}$/.test(e.engine.sha256)||!z||!Number.isInteger(z.bytes)||z.bytes<1||z.bytes>2097152||!/^[0-9a-f]{64}$/.test(z.sha256)||typeof z.base64!=='string'||z.base64.length>2796204)throw fault('Execution','CLEA nije vratila potpun izvršeni projekat i njegov dokaz.');
+   return {source:plan.source,sourceSHA256:plan.sourceSHA256,checks:plan.checks,projectName:plan.name,execution:clone(e),projectZip:clone(z),representation:'engine',sourceMap:[],inferred:[]};
+  }
+  if(reply.length>12000)throw fault('Source','Plan prelazi ograničenje.');
+  if(plan.format==='clea7.studio-tools/1'){if(!scope.CLEA7StudioTools)throw fault('Host','Ovaj host nema Studio alate.');return {...scope.CLEA7StudioTools.emit(plan,{source:baseSource}),planFormat:plan.format};}return {...emitPlan(plan),representation:'plan',planFormat:PLAN_FORMAT};}
+ if(reply.length>12000)throw fault('Source','Prijedlog prelazi ograničeni izvorni prozor.');
  const blocks=[...reply.matchAll(/```bil[^\S\r\n]*\r?\n([\s\S]*?)```/gi)];
  if(blocks.length!==1||(reply.match(/```/g)||[]).length!==2)throw fault('Source','Potreban je jedan potpun zatvoren BIL blok. Nepotpun kod nije primijenjen.');
  const source=blocks[0][1].trim()+'\n';if(new TextEncoder().encode(source).length>10000)throw fault('Source','Prijedlog prelazi ograničeni izvorni prozor. Kod nije skraćen.');return {source,representation:'bil',sourceMap:[],inferred:[]};
@@ -110,7 +118,7 @@ function create({generate,onEvent=()=>{},attempts=3}={}){
  let busy=false;
  async function propose(intent,{project=null,mode='create',sourceApproved=false,projectContext=false,signal,onDelta=()=>{},checks=[],representation='plan'}={}){
   if(busy)throw fault('Busy','Kreiranje aplikacije je već pokrenuto.');
-  if(['public-compact','public-staged'].includes(representation)&&mode!=='create')throw fault('Permission','Javni kompaktni plan je isključivo za novu aplikaciju.');
+  if(['public-compact','public-staged','engine'].includes(representation)&&mode!=='create')throw fault('Permission','Javni generator je isključivo za novi projekat.');
   if(typeof intent!=='string'||!intent.trim()||intent.length>1200||!['create','change'].includes(mode))throw fault('Input','Napiši opis aplikacije do 1200 znakova.');
   if(mode==='change'&&(!project?.bil||sourceApproved!==true))throw fault('Permission','Za izmjenu izričito odobri slanje BIL izvora trenutnog projekta svom modelu.');
   const base=project?scope.CLEA7.stable(project):null;
@@ -124,18 +132,21 @@ function create({generate,onEvent=()=>{},attempts=3}={}){
   try{
    const structure=structurePending?await structurePending:null;
    for(let attempt=1;attempt<=attempts;attempt++){
-    check();const contract={format:FORMAT,mode,...(['plan','tools'].includes(representation)&&(mode==='create'||representation==='tools')?{representation}:{}),...(mode==='change'?{...(structure?{structure}:{source:project.bil.source}),sourceApproved:true}:{}),...(previous!==null?{previous,diagnostic}:{} )};
+    check();const contract={format:FORMAT,mode,...(['plan','tools','engine'].includes(representation)&&(mode==='create'||representation==='tools')?{representation}:{}),...(mode==='change'?{...(structure?{structure}:{source:project.bil.source}),sourceApproved:true}:{}),...(previous!==null?{previous,diagnostic}:{} )};
     onEvent({phase:'model',attempt,mode});
     const response=await generate(intent,{authoring:contract,signal,onDelta});check();
     let source=null;
     try{
-     const conversion=representation==='public-compact'?{...emitPlan(scope.CLEA7PublicPlan.expand(response.reply)),representation:'public-compact'}:decode(response.reply,{source:mode==='change'?project.bil.source:null});source=conversion.source;if(mode==='create'&&(conversion.projectName||representation==='public-staged'&&response.title))metadata.name=conversion.projectName||response.title;onEvent({phase:'verification',attempt});
+     const conversion=representation==='public-compact'?{...emitPlan(scope.CLEA7PublicPlan.expand(response.reply)),representation:'public-compact'}:decode(response.reply,{source:mode==='change'?project.bil.source:null});source=conversion.source;
+     if(representation==='engine'&&conversion.representation!=='engine')throw fault('Execution','Javni servis nije izvršio izvorni CLEA postupak.');
+     if(conversion.representation==='engine'&&await scope.CLEA7.digest(source)!==conversion.sourceSHA256)throw fault('Integrity','Izvor ne odgovara izvršenom projektu.');
+     if(mode==='create'&&(conversion.projectName||representation==='public-staged'&&response.title))metadata.name=conversion.projectName||response.title;onEvent({phase:'verification',attempt});
      const allChecks=clone([...checks,...(conversion.checks||[]),...(representation==='public-staged'?(response.checks||[]):[])]);if(allChecks.length>20)throw fault('Test','Studio plan i odabrani testovi prelaze20 provjera.');
      const verified=await scope.CLEA7Intelligence.verifyBIL(source,{metadata,checks:allChecks,signal,modelAvailable:true,onEvent:e=>onEvent({phase:'runtime',event:e})});check();
      if(!verified.application.bil.ir.ui?.screens?.length)throw fault('UI','Prijedlog nema stvarni aplikacijski ekran.');
      const impact=project?.bil?scope.CLEA7Intelligence.impact(await scope.CLEA7Intelligence.dependencyGraph(project),verified.graph):null;
      history.push({attempt,passed:true});
-     const proposal={format:'clea7.model-app-proposal/1',source,application:verified.application,receipt:verified.receipt,impact,conversion:{representation:conversion.representation,sourceMap:conversion.sourceMap,inferred:conversion.inferred,...(conversion.operations?{operations:conversion.operations}:{})},attempts:clone(history),...(representation==='public-staged'?{agentTrace:clone(response.trace||[])}:{}),requiresReview:true,scope:verified.verifiedScope,modelProfile:response.modelProfile||'qwen3.5-9b-q4_k_m',modelInvoked:true};
+     const proposal={format:'clea7.model-app-proposal/1',source,application:verified.application,receipt:verified.receipt,impact,conversion:{representation:conversion.representation,sourceMap:conversion.sourceMap,inferred:conversion.inferred,...(conversion.operations?{operations:conversion.operations}:{})},attempts:clone(history),...(conversion.execution?{execution:conversion.execution,projectZip:conversion.projectZip}:{}),...(representation==='public-staged'?{agentTrace:clone(response.trace||[])}:{}),requiresReview:true,scope:verified.verifiedScope,modelProfile:conversion.execution?.model||response.modelProfile||'qwen3.5-9b-q4_k_m',modelInvoked:true};
      certificates.set(proposal,{base,source,mode,checks:allChecks});onEvent({phase:'ready',attempt});return proposal;
     }catch(error){
      check();history.push({attempt,passed:false,code:error.code||'Compiler',diagnostic:String(error.message).slice(0,600),line:error.location?.line||error.diagnostic?.line||error.line||null,column:error.location?.column||error.diagnostic?.column||error.column||null});
