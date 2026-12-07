@@ -1,0 +1,18 @@
+{
+  "format": "clea7.public-execution-browser/1",
+  "passed": true,
+  "checks": [
+    "Actual engine-result transport, source hash, independent compiler, Runtime and interactive mobile preview",
+    "Actual ZIP download matches executed source and contains editable project plus tests",
+    "Actual separate standalone window runs controls and leaves editable Studio source unchanged",
+    "Controlled failed launch is reported, never a success; actual undo restores previous project",
+    "Explicit review applies the generated project through original Studio history and runs it",
+    "Same public engine edits approved source, binds its SHA, retains the app and actually runs changed behavior"
+  ],
+  "actualNeuralInference": false,
+  "modelTransportFixture": true,
+  "physicalDeviceTested": false,
+  "productionDeploymentTested": false,
+  "errors": [],
+  "requests": 2
+}

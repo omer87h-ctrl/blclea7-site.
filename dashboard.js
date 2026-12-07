@@ -52,7 +52,7 @@
  for(const b of document.querySelectorAll('[data-gallery-info]'))b.onclick=()=>gallery.showModal();
  for(const b of document.querySelectorAll('.dialog-close'))b.onclick=()=>b.closest('dialog').close();
  $('check-home-model').onclick=async()=>{const b=$('check-home-model');b.disabled=true;$('home-model-details').textContent='Provjeravam vezu…';try{await readiness(true);}finally{b.disabled=false;}};
- let sense=false;
+ let sense=globalThis.CLEA7SenseNavigation?.isActive?.()===true;const syncSense=()=>{$('home-sense-toggle').textContent=sense?'Isključi':'Uključi';$('home-sense-toggle').setAttribute('aria-pressed',String(sense));};syncSense();
  document.addEventListener('sense:navigation-changed',event=>{sense=event.detail?.active===true;$('home-sense-toggle').textContent=sense?'Isključi':'Uključi';$('home-sense-toggle').setAttribute('aria-pressed',String(sense));});
  $('home-sense-toggle').onclick=()=>{const api=globalThis.CLEA7SenseNavigation;if(!api?.startLive){$('home-sense-caption').textContent='Sense vodič nije učitan.';return;}sense=!sense;if(sense)api.startLive($('home-sense-toggle'));else api.stopLive();$('home-sense-toggle').textContent=sense?'Isključi':'Uključi';$('home-sense-toggle').setAttribute('aria-pressed',String(sense));};
  const savedKey='clea.dashboard.tech-draft.v1';try{const previous=localStorage.getItem(savedKey);if(previous&&previous.length<=12000)$('tech-note').value=previous;}catch{}

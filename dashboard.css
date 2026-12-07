@@ -13,3 +13,6 @@ body>[data-sense-touch-launch]{display:none}
 .icon{display:inline-block;vertical-align:middle;width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}.tool-card h2 .icon{width:27px;height:27px}.studio-navigation .icon{width:21px;height:21px}.phone-header .icon{width:18px;height:18px}.intent-row button .icon{width:14px;height:14px}.preview-actions .icon{width:14px;height:14px}
 
 .clea-sources{margin-top:12px;font-size:14px}.clea-sources summary{cursor:pointer;font-weight:650}.clea-sources ul{padding-left:20px}.clea-sources li{margin:8px 0}.clea-sources a{color:#9cebd6;text-decoration:underline;overflow-wrap:anywhere}
+
+/* One visible settings action per layout. */
+#suite-settings{display:none}

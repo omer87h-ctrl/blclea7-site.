@@ -58,6 +58,8 @@ function visible(n){if(!n?.isConnected||n.closest('[hidden],[inert],[aria-hidden
 function name(n){const explicit=n.getAttribute('aria-label');if(explicit)return clean(explicit);const ids=n.getAttribute('aria-labelledby');if(ids)return clean(ids.split(/\s+/).map(id=>d.getElementById(id)?.textContent||'').join(' '));if(n.labels?.length)return clean([...n.labels].map(l=>l.textContent).join(' '));return clean(n.matches('button,a,summary')?n.textContent:n.getAttribute('title'))||'Kontrola';}
 const kind=n=>n.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])')?'polje za unos':n.matches('button')?'dugme':n.matches('select')?'lista izbora':n.matches('a')?'veza':'kontrola';
 const launch=make('button','Uključi Sense');launch.type='button';launch.dataset.senseTouchLaunch='true';launch.className='sense-touch-launch';launch.setAttribute('aria-pressed','false');d.body.prepend(launch);
+const preferenceKey='clea.sense.navigation.enabled.v1';
+const remembered=()=>{try{return scope.localStorage.getItem(preferenceKey)==='true';}catch{return false;}};
 const dialog=make('dialog');dialog.id='sense-touch-guide';dialog.className='sense-dialog-guide';dialog.setAttribute('aria-labelledby','sense-touch-title');
 const surface=make('div');surface.className='sense-touch-surface';surface.setAttribute('aria-hidden','true');
 const ring=make('div');ring.className='sense-touch-target';ring.setAttribute('aria-hidden','true');surface.append(ring);
@@ -244,6 +246,7 @@ let measureFrame=null;
 function scheduleMeasurement(){if(!dialog.open||measureFrame!==null)return;measureFrame=requestAnimationFrame(()=>{measureFrame=null;if(!dialog.open)return;refreshControls();if(point&&pointer!==null)explore({pointerId:pointer,clientX:point.x,clientY:point.y,type:'pointermove',preventDefault(){}});});}
 function stop(){if(measureFrame!==null)cancelAnimationFrame(measureFrame);measureFrame=null;clearTimeout(session);session=null;clearTimeout(voiceRetryTimer);voiceRetryTimer=null;voiceRetryAttempts=0;startupRequested=false;stopSpeech();try{scope.speechSynthesis?.cancel?.();}catch{}browserWelcomeUtterance=null;fallbackKey='';fallbackTime=0;fallbackToken++;fallbackBusy=false;fallbackPending=null;clearTimeout(fallbackTimer);fallbackTimer=null;speaker=null;pointer=null;lastSpeech='';lastSpeechKey='';lastAccessibleKey='';lastSpeechAt=0;accessibleUpdate.textContent='';try{scope.navigator?.vibrate?.(0);}catch{}controls=[];point=null;source=null;lastDescription=null;targets.replaceChildren();ring.hidden=true;scope.speechSynthesis?.removeEventListener?.('voiceschanged',onVoicesChanged);}
 function notifyRunning(active){
+ try{scope.localStorage.setItem(preferenceKey,String(active));}catch{}
  launch.textContent=active?'Isključi Sense':'Uključi Sense';launch.setAttribute('aria-pressed',String(active));
  d.dispatchEvent(new CustomEvent('sense:navigation-changed',{detail:{active}}));
 }
@@ -417,14 +420,14 @@ function onLiveVoicesChanged(){
   liveStopSpeech();companionLast='';const here=liveSurface();speakLive(liveMessage(here),here.modal?'window':'screen',true);
  }
 }
-function startLive(trigger){
+function startLive(trigger,{quiet=false}={}){
  if(dialog.open||companionEnabled.checked)return;
  companionEnabled.checked=true;companionSpeaker=scope.CLEA7SenseSDK?.speaker?.()||null;
  scope.speechSynthesis?.addEventListener?.('voiceschanged',onLiveVoicesChanged);
  d.body.dataset.senseLive='true';
  const here=liveSurface();liveSurfaceKey=here.id;notifyRunning(true);
  // Speak synchronously with activation tap to meet mobile gesture requirements.
- speakLive(liveMessage(here),'start',true);
+ if(!quiet)speakLive(liveMessage(here),'start',true);
 }
 function stopLive(){
  if(dialog.open){finish();return;}
@@ -477,8 +480,11 @@ d.addEventListener('scroll',liveScroll,true);
 scope.visualViewport?.addEventListener?.('scroll',liveScroll);
 d.addEventListener('clea:workspace',scheduleLiveScreen);
 d.addEventListener('clea:action-result',event=>{if(companionEnabled.checked&&event.detail?.format==='sense.action-result/1')speakLive('Radnja je završena. Trenutni ekran je ažuriran.','action');});
-d.addEventListener('visibilitychange',()=>{if(d.hidden&&companionEnabled.checked)stopLive();});
-scope.addEventListener('pagehide',()=>{if(companionEnabled.checked)stopLive();});
+d.addEventListener('visibilitychange',()=>{if(d.hidden)liveStopSpeech();else if(companionEnabled.checked)scheduleLiveScreen();});
+// Leaving a screen suspends device output, not the user's explicit preference.
+scope.addEventListener('pagehide',()=>{if(companionEnabled.checked)liveStopSpeech();});
 scope.addEventListener('sense:erase',()=>{if(companionEnabled.checked)stopLive();});
 scope.CLEA7SenseNavigation=Object.freeze({format:'sense.navigation/1',direction,position,locate,touchGuidance,controlQuestion,open:trigger=>startLive(trigger||d.activeElement),startLive,stopLive,isOpen:()=>dialog.open,isActive:()=>dialog.open||companionEnabled.checked,close:()=>dialog.open?finish():stopLive(),current:()=>lastDescription?structuredClone(lastDescription):null});
+if(remembered())startLive(null,{quiet:true});
+scope.addEventListener('storage',event=>{if(event.key!==preferenceKey)return;if(event.newValue==='true')startLive(null,{quiet:true});else if(scope.CLEA7SenseNavigation.isActive())stopLive();});
 })(globalThis);

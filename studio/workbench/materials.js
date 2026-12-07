@@ -90,16 +90,89 @@ function fragment(kind,palette='tech'){
  }
  return {root,state,flows,tables,machines,screens};
 }
+// Reuse original material data through the original BIL Studio operator.
+function bilCompiled(project,source){
+ if(!source.includes('# CLEA7 Materials — MIT'))source+='\n# CLEA7 Materials — MIT\n'+LICENSE.split('\n').map(line=>'# '+line).join('\n')+'\n';
+ const metadata=Object.fromEntries(['id','name','package','version','licenses','resources'].filter(k=>project[k]!==undefined).map(k=>[k,F.clone(project[k])]));
+ const app=scope.CLEA7Core.compile(source,metadata).application;
+ app.licenses=app.licenses||[];if(!app.licenses.some(x=>x.id==='clea7_materials_mit'))app.licenses.push({id:'clea7_materials_mit',name:'MIT · originalni CLEA7 materijali',text:LICENSE});
+ return F.validate(app);
+}
+function insertBIL(project,kind,{themeId,screenId,parentId}){
+ const B=scope.CLEA7BIL,O=scope.CLEA7StudioTools,q=JSON.stringify,c=B.compile(project.bil.source);
+ if(!c.ast.body.some(n=>n.kind==='screen'&&n.name===screenId))screenId=c.ir.ui.start;
+ const short='mat_'+F.newId('m').replace(/[^A-Za-z0-9]/g,'').slice(-10);
+ let part=fragment(kind,themeId),prefix=part.root.id.slice(0,-5);part=JSON.parse(JSON.stringify(part).replaceAll(prefix,short));
+ const operations=[],declare=source=>operations.push({tool:'bil.declaration',source}),event=source=>operations.push({tool:'bil.event',source});
+ const hasLogic=Object.keys(part.state).length||Object.keys(part.flows).length;
+ if(c.ir.objects&&hasLogic)throw Error('Ovaj interaktivni materijal koristi klasični BIL. Umetni ga u klasični BIL projekat; postojeći objekti su sačuvani. Statične kompozicije i teme rade i u vlastitim pogledima BIL rečenica.');
+ if(kind==='recordlist'){
+  const id=short;
+  let source=scope.CLEA7BILElements.buildCollection(project.bil.source,{screen:screenId,id,label:'Lokalna lista zapisa',action:'Odaberi zapis'}).source;
+  const remove='on '+id+'_remove { let found = -1; let at = 0; for item in '+id+'_items { if item.id == '+id+'_selected { found = at }; at = at + 1 }; if found >= 0 { '+id+'_items = collections.remove('+id+'_items, found); '+id+'_selected = ""; '+id+'_shown_title = ""; '+id+'_shown_detail = "" } }';
+  source=O.emit({format:O.FORMAT,operations:[{tool:'bil.event',source:remove},{tool:'bil.item',screen:screenId,source:'button "Obriši odabrani zapis" runs '+id+'_remove key '+id+'_remove_button'}]},{source}).source;
+  return {project:bilCompiled(project,source),selected:'bilui_'+id+'_cards'};
+ }
+ if(hasLogic)for(const name of ['json','text'])if(!c.ir.imports.includes(name))declare('import '+name);
+ const type=v=>typeof v==='string'?'Text':typeof v==='number'?'Number':'Boolean';
+ const expressionType=x=>x&&typeof x==='object'?(x.ref==='state'?type(part.state[x.key]):x.op==='concat'?'Text':x.op==='add'?'Number':'Boolean'):type(x);
+ const expr=x=>{
+  if(x===null||typeof x!=='object')return q(x);
+  if(x.ref==='state')return x.key;
+  const a=x.args||[],binary={add:'+',less:'<',greater:'>',and:'and',or:'or',equal:'=='};
+  if(x.op==='concat')return '('+a.map(v=>expressionType(v)==='Text'?expr(v):'json.encode('+expr(v)+')').join(' + ')+')';
+  if(x.op==='length')return 'text.length('+expr(a[0])+')';
+  if(binary[x.op])return '('+a.map(expr).join(' '+binary[x.op]+' ')+')';
+  throw Error('Materijal sadrži nepodržan BIL izraz. Izvor nije promijenjen.');
+ };
+ for(const [name,value]of Object.entries(part.state))declare('let '+name+' = '+q(value));
+ let needsNotice=false;
+ const statements=steps=>steps.map(step=>{
+  if(step.action==='set')return step.key+' = '+expr(step.value);
+  if(step.action==='increment')return step.key+' = '+step.key+' + '+expr(step.value);
+  if(step.action==='navigate')return 'open '+(step.screen==='MATERIAL_HOME'?screenId:step.screen);
+  if(step.action==='notify'){needsNotice=true;return short+'_message = '+expr(step.value);}
+  if(step.action==='if')return 'if '+expr(step.condition)+' { '+statements(step.then||[])+' }'+(step.else?.length?' else { '+statements(step.else)+' }':'');
+  if(step.action==='machine.event'){
+   const machine=part.machines[step.machine],rows=Object.entries(machine.states).flatMap(([name,value])=>(value.on?.[step.event]||[]).map(t=>({name,to:t.to})));
+   const branch=i=>i===rows.length?'': 'if '+machine.stateKey+' == '+q(rows[i].name)+' { '+machine.stateKey+' = '+q(rows[i].to)+' }'+(i+1<rows.length?' else { '+branch(i+1)+' }':'');return branch(0);
+  }
+  throw Error('Materijal sadrži nepodržanu BIL radnju. Izvor nije promijenjen.');
+ }).filter(Boolean).join('; ');
+ const events=Object.entries(part.flows).map(([name,steps])=>'on '+name+'_event { '+statements(steps)+' }');
+ if(needsNotice)declare('let '+short+'_message = ""');
+ for(const page of part.screens)operations.push({tool:'screen.add',screen:page.id,title:page.name});
+ for(const source of events)event(source);
+ const component=node=>{
+  const n={kind:node.type==='textarea'?'input':node.type==='number'?'input':node.type==='checkbox'?'toggle':node.type,id:node.id};
+  if(node.style){n.style={...node.style};if(n.style.minHeight!==undefined){n.style.height=n.style.minHeight;delete n.style.minHeight;}if(typeof n.style.wrap==='boolean')n.style.wrap=n.style.wrap?'wrap':'nowrap';}
+  if(node.children)n.children=node.children.map(component);
+  if(node.type==='button'){n.label=node.text;n.runs=node.events.click+'_event';}
+  else if(['input','textarea','number','checkbox'].includes(node.type)){n.label=node.label;n.bind=node.bind;if(node.type==='textarea')n.multiline=true;}
+  else if(['text','heading'].includes(node.type)){
+   if(typeof node.text==='string')n.label=node.text;
+   else{const name=node.id+'_value';declare('derive '+name+' = '+expr(node.text));n.kind='show';n.bind=name;}
+  }
+  return n;
+ };
+ const root=component(part.root);if(needsNotice)root.children.push({kind:'show',id:short+'_notice',bind:short+'_message'});
+ for(const page of part.screens){const nodes=page.children.map(component);operations.push({tool:'ui.compose',screen:page.id,nodes});}
+ operations.push({tool:'ui.compose',screen:screenId,...(parentId?{parent:parentId}:{}),nodes:[root]});
+ const source=O.emit({format:O.FORMAT,operations},{source:project.bil.source}).source;
+ return {project:bilCompiled(project,source),selected:'bilui_'+root.id};
+}
+
 function insert(project,kind,{themeId='tech',screenId=project.start,parentId=null}={}){
+ if(project.bil)return insertBIL(project,kind,{themeId,screenId,parentId});
  const p=F.clone(project),screen=p.screens.find(s=>s.id===screenId);if(!screen)throw Error('Odredišni ekran ne postoji.');notice(p);const part=fragment(kind,themeId);
  for(const steps of Object.values(part.flows))for(const step of steps)if(step.screen==='MATERIAL_HOME')step.screen=screen.id;
  Object.assign(p.state,part.state);Object.assign(p.flows,part.flows);Object.assign(p.tables,part.tables);Object.assign(p.machines,part.machines);p.screens.push(...part.screens);
  let parent=null;function walk(ns){for(const n of ns){if(n.id===parentId)parent=n;walk(n.children||[]);}}walk(screen.children);if(parentId&&(!parent||!['row','column','card'].includes(parent.type)))throw Error('Odaberi raspored ili odredišni ekran.');if(parent){parent.children=parent.children||[];parent.children.push(part.root);}else screen.children.push(part.root);
  return {project:F.validate(p),selected:part.root.id};
 }
-function applyTheme(project,themeId){const p=notice(F.clone(project)),t=theme(themeId);function visit(ns){for(const n of ns){n.style=n.style||{};if(['card','column'].includes(n.type))n.style.background=t.surface;if(n.type==='button'){n.style.background=t.accent;n.style.color=t.contrast;}else if(['text','heading'].includes(n.type))n.style.color=n.type==='heading'?t.ink:t.muted;visit(n.children||[]);}}for(const screen of p.screens)visit(screen.children);return F.validate(p);}
+function applyTheme(project,themeId){if(project.bil){const t=theme(themeId),data=scope.CLEA7StudioTools.context(project.bil.source);let source=project.bil.source;for(const n of data.components){const style=n.kind==='button'?{background:t.accent,color:t.contrast}:['row','card'].includes(n.kind)?{background:t.surface,color:t.ink}:{color:['heading','show'].includes(n.kind)?t.ink:t.muted};source=scope.CLEA7StudioTools.emit({format:scope.CLEA7StudioTools.FORMAT,operations:[{tool:'ui.style',target:n.id,style}]},{source}).source;}return bilCompiled(project,source);}const p=notice(F.clone(project)),t=theme(themeId);function visit(ns){for(const n of ns){n.style=n.style||{};if(['card','column'].includes(n.type))n.style.background=t.surface;if(n.type==='button'){n.style.background=t.accent;n.style.color=t.contrast;}else if(['text','heading'].includes(n.type))n.style.color=n.type==='heading'?t.ink:t.muted;visit(n.children||[]);}}for(const screen of p.screens)visit(screen.children);return F.validate(p);}
 function addMotion(project,target,preset='appear'){
- const p=F.clone(project),recipe=MOTION.find(m=>m.id===preset);if(!recipe)throw Error('Animacijski materijal ne postoji.');notice(p);let found=false;function walk(ns){for(const n of ns){if(n.id===target)found=true;walk(n.children||[]);}}p.screens.forEach(s=>walk(s.children));if(!found)throw Error('Prvo odaberi komponentu na platnu.');
+ const recipe=MOTION.find(m=>m.id===preset);if(project.bil){if(!recipe)throw Error('Animacijski materijal ne postoji.');const motion={appear:'fade',rise:'slide',slide:'slide',settle:'scale',breathe:'scale',tilt:'move'}[preset],source=scope.CLEA7BILDesigner.editAppearance(project.bil.source,target,'motion',motion,recipe.duration);return {project:bilCompiled(project,source),animation:motion,flow:null};}const p=F.clone(project);if(!recipe)throw Error('Animacijski materijal ne postoji.');notice(p);let found=false;function walk(ns){for(const n of ns){if(n.id===target)found=true;walk(n.children||[]);}}p.screens.forEach(s=>walk(s.children));if(!found)throw Error('Prvo odaberi komponentu na platnu.');
  const id=F.newId('motion');p.animations[id]={duration:recipe.duration,iterations:1,easing:'ease-out',tracks:recipe.tracks.map(([property,...values])=>({target,property,frames:values.map((value,i)=>({at:Math.round(i*recipe.duration/(values.length-1)),value}))}))};const flow=F.newId('motionFlow');p.flows[flow]=[{action:'animate',animation:id}];return {project:F.validate(p),animation:id,flow};
 }
 function attach(api){
@@ -112,7 +185,7 @@ function attach(api){
   const grid=el('div');grid.className='materials-grid';main.append(el('h1','Sastavi nešto svoje.'),el('p','Svaki interaktivni materijal donosi stvarne podatke i tokove. Možeš ih urediti u dizajneru, logici ili izvornom modelu.'),grid);
   function results(){grid.replaceChildren();const entries=CATALOG.filter(m=>(category==='Sve'||m.category===category)&&(m.name+' '+m.description).toLocaleLowerCase().includes(query.toLocaleLowerCase()));for(const m of entries){const card=el('section');card.className='material-card';const graphic=el('div');graphic.className='material-art';graphic.setAttribute('aria-hidden','true');const demo=insert(F.project('blank'),m.id,{themeId:selectedTheme}).project,engine=new scope.CLEA7Engine.Engine(demo,{vault:new scope.CLEA7.MemoryVault(),modules:null});try{scope.CLEA7Engine.mount(graphic,engine);graphic.querySelectorAll('button,input,textarea,select').forEach(n=>{n.disabled=true;n.tabIndex=-1;});}finally{engine.close();}card.append(graphic,el('p',m.category),el('h2',m.name),el('p',m.description),element('Umetni · '+m.name,()=>{const located=api.locate(api.selected())?.n,parentId=located&&['row','column','card'].includes(located.type)?located.id:null,result=insert(api.project(),m.id,{themeId:selectedTheme,screenId:api.screen().id,parentId});if(!commit(result.project,result.selected))return;api.status('Materijal je umetnut. Uredi njegove komponente i tokove; Undo vraća promjenu.');}));grid.append(card);}if(!entries.length)grid.append(el('p','Nema materijala za ovu pretragu.'));}
   search.oninput=()=>{query=search.value;results();};categories.onchange=()=>{category=categories.value;results();};results();right.append(el('h2','Paleta tvoje aplikacije'));const select=el('select');select.setAttribute('aria-label','Tema materijala');for(const t of THEMES){const o=el('option',t.name);o.value=t.id;select.append(o);}select.value=selectedTheme;select.onchange=()=>{selectedTheme=select.value;swatches();results();};right.append(select);const colors=el('div');colors.className='theme-swatches';right.append(colors);function swatches(){colors.replaceChildren();const t=theme(selectedTheme);for(const color of [t.canvas,t.surface,t.ink,t.muted,t.accent]){const sample=el('span');sample.style.background=color;sample.title=color;colors.append(sample);}}swatches();right.append(element('Primijeni temu na projekt',()=>{if(!commit(applyTheme(api.project(),selectedTheme)))return;api.status('Tema je primijenjena. Undo vraća prethodne boje.');}));
-  right.append(el('h2','Pokret za odabranu komponentu'));for(const m of MOTION)right.append(element(m.name,()=>{const result=addMotion(api.project(),api.selected(),m.id);if(!commit(result.project))return;api.status('Animacija je dodana u timeline. Tok '+result.flow+' možeš povezati s događajem komponente.');}));right.append(el('h2','Slobodno za tvoju aplikaciju'),el('p','Originalni materijali ove biblioteke dostupni su pod MIT licencom, uključujući komercijalnu upotrebu. Sistemski fontovi se ne preuzimaju niti prepakivaju. Licenca materijala ne mijenja licencu jezgra Studija.'));
+  right.append(el('h2','Pokret za odabranu komponentu'));for(const m of MOTION)right.append(element(m.name,()=>{const result=addMotion(api.project(),api.selected(),m.id);if(!commit(result.project))return;api.status(result.flow?'Animacija je dodana u timeline. Tok '+result.flow+' možeš povezati s događajem komponente.':'Pokret je upisan u BIL izvor odabrane komponente.');}));right.append(el('h2','Slobodno za tvoju aplikaciju'),el('p','Originalni materijali ove biblioteke dostupni su pod MIT licencom, uključujući komercijalnu upotrebu. Sistemski fontovi se ne preuzimaju niti prepakivaju. Licenca materijala ne mijenja licencu jezgra Studija.'));
  }
  return {draw};
 }

@@ -61,4 +61,21 @@ file.onchange=async()=>{
  finally{clearTimeout(timer);if(own===importSerial){importController=null;upload.disabled=false;cancelImport.hidden=true;file.value='';}}
 };
 scope.addEventListener('sense:erase',()=>{cvReader?.stop();importSerial++;importController?.abort();importController=null;upload.disabled=false;cancelImport.hidden=true;file.value='';document.getElementById('sense-cv-import-preview')?.remove();for(const input of Object.values(inputs))input.value='';approved.checked=false;preview.textContent='';if(dialog.open)dialog.close();});scope.addEventListener('pagehide',()=>{importController?.abort();cvReader?.stop();});
+// Deep links choose a real local tool, never a file read or export.
+const action=new URL(scope.location.href).searchParams.get('action');
+const focusTool=node=>{if(!node)return;node.scrollIntoView({block:'center'});node.focus({preventScroll:true});};
+function routeAction(){
+if(!['cv','compare','docx','ocr'].includes(action))return;
+scope.CLEA7SenseExperience?.launch('cv');
+if(action==='cv')open.click();
+else if(action==='compare')focusTool(cv.value.trim()?document.getElementById('job-text'):cv);
+else if(action==='docx'){
+ document.getElementById('status-text').textContent=cv.value.trim()?'Pregledaj CV pa odaberi preuzimanje DOCX-a.':'Unesi ili učitaj CV, zatim ga preuzmi kao DOCX.';
+ focusTool(cv.value.trim()?download:open);
+}else if(action==='ocr'){
+ ocr.checked=true;document.getElementById('status-text').textContent='Lokalno čitanje skeniranih dokumenata je odabrano. Izaberi dokument za pregled prije prijenosa.';
+ focusTool(upload);
+}
+}
+if(scope.CLEA7SenseExperience)routeAction();else scope.addEventListener('sense:experience-ready',routeAction,{once:true});
 })(globalThis);

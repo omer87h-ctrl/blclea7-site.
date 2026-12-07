@@ -1,0 +1,8 @@
+:root{color-scheme:dark;--app-bg:#0c2026;--app-ink:#eaf4f2}
+body.clea-app-window{margin:0;background:var(--app-bg);color:var(--app-ink);font:16px/1.5 system-ui,sans-serif;min-height:100dvh}
+.clea-app-window>header{display:flex;align-items:center;gap:24px;flex-wrap:wrap;padding:18px 24px;border-bottom:1px solid #36575c;background:#10262a}
+.clea-app-window>header a{color:#91e6cd;font-weight:750;text-decoration:none}.clea-app-window>header h1{font-size:18px;margin:0;flex:1}
+#application-state{font-size:13px;color:#b9d9d2}#application-error{margin:12px 24px;color:#ffce9e;white-space:pre-wrap}#application-error:empty{display:none}
+.clea-app-window>#app{max-width:1280px;margin:0 auto;padding:24px;min-height:72dvh;overflow-wrap:anywhere}
+.clea-app-window>footer{font-size:12px;color:#b9d9d2;padding:12px 24px}.clea-app-window :focus-visible{outline:3px solid #efb662;outline-offset:3px}
+@media(max-width:600px){.clea-app-window>header{padding:12px;gap:12px}.clea-app-window>#app{padding:12px}.clea-app-window button{min-height:44px}}

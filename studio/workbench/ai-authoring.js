@@ -118,13 +118,13 @@ function create({generate,onEvent=()=>{},attempts=3}={}){
  let busy=false;
  async function propose(intent,{project=null,mode='create',sourceApproved=false,projectContext=false,signal,onDelta=()=>{},checks=[],representation='plan'}={}){
   if(busy)throw fault('Busy','Kreiranje aplikacije je već pokrenuto.');
-  if(['public-compact','public-staged','engine'].includes(representation)&&mode!=='create')throw fault('Permission','Javni generator je isključivo za novi projekat.');
+  if(['public-compact','public-staged'].includes(representation)&&mode!=='create')throw fault('Permission','Ovaj generator podržava samo novi projekat.');
   if(typeof intent!=='string'||!intent.trim()||intent.length>1200||!['create','change'].includes(mode))throw fault('Input','Napiši opis aplikacije do 1200 znakova.');
   if(mode==='change'&&(!project?.bil||sourceApproved!==true))throw fault('Permission','Za izmjenu izričito odobri slanje BIL izvora trenutnog projekta svom modelu.');
   const base=project?scope.CLEA7.stable(project):null;
   checks=clone(checks);if(!Array.isArray(checks)||checks.length>20)throw fault('Input','Previše ili neispravne lokalne provjere.');
   const useStructure=mode==='change'&&representation==='tools'&&projectContext===true;
-  if(mode==='change'&&!useStructure&&new TextEncoder().encode(project.bil.source).length>10000)throw fault('Context','Ovom modelskom servisu treba ažurirani ugovor za izmjene većeg projekta. Izvor nije skraćen niti poslan.');
+  if(mode==='change'&&!useStructure&&new TextEncoder().encode(project.bil.source).length>(representation==='engine'?131072:10000))throw fault('Context','Izvor prelazi ugovor odabranog modelskog servisa. Nije skraćen niti poslan.');
   const structurePending=useStructure?scope.CLEA7StudioTools.modelContext(project.bil.source,{intent}):null;
   const metadata=mode==='change'?Object.fromEntries(['id','name','package','version','licenses','resources'].filter(k=>project[k]!==undefined).map(k=>[k,clone(project[k])])):{id:scope.CLEA7Format.newId('ai'),name:'Moja CLEA aplikacija'};
   const history=[];let previous=null,diagnostic=null;busy=true;
@@ -132,7 +132,7 @@ function create({generate,onEvent=()=>{},attempts=3}={}){
   try{
    const structure=structurePending?await structurePending:null;
    for(let attempt=1;attempt<=attempts;attempt++){
-    check();const contract={format:FORMAT,mode,...(['plan','tools','engine'].includes(representation)&&(mode==='create'||representation==='tools')?{representation}:{}),...(mode==='change'?{...(structure?{structure}:{source:project.bil.source}),sourceApproved:true}:{}),...(previous!==null?{previous,diagnostic}:{} )};
+    check();const contract={format:FORMAT,mode,...(['plan','tools','engine'].includes(representation)&&(mode==='create'||representation!=='plan')?{representation}:{}),...(mode==='change'?{...(structure?{structure}:{source:project.bil.source}),sourceApproved:true,...(representation==='engine'?{metadata:Object.fromEntries(['id','name','package','version','licenses'].filter(k=>project[k]!==undefined).map(k=>[k,clone(project[k])]))}:{})}:{}),...(previous!==null?{previous,diagnostic}:{} )};
     onEvent({phase:'model',attempt,mode});
     const response=await generate(intent,{authoring:contract,signal,onDelta});check();
     let source=null;
@@ -140,6 +140,7 @@ function create({generate,onEvent=()=>{},attempts=3}={}){
      const conversion=representation==='public-compact'?{...emitPlan(scope.CLEA7PublicPlan.expand(response.reply)),representation:'public-compact'}:decode(response.reply,{source:mode==='change'?project.bil.source:null});source=conversion.source;
      if(representation==='engine'&&conversion.representation!=='engine')throw fault('Execution','Javni servis nije izvršio izvorni CLEA postupak.');
      if(conversion.representation==='engine'&&await scope.CLEA7.digest(source)!==conversion.sourceSHA256)throw fault('Integrity','Izvor ne odgovara izvršenom projektu.');
+     if(mode==='change'&&representation==='engine'&&(conversion.execution?.mode!=='change'||conversion.execution?.inputSourceSHA256!==await scope.CLEA7.digest(project.bil.source)))throw fault('Integrity','Izmjena nije vezana za odobrenu verziju projekta.');
      if(mode==='create'&&(conversion.projectName||representation==='public-staged'&&response.title))metadata.name=conversion.projectName||response.title;onEvent({phase:'verification',attempt});
      const allChecks=clone([...checks,...(conversion.checks||[]),...(representation==='public-staged'?(response.checks||[]):[])]);if(allChecks.length>20)throw fault('Test','Studio plan i odabrani testovi prelaze20 provjera.');
      const verified=await scope.CLEA7Intelligence.verifyBIL(source,{metadata,checks:allChecks,signal,modelAvailable:true,onEvent:e=>onEvent({phase:'runtime',event:e})});check();

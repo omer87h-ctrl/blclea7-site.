@@ -39,7 +39,7 @@
     const active=event.detail?.active===true;
     update(active);communication.hidden=!active;
   });
-  update(false);
+  const active=globalThis.CLEA7SenseNavigation?.isActive?.()===true;update(active);communication.hidden=!active;
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});
  else mount();

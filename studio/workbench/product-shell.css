@@ -86,3 +86,13 @@ body[data-clea-audience="public"] :is(#chat-stop:disabled,#clea-read-reply:disab
 
 .clea-product-studio #chat-question{color:#10262a;background:#e9f5f1}
 .clea-product-studio #chat-question::placeholder{color:#3b5b60;opacity:1}
+
+/* Library controls keep their contrast inside the shared pale Studio panels. */
+.clea-product-studio #materials .material-card{background:#dcece9;color:#10262a;border-color:#9fbfba}
+.clea-product-studio #materials .material-card>h2{color:#10262a}
+.clea-product-studio #materials .material-card>p{color:#42635c}
+.clea-product-studio #materials :is(.material-card>button,aside>button){background:#91e6cd;color:#10262a;border:1px solid #548c80;min-height:44px;padding:10px 14px}
+.clea-product-studio #studio-start>article[hidden]{display:none}
+
+.clea-product-studio>main>.panel>article>p,.clea-product-studio>main>.panel>aside>p{color:#42635c}
+.clea-product-studio #private-studio-sense{color:#91e6cd;background:#10262a;border-color:#63817f;opacity:1}

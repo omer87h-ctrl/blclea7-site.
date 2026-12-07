@@ -206,6 +206,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  const node=(tag,text)=>{const element=document.createElement(tag);if(text!==undefined)element.textContent=String(text);return element;};
  const root=document.getElementById('clea-chat'),form=document.getElementById('chat-form');
  if(!root||!form||!globalThis.CLEA7AI)return;
+ const applicationWindowURL=new URL('../app-window.html',document.currentScript?.src||new URL('chat/ui.js',location.href)).href;
  const ownerPublicHost=location.origin==='https://clea7.brzoilokalno.com',publicAudience=ownerPublicHost||new URL(location.href).searchParams.get('audience')==='public';
  const offlineSubmit=form.onsubmit;form.onsubmit=null;
  const input=document.getElementById('chat-question'),submit=document.getElementById('chat-send');
@@ -318,31 +319,22 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  const publicExecutionAuthor=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>CLEA7PublicPlan.requestText(intent,{...options,onStatus:message=>{feedback.textContent=message;status.textContent=message;if(publicProgress)publicProgress.textContent=message;}}),attempts:1,onEvent:event=>{if(event.phase==='verification'){feedback.textContent='Projekat je izvršen. Provjeravam ga i u ovom Studiju…';if(publicProgress)publicProgress.textContent=feedback.textContent;}}});
  async function publicCreate(question,mode='create',intent=question){
   if(loading)return;closeAIPreview();
-  if(!publicAuthor||!globalThis.CLEA7Workbench){feedback.textContent='Studio još nije spreman. Pokušaj ponovo.';return;}
+  if(!publicExecutionAuthor||!globalThis.CLEA7Workbench){feedback.textContent='Studio još nije spreman. Pokušaj ponovo.';return;}
   loading=true;submit.disabled=true;document.getElementById('chat-stop').disabled=false;authorController=new AbortController();
   const body=message('BL CLEA AI · izrada aplikacije (beta)','Provjeravam vezu s Qwenom…');const progress=document.createElement('p');progress.setAttribute('role','status');body.append(progress);publicProgress=progress;
   try{
    const h=await fetch(publicBetaEndpoint+'/health',{headers:{'ngrok-skip-browser-warning':'1'},signal:AbortSignal.any([authorController.signal,AbortSignal.timeout(8000)]),cache:'no-store',credentials:'omit'});
-   const health=await h.json();if(!h.ok||health.ready!==true)throw Error('Veza s HP serverom trenutno nije dostupna.');if(health.streaming!==true)throw Error('Ovaj servis trenutno nema aktivan prijenos modelskog odgovora.');
+   if(!h.ok)throw Error('CLEA AI servis trenutno nije dostupan ('+h.status+'). Zahtjev nije izvršen.');const health=await h.json();if(health.ready!==true)throw Error('Veza s HP serverom trenutno nije dostupna.');if(health.streaming!==true)throw Error('Ovaj servis trenutno nema aktivan prijenos modelskog odgovora.');
    publicNativeTools=health.studioTools==='clea7.studio-tools/1';
-   input.value='';const project=CLEA7Workbench.snapshot(),tools=mode==='change'||CLEA7PublicBrain.specialized(intent),compact=publicNativeTools&&!tools&&(CLEA7PublicStudioAgent.requestedScreens(intent)??1)===1,selected=mode==='change'?globalThis.CLEA7StudioTests?.activeChecks():null;
-   const options={project,mode,sourceApproved:mode==='change'&&sourceApproved.checked,checks:selected?.checks||[],signal:authorController.signal};
-   let proposal;
-   if(mode==='create'){
-    if(health.executionEngine!=='clea7.executed-creation/1')throw Error('Javni servis još nema aktivan zajednički CLEA izvršni sistem. Nije korišten pripremljeni primjer.');
-    proposal=await publicExecutionAuthor.propose(intent,{...options,representation:'engine'});
-   }else try{proposal=await (tools?publicToolAuthor:publicAuthor).propose(intent,{...options,representation:tools?'tools':compact?'plan':'public-staged',projectContext:tools});}
-   catch(error){
-    if(tools||authorController.signal.aborted||!(error.trace?.some(t=>t.passed===false)||error.attempts?.some(t=>t.passed===false)))throw error;
-    feedback.textContent='Plan nije prošao provjeru. CLEA koristi direktne Studio alate za popravku.';
-    progress.textContent=feedback.textContent;
-    try{proposal=await publicToolAuthor.propose(intent,{...options,representation:'tools',projectContext:true});}
-    catch(fallback){fallback.trace=[...error.trace,...(fallback.attempts||fallback.trace||[])];throw fallback;}
-   }
+   const project=CLEA7Workbench.snapshot(),selected=mode==='change'?globalThis.CLEA7StudioTests?.activeChecks():null;
+   if(mode==='change'&&(!sourceApproved.checked||approvedSource!==CLEA7.stable(project))){sourceApproved.checked=false;approvedSource=null;throw Error('Odobri trenutni BIL izvor za traženu izmjenu. Projekt nije poslan.');}
+   if(health.executionEngine!=='clea7.executed-creation/1'||mode==='change'&&health.executionEditing!=='clea7.executed-creation/1')throw Error('Javni servis još nema aktivan izvršni postupak za ovu radnju. Projekt nije promijenjen.');
+   input.value='';
+   const proposal=await publicExecutionAuthor.propose(intent,{project,mode,sourceApproved:mode==='change'&&sourceApproved.checked,checks:selected?.checks||[],signal:authorController.signal,representation:'engine'});
    if(selected)proposalTests.set(proposal,selected.signature);if(mode==='create')lastAppIntent=intent;
    betaMemory.add(question,'Studio prijedlog: '+proposal.application.name+' · '+proposal.application.bil.ir.ui.screens.length+' ekrana. Kompajler i Runtime provjerili prijedlog; primjena čeka potvrdu.',persistence.checked);
    proposalUI(body,proposal);feedback.textContent='BIL prijedlog je prošao lokalnu provjeru. Pregledaj i primijeni ga.';taskMode.value='auto';taskMode.onchange();
-  }catch(error){body.textContent=error.message;if(error.trace||error.attempts){const detail=document.createElement('details'),title=document.createElement('summary'),pre=document.createElement('pre');title.textContent='Prikaži dijagnostiku izrade';pre.textContent=JSON.stringify(error.trace||error.attempts,null,2);detail.append(title,pre);body.append(detail);}feedback.textContent='Izrada nije uspjela. Postojeći projekt je sačuvan.';betaMemory.add(question,'Izrada nije uspjela: '+String(error.message).slice(0,300),persistence.checked);status.textContent=feedback.textContent;input.value=question;body.parentElement.scrollIntoView({block:'nearest'});}
+  }catch(error){body.textContent=error.name==='TypeError'&&/fetch|network/i.test(error.message)?'CLEA AI servis trenutno nije dostupan. Projekat je sačuvan; možeš nastaviti rad u Studiju.':error.message;if(error.trace||error.attempts){const detail=document.createElement('details'),title=document.createElement('summary'),pre=document.createElement('pre');title.textContent='Prikaži dijagnostiku izrade';pre.textContent=JSON.stringify(error.trace||error.attempts,null,2);detail.append(title,pre);body.append(detail);}feedback.textContent='Izrada nije uspjela. Postojeći projekt je sačuvan.';betaMemory.add(question,'Izrada nije uspjela: '+String(error.message).slice(0,300),persistence.checked);status.textContent=feedback.textContent;input.value=question;body.parentElement.scrollIntoView({block:'nearest'});}
   finally{publicProgress=null;authorController=null;loading=false;submit.disabled=false;document.getElementById('chat-stop').disabled=true;}
  }
  const author=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>client.ask(intent,{authoring:options.authoring,onDelta:options.onDelta,language:document.getElementById('chat-language').value}),onEvent:event=>{if(event.phase==='model')feedback.textContent='Model sastavlja BIL aplikaciju · pokušaj '+event.attempt+'.';if(event.phase==='repair')feedback.textContent='Kompajler je odbio prijedlog. Model dobija stvarnu dijagnostiku za ispravku.';if(event.phase==='runtime'&&event.event.pillar){const list=document.getElementById('chat-events'),li=document.createElement('li');li.textContent=event.event.pillar+' · '+event.event.state;list.prepend(li);while(list.children.length>40)list.lastElementChild.remove();}}});
@@ -380,9 +372,25 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    if(!studio){const id=CLEA7Format.newId('handoff'),value={format:'clea7.authoring-handoff/1',source:proposal.source};sessionStorage.setItem(id,JSON.stringify(value));location.assign('/studio/workbench/?workspace=clea-chat&proposal='+encodeURIComponent(id));return;}
    const boundTests=proposalTests.get(proposal);if(boundTests&&globalThis.CLEA7StudioTests?.signature()!==boundTests)throw Error('Testovi su promijenjeni nakon prijedloga. Zatraži novu provjeru prije primjene.');
    const before=studio.snapshot(),application=await CLEA7AppAuthoring.recheck(proposal,before);closeAIPreview();studio.applyReviewed(application,before);applied=CLEA7.stable(studio.snapshot());undo.hidden=false;
-   document.querySelector('[data-panel="draw"]')?.click();const drawRun=document.getElementById('draw-run');if(drawRun)await drawRun.onclick();else await studio.run();result.textContent='Aplikacija je stvarno pokrenuta. Isprobaj unos, dugmad i navigaciju, a zatim izvezi CLEA7 paket.';status.textContent=result.textContent;
+   document.querySelector('[data-panel="draw"]')?.click();const drawRun=document.getElementById('draw-run');if(drawRun)await drawRun.onclick();else await studio.run();const active=studio.engine;if(!active||active.closed||active.project?.bil?.source!==application.bil.source)throw Error('Nije potvrđeno pokretanje aplikacije. Projekat ostaje otvoren u Studiju.');const player=document.getElementById('player');if(player){player.tabIndex=-1;player.setAttribute('aria-label',application.name);player.scrollIntoView({block:'nearest'});player.focus({preventScroll:true});}result.textContent='Aplikacija je stvarno pokrenuta. Isprobaj unos, dugmad i navigaciju, a zatim izvezi CLEA7 paket.';status.textContent=result.textContent;
   }catch(error){result.textContent=error.message;apply.disabled=!review.checked;}};
   body.append(heading,summary,structure,details,label,apply,download,undo,result);
+  if(globalThis.CLEA7Standalone&&!proposal.application.remote){
+   const openWindow=document.createElement('button');openWindow.type='button';openWindow.textContent='Otvori aplikaciju u zasebnom prozoru';openWindow.dataset.aiAppWindow='true';
+   openWindow.onclick=()=>{
+    const id=CLEA7Format.newId('view'),key='clea.app-window.'+id;
+    try{
+     const raw=JSON.stringify({format:'clea7.app-window/1',application:proposal.application});
+     if(raw.length>2097152)throw Error('Projekat prelazi veličinu prozora. Preuzmi Studio projekat.');
+     sessionStorage.setItem(key,raw);
+     const windowRef=window.open(applicationWindowURL+'?view='+encodeURIComponent(id),'_blank','popup,width=1100,height=760');
+     if(!windowRef)throw Error('Preglednik je blokirao novi prozor. Dozvoli ga ili koristi interaktivni pregled.');
+     windowRef.opener=null;
+     result.textContent='Prozor aplikacije je otvoren. Projekt nastavljaš uređivati u ovom Studiju i razgovoru.';
+    }catch(error){result.textContent='Prozor nije otvoren: '+error.message;}finally{sessionStorage.removeItem(key);}
+   };body.append(openWindow);
+  }
+
   if(proposal.projectZip){
    const projectDownload=document.createElement('button');projectDownload.type='button';projectDownload.textContent='Preuzmi Studio projekat';projectDownload.dataset.aiProjectDownload='true';
    projectDownload.onclick=async()=>{projectDownload.disabled=true;try{const z=proposal.projectZip,raw=Uint8Array.from(atob(z.base64),c=>c.charCodeAt(0));if(raw.length!==z.bytes)throw Error('Paket nije potpun.');const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',raw))].map(x=>x.toString(16).padStart(2,'0')).join('');if(hash!==z.sha256)throw Error('Paket ne odgovara provjerenom projektu.');const url=URL.createObjectURL(new Blob([raw],{type:'application/zip'})),link=document.createElement('a');link.href=url;link.download='CLEA-Studio-project.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}catch(error){result.textContent=error.message;}finally{projectDownload.disabled=false;}};body.insertBefore(projectDownload,download);

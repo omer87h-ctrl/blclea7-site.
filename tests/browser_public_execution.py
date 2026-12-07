@@ -12,6 +12,7 @@ site = Path(__file__).resolve().parents[1]
 out = Path(os.environ.get('CLEA_EXECUTION_EVIDENCE', '/tmp/clea-public-execution-browser'))
 out.mkdir(parents=True, exist_ok=True)
 fixture = json.loads((site / 'tests/fixtures/public-execution-transport.json').read_text())
+edit_fixture = json.loads((site / 'tests/fixtures/public-execution-edit-transport.json').read_text())
 requests = []
 errors = []
 checks = []
@@ -39,13 +40,17 @@ with sync_playwright() as pw:
                 return r.fulfill(status=204, headers=headers)
             if url.path == '/health':
                 return r.fulfill(json={'service': 'CLEA public beta', 'ready': True, 'streaming': True,
-                    'studioTools': 'clea7.studio-tools/1', 'executionEngine': fixture['format']}, headers=headers)
+                    'studioTools': 'clea7.studio-tools/1', 'executionEngine': fixture['format'], 'executionEditing': fixture['format']}, headers=headers)
             if url.path == '/author/stream':
                 request = r.request.post_data_json
                 requests.append(request)
                 assert request['authoring']['representation'] == 'engine'
                 assert set(request) == {'question', 'authoring'}
-                raw = json.dumps(fixture, ensure_ascii=False)
+                selected = edit_fixture if request['authoring']['mode']=='change' else fixture
+                if request['authoring']['mode']=='change':
+                    assert request['authoring']['sourceApproved'] is True
+                    assert request['authoring']['source']==fixture['source']
+                raw = json.dumps(selected, ensure_ascii=False)
                 frames = [{'type': 'status', 'message': 'Explicit transport fixture; executing actual project.'}]
                 frames += [{'type': 'delta', 'text': raw[i:i+1800]} for i in range(0, len(raw), 1800)]
                 frames += [{'type': 'done', 'source': 'explicit-transport-fixture'}]
@@ -77,12 +82,47 @@ with sync_playwright() as pw:
         assert archive.read('app.bil').decode() == fixture['source']
         assert {'app.bil', 'project.json', 'tests.json', 'application.json', 'PROVENANCE.json'} <= set(archive.namelist())
     checks.append('Actual ZIP download matches executed source and contains editable project plus tests')
-    assert not page.locator('[data-ai-app-reviewed=true]').is_checked()
+    with page.expect_popup() as opened:
+        page.locator('[data-ai-app-window=true]').click()
+    app_window=opened.value
+    app_window.get_by_role('button',name='Advance',exact=True).click()
+    app_window.get_by_text('11',exact=True).wait_for()
+    assert app_window.evaluate('()=>window.opener===null')
+    assert page.evaluate('()=>CLEA7.stable(CLEA7Workbench.snapshot())')==original
+    app_window.close()
+    checks.append('Actual separate standalone window runs controls and leaves editable Studio source unchanged')
+    page.evaluate("()=>{window.qaRunHandler=document.getElementById('draw-run').onclick;document.getElementById('draw-run').onclick=async()=>{};}")
+    page.locator('[data-ai-app-reviewed=true]').check()
+    page.locator('[data-ai-app-apply=true]').click()
+    page.wait_for_function('()=>document.querySelector("[data-ai-app-status]").textContent.includes("Nije potvrđeno pokretanje")')
+    assert 'stvarno pokrenuta' not in page.locator('[data-ai-app-status]').inner_text()
+    page.evaluate("async()=>{await CLEA7Workbench.undo();document.getElementById('draw-run').onclick=window.qaRunHandler;}")
+    assert page.evaluate('()=>CLEA7.stable(CLEA7Workbench.snapshot())')==original
+    page.locator('[data-panel=clea-chat]:visible').click()
+    checks.append('Controlled failed launch is reported, never a success; actual undo restores previous project')
+    assert page.locator('[data-ai-app-reviewed=true]').is_checked()
     page.locator('[data-ai-app-reviewed=true]').check()
     page.locator('[data-ai-app-apply=true]').click()
     page.wait_for_function('()=>document.querySelector("[data-ai-app-status]").textContent.includes("stvarno pokrenuta")')
     assert page.evaluate('()=>CLEA7Workbench.snapshot().bil.source') == fixture['source']
     checks.append('Explicit review applies the generated project through original Studio history and runs it')
+    assert page.evaluate("()=>document.activeElement?.id==='player'")
+    page.locator('[data-panel=clea-chat]:visible').click()
+    page.locator('details.chat-compact-options>summary').click()
+    page.locator('#clea-ai-task-mode').select_option('change')
+    page.locator('#clea-ai-source-approved').check()
+    page.locator('#chat-question').fill('Increase the existing advance action by thirteen; keep the rest.')
+    page.locator('#chat-send').click()
+    page.wait_for_function('()=>document.querySelectorAll("[data-ai-app-proposal=true]").length===2')
+    proposal=page.locator('[data-ai-app-proposal=true]').last
+    proposal.locator('[data-ai-app-reviewed=true]').check()
+    proposal.locator('[data-ai-app-apply=true]').click()
+    page.wait_for_function('()=>CLEA7Workbench.snapshot().bil.source.includes("amount + 13")&&!!CLEA7Workbench.engine')
+    assert page.evaluate('()=>CLEA7Workbench.snapshot().bil.source')==edit_fixture['source']
+    prior_amount=page.evaluate('()=>CLEA7Workbench.engine.state.bilValues.amount')
+    page.locator('#player').get_by_role('button',name='Advance',exact=True).click()
+    page.wait_for_function('prior=>CLEA7Workbench.engine.state.bilValues.amount===prior+13',arg=prior_amount)
+    checks.append('Same public engine edits approved source, binds its SHA, retains the app and actually runs changed behavior')
     page.screenshot(path=str(out / 'mobile.png'), full_page=True)
     assert not errors, errors
     report = {'format': 'clea7.public-execution-browser/1', 'passed': True, 'checks': checks,
