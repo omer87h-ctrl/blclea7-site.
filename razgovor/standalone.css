@@ -91,3 +91,10 @@ summary{cursor:pointer;min-height:44px;align-content:center}
 }
 @media(max-width:359px){.local-note{width:100%}.chat-examples{grid-template-columns:1fr}.chat-composer-actions label{width:100%}.chat-composer-actions button{flex:1}.clea-chat-heading h1{font-size:1.65rem}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* AI preview is in the top layer, independent of the locked mobile chat. */
+dialog.ai-app-preview{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(960px,calc(100vw - 24px));max-width:100%;height:auto;max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#10262a;color:#eaf3f0;border:1px solid #47686a;border-radius:16px;padding:16px;}
+dialog.ai-app-preview::backdrop{background:rgba(0,0,0,.62)}
+dialog.ai-app-preview .ai-preview-surface{min-width:0;max-width:100%;overflow-wrap:anywhere;}
+dialog.ai-app-preview>button{position:sticky;top:0;z-index:3;min-height:44px;}
+@media(max-width:600px){dialog.ai-app-preview{width:100%;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:12px 12px max(12px,env(safe-area-inset-bottom));}dialog.ai-app-preview :is(input,textarea,select){font-size:16px;max-width:100%;}}
