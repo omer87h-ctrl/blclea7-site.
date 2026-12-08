@@ -533,8 +533,8 @@
     },
     {
       "path": "studio/workbench/ai-authoring.js",
-      "bytes": 19505,
-      "sha256": "7c98968253168c0c23d60bee80d6329f56280d316c9e811d8cc55b68006a4681"
+      "bytes": 22219,
+      "sha256": "a88dbac795e1eaaa41ece31e502c1d34a9a1cf46dd1628b5a62941fdd903cbbc"
     },
     {
       "path": "studio/workbench/ai-controls.js",
@@ -638,8 +638,8 @@
     },
     {
       "path": "studio/workbench/chat/ui.js",
-      "bytes": 86045,
-      "sha256": "24e88fc33e04aab3a855aa32d25fe6ac11d266e15ae4b0781ae44b7c53753b27"
+      "bytes": 94301,
+      "sha256": "1e2836adb7f9ae4f4dd1c5fce228b628df887592089bce038d304417924ec395"
     },
     {
       "path": "studio/workbench/chat/worker.js",
@@ -738,8 +738,8 @@
     },
     {
       "path": "studio/workbench/index.html",
-      "bytes": 18795,
-      "sha256": "7ec5559070838e48160b348b706d6555c73bf1c93daa9e6d47c1d596c5385dcf"
+      "bytes": 18813,
+      "sha256": "de4ce836eb81e938795cb267bd201347ec9b9b1967f0d26fe4dde30678e8afc2"
     },
     {
       "path": "studio/workbench/intelligence.js",
