@@ -160,7 +160,16 @@ function create({generate,onEvent=()=>{},attempts=3}={}){
    }
   }finally{busy=false;}
  }
- return Object.freeze({propose,get busy(){return busy;}});
+ async function continueDraft(draft,intent,{sourceApproved=false,signal,onDelta=()=>{},representation='engine',projectContext=false}={}){
+  if(sourceApproved!==true)throw fault('Permission','Odobri slanje izabranog BIL nacrta povezanom AI servisu.');
+  const original=certificates.get(draft);
+  if(!original||original.base!==null||draft.source!==original.source||draft.application?.bil?.source!==original.source)throw fault('Verification','Izaberi provjereni nacrt iz ovog samostalnog razgovora.');
+  const current=await recheck(draft,null,{signal});
+  const next=await propose(intent,{project:current,mode:'change',representation,projectContext,sourceApproved:true,checks:original.checks||[],signal,onDelta});
+  certificates.set(next,{...certificates.get(next),base:null,mode:'create'});
+  next.sourceOrigin='continued-neural-draft';next.revision=(draft.revision||1)+1;return next;
+ }
+ return Object.freeze({propose,continueDraft,get busy(){return busy;}});
 }
 async function recheck(proposal,current,{signal}={}){
  const certificate=certificates.get(proposal);
@@ -176,5 +185,18 @@ async function adopt(source,{project=null}={}){
  const proposal={format:'clea7.model-app-proposal/1',source,application:verified.application,receipt:verified.receipt,impact:null,attempts:[],requiresReview:true,scope:verified.verifiedScope,modelProfile:null,sourceOrigin:'explicit-browser-handoff',modelInvoked:false};
  certificates.set(proposal,{base:project?scope.CLEA7.stable(project):null,source,mode:'create'});return proposal;
 }
-scope.CLEA7AppAuthoring=Object.freeze({FORMAT,PLAN_FORMAT,emitPlan,extract,decode,operate,create,recheck,adopt});
+// Local recovery retains only authored source and compile metadata, not live user data.
+async function saveDraft(proposal){
+ const cert=certificates.get(proposal);if(!cert||cert.base!==null)throw fault('Verification','Sačuvaj provjereni samostalni nacrt.');
+ const app=await recheck(proposal,null);
+ return {format:'clea7.chat-draft/1',source:cert.source,metadata:Object.fromEntries(['id','name','package','version','licenses','resources'].filter(k=>app[k]!==undefined).map(k=>[k,clone(app[k])])),checks:clone(cert.checks||[]),revision:proposal.revision||1};
+}
+async function restoreDraft(value){
+ if(!value||value.format!=='clea7.chat-draft/1'||typeof value.source!=='string'||new TextEncoder().encode(value.source).length>131072||!value.metadata||typeof value.metadata.id!=='string'||!Array.isArray(value.checks)||value.checks.length>20||!Number.isSafeInteger(value.revision)||value.revision<1||value.revision>10000)throw fault('Draft','Neispravan sačuvani nacrt.');
+ const metadata=Object.fromEntries(['id','name','package','version','licenses','resources'].filter(k=>value.metadata[k]!==undefined).map(k=>[k,clone(value.metadata[k])])),checks=clone(value.checks),verified=await scope.CLEA7Intelligence.verifyBIL(value.source,{metadata,checks,modelAvailable:false});
+ if(verified.application.id!==metadata.id)throw fault('Identity','Identitet sačuvanog nacrta nije potvrđen.');
+ const proposal={format:'clea7.model-app-proposal/1',source:value.source,application:verified.application,receipt:verified.receipt,impact:null,attempts:[],requiresReview:true,scope:verified.verifiedScope,modelProfile:null,sourceOrigin:'restored-checked-draft',modelInvoked:false,revision:value.revision};
+ certificates.set(proposal,{base:null,source:value.source,mode:'create',checks});return proposal;
+}
+scope.CLEA7AppAuthoring=Object.freeze({FORMAT,PLAN_FORMAT,emitPlan,extract,decode,operate,create,recheck,adopt,saveDraft,restoreDraft});
 })(globalThis);
