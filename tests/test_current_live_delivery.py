@@ -20,7 +20,7 @@ class CurrentLiveDeliveryTests(unittest.TestCase):
             def __init__(self):super().__init__();self.urls=[]
             def handle_starttag(self,tag,attrs):
                 if tag=='script' and dict(attrs).get('src'):self.urls.append(dict(attrs)['src'])
-        for name,expected_count in [('studio/workbench/index.html',4),('razgovor/index.html',2)]:
+        for name,expected_count in [('studio/workbench/index.html',4),('razgovor/index.html',4)]:
             page=root/name;parser=Scripts();parser.feed(page.read_text());found=0
             for value in parser.urls:
                 url=urlsplit(value);target=(page.parent/unquote(url.path)).resolve()
