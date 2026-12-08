@@ -343,19 +343,19 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  const author=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>client.ask(intent,{authoring:options.authoring,onDelta:options.onDelta,language:document.getElementById('chat-language').value}),onEvent:event=>{if(event.phase==='model')feedback.textContent='Model sastavlja BIL aplikaciju · pokušaj '+event.attempt+'.';if(event.phase==='repair')feedback.textContent='Kompajler je odbio prijedlog. Model dobija stvarnu dijagnostiku za ispravku.';if(event.phase==='runtime'&&event.event.pillar){const list=document.getElementById('chat-events'),li=document.createElement('li');li.textContent=event.event.pillar+' · '+event.event.state;list.prepend(li);while(list.children.length>40)list.lastElementChild.remove();}}});
  function downloadSource(source){const url=URL.createObjectURL(new Blob([source],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='moja-clea-aplikacija.bil';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  let aiPreview=null;
- function closeAIPreview(){if(aiPreview){aiPreview.engine?.close();aiPreview.host.remove();aiPreview=null;}}
+ function closeAIPreview(){if(aiPreview){const ticket=aiPreview;aiPreview=null;ticket.engine?.close();if(ticket.host.open)ticket.host.close();ticket.host.remove();if(ticket.previousFocus?.isConnected)ticket.previousFocus.focus({preventScroll:true});}}
  async function showAIPreview(proposal){
   closeAIPreview();
-  const host=document.createElement('section'),header=document.createElement('h2'),note=document.createElement('p'),surface=document.createElement('div'),close=document.createElement('button');
-  host.className='panel ai-app-preview';host.dataset.aiAppPreview='true';header.textContent=proposal.application.name;note.textContent='Interaktivni pregled · privremeni podaci · postojeći projekt nije promijenjen.';
+  const host=document.createElement('dialog'),header=document.createElement('h2'),note=document.createElement('p'),surface=document.createElement('div'),close=document.createElement('button');
+  host.className='panel ai-app-preview';host.dataset.aiAppPreview='true';host.setAttribute('aria-label','Pregled aplikacije: '+proposal.application.name);surface.className='ai-preview-surface';header.textContent=proposal.application.name;note.textContent='Interaktivni pregled · privremeni podaci · postojeći projekt nije promijenjen.';
   close.type='button';close.textContent='Zatvori pregled';close.onclick=closeAIPreview;
-  host.append(header,note,close,surface);form.after(host);
-  const ticket={host,engine:null};aiPreview=ticket;
+  const previousFocus=document.activeElement;host.append(header,note,close,surface);document.body.append(host);
+  const ticket={host,engine:null,previousFocus};aiPreview=ticket;host.addEventListener('cancel',event=>{event.preventDefault();closeAIPreview();});host.addEventListener('close',()=>{if(aiPreview===ticket)closeAIPreview();});host.showModal();
   try{
    const candidate=new CLEA7Engine.Engine(proposal.application,{vault:new CLEA7.MemoryVault(),reality:'SHADOW',modules:null,cacheEnabled:false,notify:message=>{note.textContent=message;},render:engine=>{if(aiPreview===ticket&&!engine.closed)CLEA7Engine.mount(surface,engine);}});
    ticket.engine=candidate;await candidate.open();
    if(aiPreview!==ticket){candidate.close();return;}
-   CLEA7Engine.mount(surface,candidate);host.scrollIntoView({block:'nearest'});
+   CLEA7Engine.mount(surface,candidate);host.scrollTop=0;
   }catch(error){ticket.engine?.close();if(aiPreview===ticket)note.textContent='Pregled nije pokrenut: '+error.message;}
  }
  function storeReleaseControls(proposal,result){
