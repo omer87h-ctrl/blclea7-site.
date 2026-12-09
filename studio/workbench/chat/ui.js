@@ -402,6 +402,23 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    document.querySelector('[data-panel="draw"]')?.click();const drawRun=document.getElementById('draw-run');if(drawRun)await drawRun.onclick();else await studio.run();const active=studio.engine;if(!active||active.closed||active.project?.bil?.source!==application.bil.source)throw Error('Nije potvrđeno pokretanje aplikacije. Projekat ostaje otvoren u Studiju.');const player=document.getElementById('player');if(player){player.tabIndex=-1;player.setAttribute('aria-label',application.name);player.scrollIntoView({block:'nearest'});player.focus({preventScroll:true});}result.textContent='Aplikacija je stvarno pokrenuta. Isprobaj unos, dugmad i navigaciju, a zatim izvezi CLEA7 paket.';status.textContent=result.textContent;
   }catch(error){result.textContent=error.message;apply.disabled=!review.checked;}};
   body.append(heading,summary,structure,details,label,apply,download,undo,result);
+  // Research provenance is display-only and cannot execute any remote content.
+  const quality=proposal.execution?.quality;
+  if(quality&&typeof quality==='object'&&('semanticImageVerified' in quality||'renderedImageInspected' in quality)){
+   const p=node('p',quality.semanticImageVerified===true?'Semantička vizuelna provjera potvrđena.':quality.renderedImageInspected===true?'Vizuelni model je pregledao prikaz; prepoznatljivost nije nezavisno potvrđena.':'Prikaz je tehnički provjeren. Vizuelni model nije potvrdio izgled.');body.append(p);
+  }
+  const rows=proposal.execution?.researchSources;
+  if(Array.isArray(rows)&&rows.length){
+   const section=node('details'),heading=node('summary','Javni izvori korišteni u izradi'),list=node('ul');
+   for(const row of rows.slice(0,5)){
+    if(!row||typeof row.url!=='string'||row.url.length>2000||typeof row.excerptSHA256!=='string'||!/^[0-9a-f]{64}$/.test(row.excerptSHA256))continue;
+    let url;try{url=new URL(row.url);}catch{continue;}
+    if(url.protocol!=='https:'||url.username||url.password)continue;
+    const li=node('li'),a=node('a',String(row.title||url.hostname).slice(0,180));a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';li.append(a,node('small',row.pageRead===true?' · pročitan izvor':' · sažetak pretrage'));list.append(li);
+   }
+   if(list.children.length){section.append(heading,list,node('p','Izvori su korišteni za razumijevanje. BIL i Draw izradili su vlastiti projekt.'));body.append(section);}
+  }
+
   if(!globalThis.CLEA7Workbench){
    const use=node('button','Nastavi razvoj ove aplikacije');use.type='button';use.onclick=()=>{if(loading)return;mobileDraft=proposal;mobileDraftApproval=false;taskMode.value='auto';taskMode.onchange();feedback.textContent='Izabrana je aplikacija '+proposal.application.name+'. Opiši šta želiš promijeniti.';input.focus();};
    const save=node('button','Sačuvaj aplikaciju na uređaju');save.type='button';save.onclick=async()=>{if(loading)return;save.disabled=true;try{const value=await CLEA7AppAuthoring.saveDraft(proposal),raw=JSON.stringify(value);if(raw.length>350000)throw Error('Nacrt je prevelik za lokalnu memoriju. Preuzmi projekt.');if(localStorage.getItem(mobileDraftKey)&&!confirm('Zamijeniti prethodni lokalni nacrt?'))return;localStorage.setItem(mobileDraftKey,raw);result.textContent='Nacrt i definicije provjera su sačuvani na ovom uređaju. Nije objavljen.';}catch(error){result.textContent=error.message;}finally{save.disabled=false;}};
