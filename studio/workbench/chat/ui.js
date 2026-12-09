@@ -552,7 +552,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  async function betaStatus(){
   if(prefersOffline)return;
   try{await betaHealth();if(loading||active)return;offlineHelp.checked=false;document.getElementById('chat-ready').textContent='CLEA AI · HP spreman';feedback.textContent='Razgovor s modelom na HP-u je spreman.';}
-  catch{if(loading||active)return;offlineHelp.checked=true;document.getElementById('chat-retry').click();document.getElementById('chat-ready').textContent='CLEA · lokalna pomoć';feedback.textContent='Lokalni model i alati su dostupni. HP servis trenutno nije dostupan za opći razgovor.';}
+  catch{if(loading||active)return;offlineHelp.checked=true;document.getElementById('chat-retry').click();document.getElementById('chat-ready').textContent='CLEA · lokalna pomoć';feedback.textContent='Alati na ovom računaru rade. Duži razgovor otvori kad je CLEA spremna.';}
   submit.disabled=false;status.textContent=feedback.textContent;
  }
  async function betaChat(question,{webSearch=false}={}){
