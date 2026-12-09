@@ -308,7 +308,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  taskMode.onchange=()=>{techMonitor.hidden=taskMode.value!=='forum';sourceLabel.hidden=!['change','tools'].includes(taskMode.value);if(sourceLabel.hidden)sourceApproved.checked=false;};
  if(globalThis.CLEA7Workbench)submit.disabled=false;
  let authorController=null;const proposalTests=new WeakMap();let studioIntent={selected:null,screen:null};
- const publicBetaEndpoint='https://voting-crafty-protegee.ngrok-free.dev';let publicProgress=null,publicNativeTools=false;
+ const publicBetaEndpoint='http://127.0.0.1:18087';let publicProgress=null,publicNativeTools=false;
  async function publicBetaAuthor(intent,{authoring,signal}){
   const onStatus=message=>{feedback.textContent=message;status.textContent=message;if(publicProgress)publicProgress.textContent=message;};
   if(authoring.representation==='plan')return CLEA7PublicPlan.requestText(intent,{authoring,signal,onStatus});

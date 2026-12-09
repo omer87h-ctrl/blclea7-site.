@@ -3,7 +3,7 @@
  const $=id=>document.getElementById(id),suite=document.querySelector('.suite'),status=$('home-ai-status'),log=$('home-chat-log'),question=$('home-question'),send=$('home-chat-form').querySelector('button');
  let busy=false,loaded=false,health=null,healthAt=0,checking=null,controller=null,generation=0;
  const local=globalThis.CLEA7Chat?.create({onLoading:()=>{if(!busy)status.textContent='Pripremam lokalnu pomoć…';}});
- const endpoint='https://voting-crafty-protegee.ngrok-free.dev',history=[];
+ const endpoint='http://127.0.0.1:18087',history=[];
  function text(tag,value){const n=document.createElement(tag);n.textContent=value;return n;}
  function selectView(name){if(!['studio','ai','sense'].includes(name))return;suite.dataset.view=name;for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===name));}
  for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>selectView(button.dataset.view);
@@ -14,7 +14,7 @@
    catch{health=null;}finally{healthAt=Date.now();checking=null;}return health;
   })();return checking;
  }
- async function readiness(force=false){const h=await healthCheck(force);if(!busy)status.textContent=h?'CLEA · povezan model':loaded?'CLEA · lokalna pomoć':'Učitavanje lokalne pomoći…';$('home-model-details').textContent=h?'Veza s modelom na HP-u je potvrđena.':'HP servis trenutno nije dostupan. Lokalna pomoć za CLEA i Studio alati ostaju dostupni.';return h;}
+ async function readiness(force=false){const h=await healthCheck(force);if(!busy)status.textContent=h?'CLEA je spremna.':'CLEA je u Studiju.';$('home-model-details').textContent=h?'Razgovor na ovom računaru odgovara.':'Razgovor otvori u Studiju. Alat na ovoj stranici ostaje.';return h;}
  if(local)local.initialize().then(()=>{loaded=true;if(!busy&&!health)status.textContent='CLEA · lokalna pomoć';}).catch(()=>{if(!busy)status.textContent='Lokalni model nije učitan. Otvori razgovor za provjeru.';});
  readiness();
  function handoff(value,mode='create'){
