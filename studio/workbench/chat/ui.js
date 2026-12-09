@@ -331,7 +331,13 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    if(continuing&&!mobileDraftApproval)throw Error('Odobri slanje BIL nacrta za nastavak razvoja.');
    if(mode==='change'&&!continuing&&(!project?.bil||!sourceApproved.checked||approvedSource!==CLEA7.stable(project))){sourceApproved.checked=false;approvedSource=null;throw Error('Odobri trenutni BIL izvor za traženu izmjenu. Projekt nije poslan.');}
    if(health.executionEngine!=='clea7.executed-creation/1'||mode==='change'&&health.executionEditing!=='clea7.executed-creation/1')throw Error('Javni servis još nema aktivan izvršni postupak za ovu radnju. Projekt nije promijenjen.');
-   const proposal=continuing?await publicExecutionAuthor.continueDraft(mobileDraft,intent,{sourceApproved:mobileDraftApproval,signal:authorController.signal,representation:'engine'}):await publicExecutionAuthor.propose(intent,{project,mode,sourceApproved:mode==='change'&&sourceApproved.checked,checks:selected?.checks||[],signal:authorController.signal,representation:'engine'});
+   let authorIntent=intent;
+   if(webCheck.checked&&!active&&mode==='create'){
+    if(health.executionResearch!=='clea7.public-research/1')throw Error('Javni servis još nema istraživanje pri izradi. Isključi opciju za lokalnu izradu.');
+    if(!/;\s*(?:istraži internet|istrazi internet|research web)\s*:/i.test(authorIntent))authorIntent+='; istraži internet: '+(webQuery.value.trim()||'automatski');
+    if(authorIntent.length>1200)throw Error('Opis i pojam istraživanja zajedno prelaze 1200 znakova.');
+   }
+   const proposal=continuing?await publicExecutionAuthor.continueDraft(mobileDraft,authorIntent,{sourceApproved:mobileDraftApproval,signal:authorController.signal,representation:'engine'}):await publicExecutionAuthor.propose(authorIntent,{project,mode,sourceApproved:mode==='change'&&sourceApproved.checked,checks:selected?.checks||[],signal:authorController.signal,representation:'engine'});
    if(interrupting||authorController.signal.aborted)throw Error('Izrada je zaustavljena.');
    if(!project){mobileDraft=proposal;mobileDraftApproval=false;}
    if(selected)proposalTests.set(proposal,selected.signature);if(mode==='create')lastAppIntent=intent;
@@ -401,7 +407,13 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    const before=studio.snapshot(),application=await CLEA7AppAuthoring.recheck(proposal,before);closeAIPreview();studio.applyReviewed(application,before);applied=CLEA7.stable(studio.snapshot());undo.hidden=false;
    document.querySelector('[data-panel="draw"]')?.click();const drawRun=document.getElementById('draw-run');if(drawRun)await drawRun.onclick();else await studio.run();const active=studio.engine;if(!active||active.closed||active.project?.bil?.source!==application.bil.source)throw Error('Nije potvrđeno pokretanje aplikacije. Projekat ostaje otvoren u Studiju.');const player=document.getElementById('player');if(player){player.tabIndex=-1;player.setAttribute('aria-label',application.name);player.scrollIntoView({block:'nearest'});player.focus({preventScroll:true});}result.textContent='Aplikacija je stvarno pokrenuta. Isprobaj unos, dugmad i navigaciju, a zatim izvezi CLEA7 paket.';status.textContent=result.textContent;
   }catch(error){result.textContent=error.message;apply.disabled=!review.checked;}};
-  body.append(heading,summary,structure,details,label,apply,download,undo,result);
+  body.append(heading,summary,structure);
+  if(Array.isArray(proposal.execution?.researchSources)&&proposal.execution.researchSources.length){
+   const evidenceTitle=document.createElement('h4'),sources=document.createElement('ul');evidenceTitle.textContent='Javni izvori korišteni pri izradi';
+   for(const source of proposal.execution.researchSources.slice(0,5)){try{const u=new URL(source.url);if(u.protocol!=='https:'||u.username||u.password)continue;const a=document.createElement('a'),li=document.createElement('li');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=String(source.title||u.hostname).slice(0,180);li.append(a,document.createTextNode(source.pageRead?' · stranica pročitana':' · rezultat pretrage'));sources.append(li);}catch{}}
+   if(sources.children.length)body.append(evidenceTitle,sources);
+  }
+  body.append(details,label,apply,download,undo,result);
   if(!globalThis.CLEA7Workbench){
    const use=node('button','Nastavi razvoj ove aplikacije');use.type='button';use.onclick=()=>{if(loading)return;mobileDraft=proposal;mobileDraftApproval=false;taskMode.value='auto';taskMode.onchange();feedback.textContent='Izabrana je aplikacija '+proposal.application.name+'. Opiši šta želiš promijeniti.';input.focus();};
    const save=node('button','Sačuvaj aplikaciju na uređaju');save.type='button';save.onclick=async()=>{if(loading)return;save.disabled=true;try{const value=await CLEA7AppAuthoring.saveDraft(proposal),raw=JSON.stringify(value);if(raw.length>350000)throw Error('Nacrt je prevelik za lokalnu memoriju. Preuzmi projekt.');if(localStorage.getItem(mobileDraftKey)&&!confirm('Zamijeniti prethodni lokalni nacrt?'))return;localStorage.setItem(mobileDraftKey,raw);result.textContent='Nacrt i definicije provjera su sačuvani na ovom uređaju. Nije objavljen.';}catch(error){result.textContent=error.message;}finally{save.disabled=false;}};
@@ -471,10 +483,10 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  const persistenceNote=document.createElement('small');persistenceNote.textContent='Historija javnog razgovora: do 40 razmjena u ovoj kartici; označi za čuvanje i nakon zatvaranja. Nije šifrirana. Model dobija posljednje tri razmjene i relevantni stariji kontekst. Novi razgovor briše historiju.';
  controls.append(persistenceLabel,persistenceNote);
  const webLabel=document.createElement('label'),webCheck=document.createElement('input');webCheck.type='checkbox';webCheck.id='clea-public-sources';webCheck.disabled=true;
- webLabel.append(webCheck,document.createTextNode(' Koristi internetske izvore za ovo pitanje'));
+ webLabel.append(webCheck,document.createTextNode(ownerPublicHost?' Koristi javne internetske izvore pri izradi':' Koristi internetske izvore za ovo pitanje'));
  const webQuery=document.createElement('input');webQuery.id='clea-web-query';webQuery.maxLength=250;webQuery.hidden=true;webQuery.setAttribute('aria-label','Pojam koji se šalje javnoj pretrazi');
- const webNote=document.createElement('small');webNote.textContent='Izbor šalje samo prikazani pojam službenom Wikipedia API-ju. Historija, CV i projekt ostaju izvan upita. Rezultat dobija link izvora.';
- webCheck.addEventListener('change',()=>{webQuery.hidden=!webCheck.checked;if(webCheck.checked){webQuery.value=input.value.trim().slice(0,250);webQuery.focus();}});
+ const webNote=document.createElement('small');webNote.textContent=ownerPublicHost?'Pri izradi možeš odobriti opći pojam za javnu pretragu. Prazno polje: lokalni model pokušava izdvojiti opći pojam. Ne unosi lične podatke. Projekt, datoteke i historija se ne šalju pretraživaču.':'Izbor šalje samo prikazani pojam službenom Wikipedia API-ju. Historija, CV i projekt ostaju izvan upita. Rezultat dobija link izvora.';
+ webCheck.addEventListener('change',()=>{webQuery.hidden=!webCheck.checked;if(webCheck.checked){webQuery.value=ownerPublicHost&&!active?'':input.value.trim().slice(0,250);webQuery.placeholder=ownerPublicHost&&!active?'Opći pojam (prazno = automatski)':'';webQuery.focus();}});
  controls.append(webLabel,webQuery,webNote);
  const projects=document.createElement('nav');projects.setAttribute('aria-label','CLEA projekti na istom servisu');
  for(const [href,title] of [['/studio/workbench/?workspace=clea-chat','Studio'],['/sense/','Sense'],['/studio/launcher/','Runtime']]){
@@ -544,8 +556,8 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   if(!force&&Date.now()-betaState.checkedAt<15000){if(betaState.ready)return betaState;throw Error('HP servis trenutno nije dostupan.');}
   if(betaChecking)return betaChecking;
   betaChecking=(async()=>{
-   try{const res=await fetch(publicBetaEndpoint+'/health',{headers:{'ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(3000)});const h=await res.json();if(!res.ok||h.ready!==true||h.service!=='CLEA public beta')throw Error('HP servis trenutno nije dostupan.');betaState={...h,ready:true,checkedAt:Date.now()};return betaState;}
-   catch(error){betaState={ready:false,checkedAt:Date.now()};throw error;}
+   try{const res=await fetch(publicBetaEndpoint+'/health',{headers:{'ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(3000)});const h=await res.json();if(!res.ok||h.ready!==true||h.service!=='CLEA public beta')throw Error('HP servis trenutno nije dostupan.');betaState={...h,ready:true,checkedAt:Date.now()};if(ownerPublicHost&&!active)webCheck.disabled=h.executionResearch!=='clea7.public-research/1';return betaState;}
+   catch(error){betaState={ready:false,checkedAt:Date.now()};if(ownerPublicHost&&!active)webCheck.disabled=true;throw error;}
    finally{betaChecking=null;}
   })();return betaChecking;
  }
