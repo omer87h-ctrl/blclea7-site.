@@ -25,7 +25,7 @@ function expand(reply){
  if(!screens.length||!events.length||!state.length)fail('Nedostaju podaci, radnje ili ekran.');
  return {format:'clea7.authoring-plan/1',state,backends:[],events,screens,start:screens[0].id};
 }
-async function requestText(question,{endpoint='http://127.0.0.1:18087',signal,onStatus=()=>{},authoring=null,eventContract=null,drawContract=null}={}){
+async function requestText(question,{endpoint='https://voting-crafty-protegee.ngrok-free.dev',signal,onStatus=()=>{},authoring=null,eventContract=null,drawContract=null}={}){
  const execution=authoring?.representation==='engine',limit=execution?4194304:12000,timeout=execution?2160000:authoring?330000:240000;
  const headers={'Content-Type':'application/json','ngrok-skip-browser-warning':'1'};
  const response=await fetch(endpoint+(authoring?'/author/stream':'/chat/stream'),{method:'POST',headers,body:JSON.stringify({question,...(authoring?{authoring}:{purpose:'studio-authoring',...(eventContract?{eventContract}:{}),...(drawContract?{drawContract}:{})})}),credentials:'omit',cache:'no-store',redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(timeout)]):AbortSignal.timeout(timeout)});
