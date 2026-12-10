@@ -103,3 +103,32 @@ dialog.ai-app-preview::backdrop{background:rgba(0,0,0,.62)}
 dialog.ai-app-preview .ai-preview-surface{min-width:0;max-width:100%;overflow-wrap:anywhere;}
 dialog.ai-app-preview>button{position:sticky;top:0;z-index:3;min-height:44px;}
 @media(max-width:600px){dialog.ai-app-preview{width:100%;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:12px 12px max(12px,env(safe-area-inset-bottom));}dialog.ai-app-preview :is(input,textarea,select){font-size:16px;max-width:100%;}}
+
+/* Editor controls only. Never repaint the user's running app or Draw preview. */
+html[data-clea-area="studio"] .clea-product-studio>main>.panel:is(#design,#logic,#data,#test,#build,#lab,#runtime,#source,#bil,#sense-studio,#materials) :is(button,input,textarea,select):not(:is(#player,#canvas,#application,#draw-object-preview,.ai-preview-surface) *){
+ color:#10262a;background:#f7fcfa;border-color:#769c94;min-height:44px;color-scheme:light;
+}
+html[data-clea-area="studio"] .clea-product-studio>main>.panel:is(#design,#logic,#data,#test,#build,#lab,#runtime,#source,#bil,#sense-studio,#materials) button.primary:not(:is(#player,#canvas,#application,#draw-object-preview,.ai-preview-surface) *){
+ background:#91e6cd;color:#10262a;border-color:#4f9e8a;
+}
+html[data-clea-area="studio"] .clea-product-studio>main>.panel:is(#design,#logic,#data,#test,#build,#lab,#runtime,#source,#bil,#sense-studio,#materials) button:disabled:not(:is(#player,#canvas,#application,#draw-object-preview,.ai-preview-surface) *){
+ background:#e4efec;color:#526c66;border-color:#91aaa4;opacity:1;cursor:not-allowed;
+}
+.clea-product-studio :is(.studio-topbar,nav,.private-studio-tools) :is(button,summary,a.primary){min-height:44px;white-space:normal;overflow-wrap:normal;line-height:1.25}
+.clea-product-studio .studio-topbar>a.primary{background:#91e6cd;color:#10262a;padding:9px 12px;border-radius:10px}
+.clea-product-studio .studio-topbar button:disabled{color:#abc5bf;opacity:1;border-color:#63817f}
+@media(max-width:800px){
+ .clea-product-studio>.studio-topbar{flex-wrap:wrap}
+ .clea-product-studio>.studio-topbar>a:first-child{flex:1 1 100%;white-space:normal;min-width:0}
+ .clea-product-studio>nav{flex-wrap:wrap}
+ .clea-product-studio>nav>button{flex:1 1 auto;min-width:0}
+ .clea-product-studio .private-studio-tools{margin-left:auto;max-width:100%}
+ .clea-product-studio .private-studio-tools>div{max-width:calc(100vw - 24px);min-width:min(240px,calc(100vw - 24px))}
+}
+@media(max-width:600px){
+ .clea-product-studio #studio-home{font-size:13px}
+ .clea-product-studio #studio-home:after{content:none}
+ .clea-product-studio #chat-clear{font-size:12px;min-height:44px;padding:5px}
+ .clea-product-studio #chat-clear:after{content:none}
+ .clea-product-studio #chat-form{grid-template-columns:minmax(0,1fr) minmax(80px,auto)}
+}
