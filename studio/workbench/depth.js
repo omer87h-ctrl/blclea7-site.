@@ -22,6 +22,17 @@ function triangulate(points){
  while(indices.length>3){let found=false;for(let i=0;i<indices.length;i++){const a=indices[(i+indices.length-1)%indices.length],b=indices[i],c=indices[(i+1)%indices.length];if(orient(ps[a],ps[b],ps[c])<=1e-8)continue;const inside=indices.some(v=>v!==a&&v!==b&&v!==c&&orient(ps[a],ps[b],ps[v])>=-1e-8&&orient(ps[b],ps[c],ps[v])>=-1e-8&&orient(ps[c],ps[a],ps[v])>=-1e-8);if(inside)continue;triangles.push([a,b,c]);indices.splice(i,1);found=true;break;}if(!found)fail('Konturu nije moguće stabilno podijeliti. Ukloni tačke na istoj liniji.');}
  triangles.push([...indices]);return {points:ps,triangles,order:area<0?ps.map((_,i)=>ps.length-1-i):ps.map((_,i)=>i)};
 }
+// Radius and downward height in thousandths of half-width and height.
+function validateProfile(points){
+ if(!Array.isArray(points)||points.length<3||points.length>64)fail('Profil treba 3–64 para poluprečnika i visine.');
+ let last=-1;
+ for(const pair of points){
+  if(!Array.isArray(pair)||pair.length!==2||!pair.every(finite)||pair[0]<1||pair[0]>1000||pair[1]<=last||pair[1]>1000)fail('Neispravan poluprečnik ili redoslijed visina.');
+  last=pair[1];
+ }
+ if(points[0][1]!==0||last!==1000)fail('Visine profila trebaju ići od 0 do 1000.');
+ return points;
+}
 function geometry(kind,level=1,contour=null){
  if(!Number.isInteger(level)||level<0||level>2)fail('Nepoznat kvalitet geometrije.');const out=[],n=[12,18,24][level],lat=n/2|0,emit=(a,b,c,normal=null)=>{const norm=normal||unit(cross(sub(b,a),sub(c,a)));for(const p of [a,b,c])out.push(...p,...norm);},quad=(a,b,c,d)=>{emit(a,b,c);emit(a,c,d);};
  if(kind==='box'){
@@ -34,11 +45,31 @@ function geometry(kind,level=1,contour=null){
   const p=(i,y)=>[.5*Math.cos(i/n*Math.PI*2),y,.5*Math.sin(i/n*Math.PI*2)];for(let i=0;i<n;i++){const a=p(i,-.5),b=p(i+1,-.5),c=p(i+1,.5),d=p(i,.5);quad(d,c,b,a);emit([0,.5,0],d,c,[0,1,0]);emit([0,-.5,0],b,a,[0,-1,0]);}
  }else if(kind==='torus'){
   const p=(i,j)=>{const a=i/n*Math.PI*2,b=j/lat*Math.PI*2;return [(0.34+.16*Math.cos(b))*Math.cos(a),.16*Math.sin(b),(.34+.16*Math.cos(b))*Math.sin(a)];},normal=(i,j)=>unit([Math.cos(j/lat*Math.PI*2)*Math.cos(i/n*Math.PI*2),Math.sin(j/lat*Math.PI*2),Math.cos(j/lat*Math.PI*2)*Math.sin(i/n*Math.PI*2)]),tri=arr=>{for(const [i,j]of arr)out.push(...p(i,j),...normal(i,j));};for(let i=0;i<n;i++)for(let j=0;j<lat;j++){tri([[i,j],[i,j+1],[i+1,j]]);tri([[i+1,j],[i,j+1],[i+1,j+1]]);}
+ }else if(kind==='lathe'){
+  const rings=validateProfile(contour),end=rings.length-1;
+  // Central differences keep the side normals continuous across rings.
+  const ring=rings.map(([r,y],j)=>{
+   const [r0,y0]=rings[Math.max(0,j-1)],[r1,y1]=rings[Math.min(end,j+1)];
+   return Array.from({length:n},(_,i)=>{
+    const angle=2*Math.PI*i/n,c=Math.cos(angle),s=Math.sin(angle);
+    return [[r*c/2000,.5-y/1000,r*s/2000],unit([c,(r1-r0)/(2*(y1-y0)),s])];
+   });
+  });
+  const vertex=([v,normal])=>out.push(...v,...normal);
+  for(let i=0;i<n;i++){
+   const k=(i+1)%n;
+   for(let j=0;j<end;j++){
+    const a=ring[j][i],b=ring[j][k],c=ring[j+1][k],d=ring[j+1][i];
+    [a,b,c,a,c,d].forEach(vertex);
+   }
+   emit([0,.5,0],ring[0][k][0],ring[0][i][0],[0,1,0]);
+   emit([0,-.5,0],ring[end][i][0],ring[end][k][0],[0,-1,0]);
+  }
  }else if(kind==='prism'){
   const {points,triangles,order}=triangulate(contour),at=(i,z)=>[points[i][0]/1000-.5,.5-points[i][1]/1000,z];for(const [a,b,c]of triangles){emit(at(a,.5),at(c,.5),at(b,.5),[0,0,1]);emit(at(a,-.5),at(b,-.5),at(c,-.5),[0,0,-1]);}for(let i=0;i<order.length;i++){const a=order[i],b=order[(i+1)%order.length];quad(at(a,-.5),at(b,-.5),at(b,.5),at(a,.5));}
- }else fail('Nepodržana3D geometrija.');if(out.length/18>8192)fail('Geometrija prelazi8192 trougla.');return new Float32Array(out);
+ }else fail('Nepodržana 3D geometrija.');if(out.length/18>8192)fail('Geometrija prelazi 8192 trougla.');return new Float32Array(out);
 }
-function resolveTriple(vector,values,positive=false){if(!Array.isArray(vector)||vector.length!==3)fail('Nedostaje3D vektor.');const v=vector.map(x=>x&&typeof x==='object'?values[x.bind]:x);if(v.some(x=>!finite(x)||Math.abs(x)>10000||positive&&x<=0))fail('3D vrijednost nije konačna ili prelazi budžet.');return v;}
+function resolveTriple(vector,values,positive=false){if(!Array.isArray(vector)||vector.length!==3)fail('Nedostaje 3D vektor.');const v=vector.map(x=>x&&typeof x==='object'?values[x.bind]:x);if(v.some(x=>!finite(x)||Math.abs(x)>10000||positive&&x<=0))fail('3D vrijednost nije konačna ili prelazi budžet.');return v;}
 class Quality{
  constructor(){this.level=1;this.samples=[];this.costs=[];this.lastChange=0;this.frames=0;this.frameMs=0;this.submitMs=0;}
  sample(interval,submit){this.frames++;this.submitMs=submit;if(finite(submit)&&submit>=0){this.costs.push(submit);if(this.costs.length>40)this.costs.shift();}if(finite(interval)&&interval>=1&&interval<=120){this.samples.push(interval);if(this.samples.length>60)this.samples.shift();}if(this.costs.length<20&&this.samples.length<40||this.frames-this.lastChange<120)return false;this.frameMs=this.samples.length?this.samples.reduce((a,b)=>a+b,0)/this.samples.length:0;const cost=this.costs.reduce((a,b)=>a+b,0)/Math.max(1,this.costs.length),slow=cost>20||this.samples.length>=40&&this.frameMs>28,fast=cost<6&&(!this.samples.length||this.samples.length>=40&&this.frameMs<18);const next=slow?Math.max(0,this.level-1):fast?Math.min(2,this.level+1):this.level;if(next===this.level)return false;this.level=next;this.lastChange=this.frames;this.samples=[];this.costs=[];return true;}
@@ -97,8 +128,8 @@ class View{
  close(){if(this.closed)return;this.closed=true;cancelAnimationFrame(this.frame);this.disableMotion();this.observer?.disconnect();for(const cleanup of this.cleanups)cleanup();if(this.gl){for(const b of this.buffers.values())this.gl.deleteBuffer(b.buffer);this.gl.deleteProgram(this.program);if(this.shadow){this.gl.deleteTexture(this.shadow.texture);this.gl.deleteFramebuffer(this.shadow.fbo);this.gl.deleteProgram(this.shadow.program);}this.gl.getExtension('WEBGL_lose_context')?.loseContext();}this.buffers.clear();this.projected=[];this.pickMeshes=[];}
 }
 function begin(engine){engine.bilDepthSeen=new Set();}
-function render(node,engine,doc){const views=engine.bilDepthViews||(engine.bilDepthViews=new Map());let view=views.get(node.id);if(!view){if(views.size>=4)fail('Jedan ekran podržava najviše četiri3D prostora.');view=new View(node,engine,doc);views.set(node.id,view);}else view.update(node);engine.bilDepthSeen.add(node.id);engine.bilValueRefresh.push(()=>view.wake());return view.element;}
+function render(node,engine,doc){const views=engine.bilDepthViews||(engine.bilDepthViews=new Map());let view=views.get(node.id);if(!view){if(views.size>=4)fail('Jedan ekran podržava najviše četiri 3D prostora.');view=new View(node,engine,doc);views.set(node.id,view);}else view.update(node);engine.bilDepthSeen.add(node.id);engine.bilValueRefresh.push(()=>view.wake());return view.element;}
 function end(engine){for(const[id,view]of engine.bilDepthViews||[])if(!engine.bilDepthSeen.has(id)){view.close();engine.bilDepthViews.delete(id);}}
 function close(engine){for(const view of engine.bilDepthViews?.values()||[])view.close();engine.bilDepthViews?.clear();}
-scope.CLEA7Depth=Object.freeze({format:'clea7.depth/1',triangulate,geometry,resolveTriple,multiply,transform,model,lookAt,perspective,Quality,begin,render,end,close});
+scope.CLEA7Depth=Object.freeze({format:'clea7.depth/1',triangulate,validateProfile,geometry,resolveTriple,multiply,transform,model,lookAt,perspective,Quality,begin,render,end,close});
 })(globalThis);

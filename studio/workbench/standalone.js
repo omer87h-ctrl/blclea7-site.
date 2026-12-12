@@ -44,7 +44,105 @@ function checked(project){
  if(Object.values(app.flows).some(native))throw Error('HTML izvoz ne izvršava Android module. Za njih izgradi APK.');
  return app;
 }
-async function build(project,{load=async name=>{const r=await fetch(name,{cache:'no-cache'});if(!r.ok)throw Error('Nedostaje Runtime datoteka: '+name);return r.text();}}={}){
+// The isolated SDK preview inspects the mounted Draw surface, with its actual viewBox and transforms.
+async function inspectSurface(root,engine) {
+ if(!root.children.length)throw Error('Prazan Runtime prikaz.');
+ const surfaces=root.querySelectorAll('svg.bil-draw-space,.clea-depth canvas');
+ // A view normally schedules the first frame with requestAnimationFrame.
+ // The SDK preview needs the pixels before the WebGL buffer is discarded.
+ for(const view of engine.bilDepthViews?.values()||[]){
+  if(!root.contains(view.canvas))continue;
+  cancelAnimationFrame(view.frame);
+  view.draw(performance.now());
+ }
+ for(const canvas of root.querySelectorAll('.clea-depth canvas')){
+  if(canvas.hidden || canvas.dataset.error || !(Number(canvas.dataset.triangles)>0))throw Error('Nema nacrtane 3D geometrije.');
+ }
+ const singleMesh=surfaces.length===1 && surfaces[0].matches('canvas') &&
+  ![...root.querySelectorAll('input,select,button')].some(n=>!n.closest('.clea-depth'));
+ if(singleMesh || (surfaces.length===1 && surfaces[0].matches('svg') && !root.querySelector('input,select,button'))){
+  const scene=surfaces[0],box=singleMesh?scene:scene.viewBox.baseVal;
+  const scale=640/Math.max(box.width,box.height);
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.round(box.width*scale);
+  canvas.height=Math.round(box.height*scale);
+  if(!canvas.width||!canvas.height)throw Error('Prazna scena.');
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.fillStyle=singleMesh?'#070c16':(scene.style.backgroundColor||'#101b2c');
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  const bg=ctx.getImageData(0,0,1,1).data;
+  if(singleMesh){
+   ctx.drawImage(scene,0,0,canvas.width,canvas.height);
+  }else{
+   const copy=scene.cloneNode(true);
+   copy.style.width=canvas.width+'px';
+   copy.style.height=canvas.height+'px';
+   const image=new Image();
+   image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(copy));
+   await image.decode();
+   ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  }
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  let left=canvas.width,top=canvas.height,right=-1,bottom=-1,count=0;
+  for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
+   const i=4*(y*canvas.width+x);
+   if(Math.max(Math.abs(pixels[i]-bg[0]),Math.abs(pixels[i+1]-bg[1]),Math.abs(pixels[i+2]-bg[2]))<12)continue;
+   count++;
+   left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+  }
+  if(count<16 || left===0 || top===0 || right===canvas.width-1 || bottom===canvas.height-1){
+   throw Error('Prazna scena ili sadržaj na rubu prikaza.');
+  }
+  const side=Math.max(right-left+1,bottom-top+1);
+  const crop=document.createElement('canvas');
+  crop.width=crop.height=384;
+  const out=crop.getContext('2d');
+  out.fillStyle=ctx.fillStyle;
+  out.fillRect(0,0,384,384);
+  const zoom=340/side;
+  out.drawImage(canvas,192-(left+right+1)*zoom/2,192-(top+bottom+1)*zoom/2,canvas.width*zoom,canvas.height*zoom);
+  root.dataset.scenePixels=String(count);
+  root.dataset.scenePng=crop.toDataURL('image/png').split(',')[1];
+ }
+ // Avoid feeding a mostly empty 900x720 viewport to a low-resolution
+ // captioner. Keep the actual mounted controls, fonts and visible text.
+ if(!surfaces.length && root.querySelector('button,input,select,textarea')){
+  const controls=[...root.querySelectorAll('button,input:not([type=hidden]),select,textarea')];
+  const boxes=[];
+  for(const el of controls){
+   if(el.closest('[hidden]'))continue;
+   const rect=el.getBoundingClientRect();
+   if(rect.width<1||rect.height<1||!((el.value||el.innerText||el.labels?.[0]?.innerText||el.getAttribute('aria-label')||el.placeholder||el.title||'').trim()||el.querySelector('svg,img'))){
+    throw Error('Nedostaje vidljiva ili označena kontrola.');
+   }
+   boxes.push(rect);
+  }
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),range=document.createRange();
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+   if(!node.textContent.trim())continue;
+   range.selectNodeContents(node);
+   const r=range.getBoundingClientRect();
+   if(r.width&&r.height)boxes.push(r);
+  }
+  if(!boxes.length)throw Error('Nema vidljivih kontrola.');
+  const x=Math.min(...boxes.map(r=>r.left)),y=Math.min(...boxes.map(r=>r.top));
+  const right=Math.max(...boxes.map(r=>r.right)),bottom=Math.max(...boxes.map(r=>r.bottom));
+  if(x<0||right>innerWidth+1)throw Error('Kontrola izlazi izvan ekrana.');
+  const z=Math.min(3,(innerWidth-64)/(right-x),(innerHeight-96)/(bottom-y));
+  if(z>1.1 && !root.querySelector('img,video,iframe,svg,canvas')){
+   const origin=root.getBoundingClientRect();
+   const tx=innerWidth/2-origin.left-z*((x+right)/2-origin.left);
+   const ty=innerHeight/2-origin.top-z*((y+bottom)/2-origin.top);
+   root.parentElement.style.minHeight='100vh';
+   root.parentElement.style.overflow='clip';
+   root.style.transformOrigin='0 0';
+   root.style.transform='translate('+tx+'px,'+ty+'px) scale('+z+')';
+  }
+  root.dataset.inspectedControls=String(controls.length);
+ }
+ root.dataset.visualReady='true';
+}
+async function build(project,{visualPreview=false,load=async name=>{const r=await fetch(name,{cache:'no-cache'});if(!r.ok)throw Error('Nedostaje Runtime datoteka: '+name);return r.text();}}={}){
  const app=checked(project);if(app.resources)await scope.CLEA7Resources.verify(app.resources,app.bil.ir.resources,{complete:true});const assets=await Promise.all(FILES.map(load));
  if(assets.some(x=>typeof x!=='string')||assets.reduce((n,x)=>n+x.length,0)>4*1024*1024)throw Error('Neispravan ili prevelik skup Runtime datoteka.');
  const css=assets.pop()+'\n'+await load('sense-navigation.css'),nonce=Array.from(scope.crypto.getRandomValues(new Uint8Array(18)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -54,11 +152,11 @@ const app=${data};
 const root=document.getElementById('app'),notice=document.getElementById('standalone-notice'),storage=document.getElementById('storage-state');
 const report=text=>{notice.textContent=text;};
 function saveFile(name,bytes,type){const u=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
-const engine=new CLEA7Engine.Engine(app,{modules:null,diagnosticsMode:'production',notify:report,render:e=>{CLEA7Engine.mount(root,e);for(const output of root.querySelectorAll('[data-bil-view] output')){const card=output.closest('.bil-card'),label=card?.querySelector(':scope > h2')?.textContent;output.setAttribute('aria-label',label||'Vrijednost');}}});
-engine.open().then(()=>{
-
+const engine=new CLEA7Engine.Engine(app,{${visualPreview?"vault:new CLEA7.MemoryVault(),reality:'SHADOW',cacheEnabled:false,":""}modules:null,diagnosticsMode:'production',notify:report,render:e=>{CLEA7Engine.mount(root,e);for(const output of root.querySelectorAll('[data-bil-view] output')){const card=output.closest('.bil-card'),label=card?.querySelector(':scope > h2')?.textContent;output.setAttribute('aria-label',label||'Vrijednost');}}});
+engine.open().then(async()=>{
+ ${visualPreview?"CLEA7Engine.mount(root,engine); await ("+inspectSurface.toString()+")(root,engine);":""}
  storage.textContent=engine.vault.persistent?'Lokalno čuvanje uključeno':'Trajno čuvanje nije dostupno';storage.dataset.state=engine.vault.persistent?'ready':'error';
- if(!engine.vault.persistent)report('Preglednik je odbio trajno čuvanje. Preuzmi kopiju podataka prije zatvaranja.');
+ if(!engine.vault.persistent)report(${visualPreview?"''":"'Preglednik je odbio trajno čuvanje. Preuzmi kopiju podataka prije zatvaranja.'"});
  document.getElementById('data-backup').disabled=false;document.getElementById('data-restore').disabled=false;
 }).catch(e=>{storage.textContent='Aplikacija nije pokrenuta';storage.dataset.state='error';report(e.message);});
 document.getElementById('data-backup').onclick=async()=>{try{saveFile(app.id+'-podaci.json',JSON.stringify(await engine.backupFull(),null,2),'application/json');}catch(e){report(e.message);}};
@@ -67,7 +165,7 @@ restore.onchange=async()=>{try{const f=restore.files[0];if(!f)return;if(f.size>2
 addEventListener('beforeunload',e=>{if(engine.pending){e.preventDefault();e.returnValue='';}});addEventListener('pagehide',()=>engine.close());addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 `;
  const policy="default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
- return '<!doctype html><html lang="bs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><title>'+escapeHTML(app.name)+'</title><style>'+css.replace(/<\/style/gi,'<\\/style')+'\n'+CSS+'\n'+themeCSS(app)+'</style></head><body><header class="standalone-bar"><span class="standalone-emblem" aria-hidden="true">7</span><div class="standalone-brand"><h1>'+escapeHTML(app.name)+'</h1><p>Tvoj radni prostor · by Brzo i Lokalno</p></div><span id="storage-state" class="standalone-status" role="status">Otvaranje aplikacije…</span><details class="standalone-tools"><summary>Moji podaci</summary><div><p>Zapisi ostaju u ovom pregledniku. Preuzmi kopiju za prenos ili prije brisanja podataka preglednika.</p><button id="data-backup" type="button" disabled>Preuzmi kopiju podataka</button><button id="data-restore" type="button" disabled>Vrati svoju kopiju</button></div></details></header><p id="standalone-notice" role="status" aria-live="polite"></p><main class="standalone-content"><div id="app"></div></main><footer class="standalone-foot"><span>BL CLEA7 · lična aplikacija</span><span>Bez računa i automatskog slanja podataka</span></footer><input id="restore-file" type="file" accept=".json,application/json" hidden><script nonce="'+nonce+'">'+scriptSafe(assets.join('\n')+'\n'+boot)+'</script></body></html>';
+ return '<!doctype html><html lang="bs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><title>'+escapeHTML(app.name)+'</title><style>'+css.replace(/<\/style/gi,'<\\/style')+'\n'+CSS+'\n'+themeCSS(app)+(visualPreview?'\n.standalone-bar,.standalone-foot,#standalone-notice,#data-backup,#data-restore{display:none!important}.standalone-content{padding:12px}.standalone-content #app{min-height:0}':'')+'</style></head><body><header class="standalone-bar"><span class="standalone-emblem" aria-hidden="true">7</span><div class="standalone-brand"><h1>'+escapeHTML(app.name)+'</h1><p>Tvoj radni prostor · by Brzo i Lokalno</p></div><span id="storage-state" class="standalone-status" role="status">Otvaranje aplikacije…</span><details class="standalone-tools"><summary>Moji podaci</summary><div><p>Zapisi ostaju u ovom pregledniku. Preuzmi kopiju za prenos ili prije brisanja podataka preglednika.</p><button id="data-backup" type="button" disabled>Preuzmi kopiju podataka</button><button id="data-restore" type="button" disabled>Vrati svoju kopiju</button></div></details></header><p id="standalone-notice" role="status" aria-live="polite"></p><main class="standalone-content"><div id="app"></div></main><footer class="standalone-foot"><span>BL CLEA7 · lična aplikacija</span><span>Bez računa i automatskog slanja podataka</span></footer><input id="restore-file" type="file" accept=".json,application/json" hidden><script nonce="'+nonce+'">'+scriptSafe(assets.join('\n')+'\n'+boot)+'</script></body></html>';
 }
 scope.CLEA7Standalone=Object.freeze({FILES,build,checked});
 })(globalThis);

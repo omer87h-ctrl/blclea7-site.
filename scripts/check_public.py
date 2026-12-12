@@ -156,10 +156,17 @@ assert proof['python']=={'run':410,'passed':408,'skipped':2,'skipReason':'Window
 assert proof['actualBrowser']['objectGrammarGroups']==4 and proof['actualBrowser']['freeCompositionGroups']==4
 assert proof['hpInferenceVerified'] is False and proof['quality70BVerified'] is False and proof['nativeRebuilt'] is False
 sdk=catalog['sdk_current'];data=(ROOT/sdk['url']).read_bytes()
-assert len(data)==sdk['size_bytes']==5838022 and hashlib.sha256(data).hexdigest()==sdk['sha256']
+assert len(data)==sdk['size_bytes']==5851683 and hashlib.sha256(data).hexdigest()==sdk['sha256']=='2771ef213131d7e30fca9f95d4eb439b76e83851d78b48973152629dc057521e'
 with zipfile.ZipFile(ROOT/sdk['url']) as archive:
- assert len(archive.namelist())==173 and 'docs/BIL-OBJECT-GRAMMAR.md' in archive.namelist()
+ assert len(archive.namelist())==sdk['entries']==175 and 'docs/BIL-SPATIAL-MATH.md' in archive.namelist() and 'docs/BIL-OBJECT-GRAMMAR.md' in archive.namelist()
  assert archive.testzip() is None
+ inventory=json.loads(archive.read('SDK-INVENTORY.json'))
+ assert {item['path'] for item in inventory['files']}==set(archive.namelist())-{'SDK-INVENTORY.json'}
+ for item in inventory['files']:
+  member=archive.read(item['path'])
+  assert len(member)==item['bytes'] and hashlib.sha256(member).hexdigest()==item['sha256']
+ for name in ('depth.js','bil-runtime.js','bil-compiler.js','bil-authoring.js','standalone.js','sense-navigation.js','sense-navigation.css'):
+  assert archive.read('web/workbench/'+name)==(ROOT/'studio/workbench'/name).read_bytes()
 for row in proof['example']:
  data=(ROOT/row['path']).read_bytes();assert len(data)==row['bytes'] and hashlib.sha256(data).hexdigest()==row['sha256']
 assert 'objectProgram()' in (ROOT/'studio/workbench/bil-compiler.js').read_text()
@@ -176,7 +183,12 @@ print('PUBLIC_SDK_SOURCE current curated CLI source mirror hashes verified')
 
 current=json.loads((ROOT/'release/studio-048.json').read_text())
 assert current['webVersion']==catalog['version']=='0.48.0-test' and current['coreVersion']==8
-assert current['sourceCommit']==catalog['source_commit'] and current['sdk']==catalog['sdk_current']
+revision=json.loads((ROOT/'release/sdk-spatial-1.json').read_text())
+assert current['sourceCommit']==catalog['source_commit'] and current['sdk']==revision['base']
+assert revision['sdk']==catalog['sdk_current'] and revision['nativeRebuilt'] is False
+parent=(ROOT/current['sdk']['url']).read_bytes()
+assert len(parent)==current['sdk']['size_bytes']==5838022 and hashlib.sha256(parent).hexdigest()==current['sdk']['sha256']
+assert current['sdk']['sha256']==inventory['baseSha256']
 assert current['actualPublicProductBrowserGroups']==4 and current['actualDepthBrowserGroups']==7
 assert all(current[k] is False for k in ('publicAIEnabled','physicalAndroidVerified','nativeRebuilt','hpInferenceForThisReleaseVerified','quality70BVerified','wholeMasterCompleted','ownerPairingRequiredForPublicStudio'))
 print('PUBLIC_PRODUCT048 current original Studio/Depth/SDK proof verified; public AI and physical Android remain unverified')
