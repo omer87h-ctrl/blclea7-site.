@@ -90,10 +90,25 @@ function decode(reply,{source:baseSource=null}={}){
  if(typeof reply!=='string'||new TextEncoder().encode(reply).length>4194304)throw fault('Source','Model nije vratio ograničen BIL odgovor.');
  const trimmed=reply.trim();
  if(trimmed.startsWith('{')){let plan;try{plan=JSON.parse(trimmed);}catch{throw fault('Plan','Model nije završio JSON plan; nepotpun prijedlog nije primijenjen.');}
-  if(plan.format==='clea7.executed-creation/1'){
-   const e=plan.execution,z=plan.projectZip;
-   if(Object.keys(plan).sort().join('|')!=='checks|execution|format|name|projectZip|source|sourceSHA256'||typeof plan.name!=='string'||!plan.name.trim()||plan.name.length>100||typeof plan.source!=='string'||new TextEncoder().encode(plan.source).length>131072||!plan.source.trim()||!/^[0-9a-f]{64}$/.test(plan.sourceSHA256)||!Array.isArray(plan.checks)||!plan.checks.length||plan.checks.length>20||e?.modelInvoked!==true||!Number.isInteger(e.modelCalls)||e.modelCalls<1||e.actualSharedSDK!==true||e.verification?.passed!==true||e.ownerDataUsed!==false||e.engine?.format!==plan.format||!/^[0-9a-f]{64}$/.test(e.engine.sha256)||!z||!Number.isInteger(z.bytes)||z.bytes<1||z.bytes>2097152||!/^[0-9a-f]{64}$/.test(z.sha256)||typeof z.base64!=='string'||z.base64.length>2796204)throw fault('Execution','CLEA nije vratila potpun izvršeni projekat i njegov dokaz.');
-   return {source:plan.source,sourceSHA256:plan.sourceSHA256,checks:plan.checks,projectName:plan.name,execution:clone(e),projectZip:clone(z),representation:'engine',sourceMap:[],inferred:[]};
+  if(['clea7.executed-creation/1','clea7.execution-preview/1'].includes(plan.format)){
+   const e=plan.execution,z=plan.projectZip,preview=plan.format==='clea7.execution-preview/1';
+   const keys=preview?'checks|execution|format|name|source|sourceSHA256':'checks|execution|format|name|projectZip|source|sourceSHA256';
+   const digest=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
+   const newCalls=e?.modelInvoked===true&&Number.isInteger(e.modelCalls)&&e.modelCalls>0;
+   const resumed=e?.modelInvoked===false&&e.modelCalls===0&&Number.isInteger(e.resumedModelCalls)&&e.resumedModelCalls>0;
+   if(Object.keys(plan).sort().join('|')!==keys||typeof plan.name!=='string'||!plan.name.trim()||plan.name.length>100||
+      typeof plan.source!=='string'||new TextEncoder().encode(plan.source).length>131072||!plan.source.trim()||!digest(plan.sourceSHA256)||
+      !Array.isArray(plan.checks)||!plan.checks.length||plan.checks.length>20||!(newCalls||resumed||(preview&&e?.restoredDraft===true&&e.modelCalls===0&&e.modelInvoked===false))||e.actualSharedSDK!==true||
+      e.verification?.passed!==true||e.ownerDataUsed!==false||e.engine?.format!=='clea7.executed-creation/1'||!digest(e.engine.sha256))
+    throw fault('Execution','CLEA nije vratila potpun izvršeni projekat i njegov dokaz.');
+   if(preview){
+    if(e.previewOnly!==true||e.visualReview?.previewOnly!==true||e.verification.actualSharedRuntime!==true||e.verification.scope!=='runtime-only')
+     throw fault('Execution','Nepotpun dokaz o provjeri nacrta.');
+   }else if(e.previewOnly||e.visualReview?.previewOnly||!z||!Number.isInteger(z.bytes)||z.bytes<1||z.bytes>2097152||
+             !digest(z.sha256)||typeof z.base64!=='string'||z.base64.length>2796204)
+    throw fault('Execution','Nedostaje provjereni paket projekta.');
+   return {source:plan.source,sourceSHA256:plan.sourceSHA256,checks:plan.checks,projectName:plan.name,execution:clone(e),
+           projectZip:preview?null:clone(z),representation:'engine',previewOnly:preview};
   }
   if(reply.length>12000)throw fault('Source','Plan prelazi ograničenje.');
   if(plan.format==='clea7.studio-tools/1'){if(!scope.CLEA7StudioTools)throw fault('Host','Ovaj host nema Studio alate.');return {...scope.CLEA7StudioTools.emit(plan,{source:baseSource}),planFormat:plan.format};}return {...emitPlan(plan),representation:'plan',planFormat:PLAN_FORMAT};}
@@ -147,7 +162,7 @@ function create({generate,onEvent=()=>{},attempts=3}={}){
      if(!verified.application.bil.ir.ui?.screens?.length)throw fault('UI','Prijedlog nema stvarni aplikacijski ekran.');
      const impact=project?.bil?scope.CLEA7Intelligence.impact(await scope.CLEA7Intelligence.dependencyGraph(project),verified.graph):null;
      history.push({attempt,passed:true});
-     const proposal={format:'clea7.model-app-proposal/1',source,application:verified.application,receipt:verified.receipt,impact,conversion:{representation:conversion.representation,sourceMap:conversion.sourceMap,inferred:conversion.inferred,...(conversion.operations?{operations:conversion.operations}:{})},attempts:clone(history),...(conversion.execution?{execution:conversion.execution,projectZip:conversion.projectZip}:{}),...(representation==='public-staged'?{agentTrace:clone(response.trace||[])}:{}),requiresReview:true,scope:verified.verifiedScope,modelProfile:conversion.execution?.model||response.modelProfile||'qwen3.5-9b-q4_k_m',modelInvoked:true};
+     const proposal={format:'clea7.model-app-proposal/1',source,application:verified.application,receipt:verified.receipt,impact,conversion:{representation:conversion.representation,sourceMap:conversion.sourceMap,inferred:conversion.inferred,...(conversion.operations?{operations:conversion.operations}:{})},attempts:clone(history),...(conversion.execution?{execution:conversion.execution,projectZip:conversion.projectZip}:{}),...(representation==='public-staged'?{agentTrace:clone(response.trace||[])}:{}),requiresReview:true,scope:verified.verifiedScope,modelProfile:conversion.execution?.model||response.modelProfile||'qwen3.5-9b-q4_k_m',modelInvoked:conversion.execution?.modelInvoked??true,previewOnly:conversion.previewOnly===true};
      certificates.set(proposal,{base,source,mode,checks:allChecks});onEvent({phase:'ready',attempt});return proposal;
     }catch(error){
      check();history.push({attempt,passed:false,code:error.code||'Compiler',diagnostic:String(error.message).slice(0,600),line:error.location?.line||error.diagnostic?.line||error.line||null,column:error.location?.column||error.diagnostic?.column||error.column||null});
@@ -179,23 +194,23 @@ async function recheck(proposal,current,{signal}={}){
  const verified=await scope.CLEA7Intelligence.verifyBIL(certificate.source,{metadata,checks:certificate.checks||[],signal,modelAvailable:proposal.modelInvoked!==false});
  return verified.application;
 }
-async function adopt(source,{project=null}={}){
- if(typeof source!=='string'||new TextEncoder().encode(source).length>10000)throw fault('Source','Uvezeni izvor prelazi ograničenje.');
+async function adopt(source,{project=null,previewOnly=false}={}){
+ if(typeof source!=='string'||new TextEncoder().encode(source).length>131072)throw fault('Source','Uvezeni izvor prelazi ograničenje.');
  const verified=await scope.CLEA7Intelligence.verifyBIL(source,{metadata:{id:scope.CLEA7Format.newId('ai'),name:'Moja CLEA aplikacija'},modelAvailable:false});
- const proposal={format:'clea7.model-app-proposal/1',source,application:verified.application,receipt:verified.receipt,impact:null,attempts:[],requiresReview:true,scope:verified.verifiedScope,modelProfile:null,sourceOrigin:'explicit-browser-handoff',modelInvoked:false};
+ const proposal={format:'clea7.model-app-proposal/1',source,application:verified.application,receipt:verified.receipt,impact:null,attempts:[],requiresReview:true,scope:verified.verifiedScope,modelProfile:null,sourceOrigin:'explicit-browser-handoff',previewOnly:previewOnly===true,modelInvoked:false};
  certificates.set(proposal,{base:project?scope.CLEA7.stable(project):null,source,mode:'create'});return proposal;
 }
 // Local recovery retains only authored source and compile metadata, not live user data.
 async function saveDraft(proposal){
  const cert=certificates.get(proposal);if(!cert||cert.base!==null)throw fault('Verification','Sačuvaj provjereni samostalni nacrt.');
  const app=await recheck(proposal,null);
- return {format:'clea7.chat-draft/1',source:cert.source,metadata:Object.fromEntries(['id','name','package','version','licenses','resources'].filter(k=>app[k]!==undefined).map(k=>[k,clone(app[k])])),checks:clone(cert.checks||[]),revision:proposal.revision||1};
+ return {format:'clea7.chat-draft/1',...(proposal.previewOnly?{previewOnly:true}:{}),source:cert.source,metadata:Object.fromEntries(['id','name','package','version','licenses','resources'].filter(k=>app[k]!==undefined).map(k=>[k,clone(app[k])])),checks:clone(cert.checks||[]),revision:proposal.revision||1};
 }
 async function restoreDraft(value){
  if(!value||value.format!=='clea7.chat-draft/1'||typeof value.source!=='string'||new TextEncoder().encode(value.source).length>131072||!value.metadata||typeof value.metadata.id!=='string'||!Array.isArray(value.checks)||value.checks.length>20||!Number.isSafeInteger(value.revision)||value.revision<1||value.revision>10000)throw fault('Draft','Neispravan sačuvani nacrt.');
  const metadata=Object.fromEntries(['id','name','package','version','licenses','resources'].filter(k=>value.metadata[k]!==undefined).map(k=>[k,clone(value.metadata[k])])),checks=clone(value.checks),verified=await scope.CLEA7Intelligence.verifyBIL(value.source,{metadata,checks,modelAvailable:false});
  if(verified.application.id!==metadata.id)throw fault('Identity','Identitet sačuvanog nacrta nije potvrđen.');
- const proposal={format:'clea7.model-app-proposal/1',source:value.source,application:verified.application,receipt:verified.receipt,impact:null,attempts:[],requiresReview:true,scope:verified.verifiedScope,modelProfile:null,sourceOrigin:'restored-checked-draft',modelInvoked:false,revision:value.revision};
+ const proposal={format:'clea7.model-app-proposal/1',source:value.source,application:verified.application,receipt:verified.receipt,impact:null,attempts:[],requiresReview:true,scope:verified.verifiedScope,modelProfile:null,sourceOrigin:'restored-checked-draft',previewOnly:value.previewOnly===true,modelInvoked:false,revision:value.revision};
  certificates.set(proposal,{base:null,source:value.source,mode:'create',checks});return proposal;
 }
 scope.CLEA7AppAuthoring=Object.freeze({FORMAT,PLAN_FORMAT,emitPlan,extract,decode,operate,create,recheck,adopt,saveDraft,restoreDraft});
