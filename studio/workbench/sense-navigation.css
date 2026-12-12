@@ -217,3 +217,18 @@ body[data-sense-live="true"] #sense-guidance-caption:not([hidden]){
 #sense-touch-guide:not([open]){
  display:none!important;
 }
+
+#sense-guidance-caption:not([hidden]){display:flex;gap:8px;align-items:center;box-sizing:border-box}
+#sense-guidance-caption.sense-above{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
+#sense-guidance-caption span{flex:1;min-width:0}
+#sense-guidance-caption button,#sense-finder button,#sense-finder input{
+ box-sizing:border-box;min-height:44px;max-width:100%;padding:9px 12px;border-radius:10px;
+ background:#123b3b;color:#effffb;border:1px solid #70bfab;pointer-events:auto;font:inherit;overflow-wrap:anywhere
+}
+#sense-finder{box-sizing:border-box;max-height:80dvh;width:min(390px,calc(100vw - 24px));padding:18px;
+ color:#edfffb;background:#0d292c;border:1px solid #8fe8cf;border-radius:16px;margin:auto;overflow:auto}
+#sense-finder::backdrop{background:#061617b8}
+#sense-finder form,#sense-finder label,#sense-finder form>div{display:grid;gap:8px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#sense-finder button{text-align:left}
+#sense-finder button[hidden]{display:none!important}
+#sense-finder :focus-visible,#sense-guidance-caption button:focus-visible{outline:3px solid #f8bb6a;outline-offset:2px}

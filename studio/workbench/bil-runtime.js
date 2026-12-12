@@ -133,7 +133,15 @@ class Runner{
    if(operation==='decode'){if(args.length!==2||typeof args[0]!=='string'||resultType==='Null'||!isType(args[1],resultType))throw new Fault('JSON','json.decode requires Text and a valid typed exemplar.',loc);let value;try{value=JSON.parse(args[0]);}catch{throw new Fault('JSON','JSON text is not syntactically valid.',loc);}try{bounded(value);}catch(error){if(error instanceof Fault&&error.code==='Budget')throw error;throw new Fault('JSONShape','JSON data contains an unsupported value or field.',loc);}if(!isType(value,resultType))throw new Fault('JSONShape','JSON data does not match the exact exemplar schema.',loc);return copy(value);}
   }
   if(module==='scene')return sceneOperation(operation,args,loc,()=>this.tick(loc));
-  if(module==='math'){if(operation==='abs')return Math.abs(args[0]);if(operation==='min')return Math.min(...args);if(operation==='max')return Math.max(...args);if(operation==='clamp'){if(args[1]>args[2])throw new Fault('Range','clamp requires ordered bounds.',loc);return Math.max(args[1],Math.min(args[2],args[0]));}}
+  if(module==='math'){
+   if(operation==='sqrt' && args[0]<0)throw new Fault('Range','sqrt requires a non-negative number.',loc);
+   if(['sin','cos','sqrt','hypot','atan2','lerp'].includes(operation)){
+    const [x,y,t]=args;
+    const value=operation==='lerp'?x+(y-x)*t:Math[operation](...args);
+    if(!Number.isFinite(value)||Math.abs(value)>1e15)throw new Fault('Range','Math result out of range.',loc);
+    return value;
+   }
+   if(operation==='abs')return Math.abs(args[0]);if(operation==='min')return Math.min(...args);if(operation==='max')return Math.max(...args);if(operation==='clamp'){if(args[1]>args[2])throw new Fault('Range','clamp requires ordered bounds.',loc);return Math.max(args[1],Math.min(args[2],args[0]));}}
   if(module==='text'){
    if(operation==='upper')return args[0].toUpperCase();if(operation==='lower')return args[0].toLowerCase();if(operation==='length')return args[0].length;
    if(operation==='concat'){if(args[0].length+args[1].length>65536)throw new Fault('Budget','Text exceeds 64 KiB.',loc,true);return args[0]+args[1];}

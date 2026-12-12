@@ -98,3 +98,48 @@ dialog.ai-app-preview::backdrop{background:rgba(0,0,0,.62)}
 dialog.ai-app-preview .ai-preview-surface{min-width:0;max-width:100%;overflow-wrap:anywhere;}
 dialog.ai-app-preview>button{position:sticky;top:0;z-index:3;min-height:44px;}
 @media(max-width:600px){dialog.ai-app-preview{width:100%;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:12px 12px max(12px,env(safe-area-inset-bottom));}dialog.ai-app-preview :is(input,textarea,select){font-size:16px;max-width:100%;}}
+
+/* Keep the input and the current answer visible on a narrow screen. */
+#clea-chat .chat-model-card,#clea-chat .chat-model-card label{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#clea-chat .chat-model-card select,#clea-chat .chat-model-card button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#clea-chat .chat-model-card label:has(>select){display:flex;flex-direction:column;align-items:stretch}
+#clea-chat .chat-model-card label>select{width:100%;box-sizing:border-box}
+#clea-chat #chat-stop:disabled{display:none}
+#clea-chat .clea-chat-heading>div>p:empty{display:none}
+body[data-clea-audience="public"] .page-intro{padding-top:0}
+@media (max-width:720px){
+ body[data-clea-audience="public"] .page-header{padding:8px 14px;min-height:60px;gap:6px}
+ body[data-clea-audience="public"] .brand small,
+ body[data-clea-audience="public"] .clea-chat-heading .eyebrow{display:none}
+ body[data-clea-audience="public"] .page-header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;padding-inline:10px}
+ body[data-clea-audience="public"] .page-header .sense-touch-launch{
+  position:static;margin:0!important;min-height:44px;min-width:0!important;max-width:38vw!important;
+  width:auto!important;padding:6px 10px!important;font-size:.8rem!important
+ }
+ body[data-clea-audience="public"] .back-link{min-width:0;justify-self:center}
+ body[data-clea-audience="public"] .back-link span{display:none}
+ body[data-clea-audience="public"] .brand{gap:5px}
+ body[data-clea-audience="public"] .page-intro{padding:0 12px}
+ body[data-clea-audience="public"] .local-note{width:auto}
+ body[data-clea-audience="public"] #conversation-scope{margin:5px 2px;font-size:.78rem;line-height:1.4}
+ #clea-chat{padding:6px 8px 0}
+ #clea-chat .clea-chat-heading{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 12px}
+ #clea-chat .clea-chat-heading h1{font-size:1.24rem;margin:0}
+ #clea-chat .clea-chat-heading button{font-size:.77rem;padding:6px 10px;margin-left:auto}
+ #clea-chat .clea-chat-heading #chat-ready{font-size:.73rem;padding:5px 8px;flex-shrink:1}
+ #clea-chat #chat-log{padding:12px;min-height:170px;height:clamp(170px,calc(100dvh - 495px),420px);scroll-padding-block:12px}
+ #clea-chat .chat-welcome{margin:0}
+ #clea-chat .chat-welcome p{margin:4px 0;line-height:1.4}
+ #clea-chat .chat-examples{margin-top:10px;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #clea-chat .chat-examples button{padding:7px;font-size:.8rem;overflow-wrap:anywhere}
+ #clea-chat #chat-form{padding:10px 12px}
+ #clea-chat #chat-question{min-height:56px;height:64px;max-height:25dvh;resize:vertical}
+ #clea-chat .chat-composer-actions{margin-top:6px;gap:6px;flex-wrap:wrap}
+ #clea-chat .chat-composer-actions button{width:auto;min-width:0;flex:1 1 auto;padding:7px 10px}
+ #clea-chat #chat-status{margin:6px 0 0;font-size:.78rem;line-height:1.4}
+}
+@media (max-width:369px){
+ body[data-clea-audience="public"] .brand strong{font-size:1rem}
+ body[data-clea-audience="public"] .brand img{width:26px;height:26px}
+ body[data-clea-audience="public"] .back-link{font-size:.78rem}
+}

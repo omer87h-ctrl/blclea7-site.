@@ -6,7 +6,7 @@
 const B=scope.CLEA7BIL,copy=x=>JSON.parse(JSON.stringify(x)),quote=JSON.stringify;
 const TYPES=['Number','Text','Boolean','List<Number>','List<Text>','List<Boolean>'];
 const OPS=['+','-','*','/','%','==','!=','<','<=','>','>=','and','or'];
-const FUNCTIONS={'math.abs':1,'math.min':2,'math.max':2,'math.clamp':3,'text.length':1,'text.upper':1,'text.lower':1,'text.concat':2,'collections.length':1,'collections.at':2,'collections.append':2,'collections.remove':2,'collections.replace':3};
+const FUNCTIONS={'math.sin':1,'math.cos':1,'math.sqrt':1,'math.hypot':2,'math.atan2':2,'math.lerp':3,'math.abs':1,'math.min':2,'math.max':2,'math.clamp':3,'text.length':1,'text.upper':1,'text.lower':1,'text.concat':2,'collections.length':1,'collections.at':2,'collections.append':2,'collections.remove':2,'collections.replace':3};
 function checked(source){return B.compile(source);}
 function name(value){if(!B.safe(value))throw Error('Koristi slova, brojeve i _, počevši slovom.');return value;}
 function literal(value,depth=0){if(depth>12)throw Error('Vrijednost je preduboka.');if(value===null||typeof value==='boolean')return quote(value);if(typeof value==='number'){if(!Number.isFinite(value)||Math.abs(value)>1e15)throw Error('Upiši konačan broj između -10¹⁵ i 10¹⁵.');return quote(value);}if(typeof value==='string'){if(value.length>8192)throw Error('Tekst prelazi 8192 znakova.');return quote(value);}if(Array.isArray(value)&&value.length<=512)return '['+value.map(v=>literal(v,depth+1)).join(', ')+']';throw Error('Ovdje je podržana jednostavna vrijednost ili lista.');}
