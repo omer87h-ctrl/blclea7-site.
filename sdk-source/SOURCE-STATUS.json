@@ -1,8 +1,8 @@
 {
   "format": "clea7.sdk.source-mirror/1",
   "version": "0.48.0-test",
-  "archive": "../sense/downloads/BL-CLEA7-Core-SDK-0.48.0-test.zip",
-  "archiveSha256": "f9bd849e72d204db13bd8cd7de5f34314ab5bbe3edff3c9af7ac17b62ff5a30c",
+  "archive": "../sense/downloads/BL-CLEA7-Core-SDK-0.48.0-test-spatial.1.zip",
+  "archiveSha256": "2771ef213131d7e30fca9f95d4eb439b76e83851d78b48973152629dc057521e",
   "omitted": "Optional third-party vendor assets; use the full ZIP for OCR/PDF assets",
   "files": [
     {
@@ -24,6 +24,11 @@
       "path": "README.md",
       "bytes": 4315,
       "sha256": "302cd2bcfe137858ba6afe1a885ef4e38500e2cec4d70013caba4271432e4e4e"
+    },
+    {
+      "path": "SDK-INVENTORY.json",
+      "bytes": 28948,
+      "sha256": "adc9fc1b0608516b0f8390098ee2252ac87d94f1ebe7424215dc2c5b3d3397f7"
     },
     {
       "path": "clea7/__init__.py",
@@ -194,6 +199,11 @@
       "path": "docs/BIL-SECURITY.md",
       "bytes": 3803,
       "sha256": "dded38c108f69acd55e010841d10d640abe3f6be288b8aa9c689cb32f1073ac7"
+    },
+    {
+      "path": "docs/BIL-SPATIAL-MATH.md",
+      "bytes": 1896,
+      "sha256": "f4cf981b85189058990729d03a3212c423160f91db6ef0ca87a57a5a81c01a48"
     },
     {
       "path": "docs/CLEA-CORE.md",
@@ -536,9 +546,14 @@
       "sha256": "0e3953882806829f56a3bbdfd2b62fc669369657c25a342c18587f357384cfa4"
     },
     {
+      "path": "web/workbench/bil-authoring.js",
+      "bytes": 35906,
+      "sha256": "34d5ed09365063f9ce279803874c54969015587c8f8eaa0d0a32d5527fb98ee7"
+    },
+    {
       "path": "web/workbench/bil-compiler.js",
-      "bytes": 114129,
-      "sha256": "d981956274fcc13215a645ba8f3727d687a40c25a300b6031ae8d0dfad9a4ba6"
+      "bytes": 114611,
+      "sha256": "5ccd9872178b9a35405b92d1c250183430a594c7eacc7ef91575bae8d8fe231c"
     },
     {
       "path": "web/workbench/bil-designer.js",
@@ -552,8 +567,8 @@
     },
     {
       "path": "web/workbench/bil-runtime.js",
-      "bytes": 95426,
-      "sha256": "5a9aef5dd7e52f82e2cb8f58e45858ed6d862d552ed181fd1d3fe149f75a905a"
+      "bytes": 95838,
+      "sha256": "dcfc3961d504034bd3c99bc77eec6d0926cf775998eaf1de4b581dd917f8fa0b"
     },
     {
       "path": "web/workbench/clea-core.js",
@@ -572,8 +587,8 @@
     },
     {
       "path": "web/workbench/depth.js",
-      "bytes": 28504,
-      "sha256": "4f2708a6c9abe5cb90dd81f8949e229c882e2c2ffe12fb98a39049b4b8ca36d4"
+      "bytes": 29905,
+      "sha256": "c24953fa44917709b43b6ab55d67bbc049b558d7c3144ef484747fe4bb364d58"
     },
     {
       "path": "web/workbench/diagnostics.js",
@@ -672,13 +687,13 @@
     },
     {
       "path": "web/workbench/sense-navigation.css",
-      "bytes": 2400,
-      "sha256": "8549f22bba58ddc2c66bc42be307e74268cbb3b14b536c1051638bcba948d828"
+      "bytes": 12777,
+      "sha256": "bbd98d5380ff51191f29de6f3dcc4aad1828ed7d829029f0fc0cbf2beb48ef96"
     },
     {
       "path": "web/workbench/sense-navigation.js",
-      "bytes": 24007,
-      "sha256": "f199d1b9334635fc635621363a997ec841028a6a0f18d92b8d39d100004e00ce"
+      "bytes": 51019,
+      "sha256": "b259014f63749ddad2c9c6dcc4dd42f7aec935d7e92e988bd142e7ea077ab019"
     },
     {
       "path": "web/workbench/sense-ocr-policy.js",
@@ -697,8 +712,8 @@
     },
     {
       "path": "web/workbench/standalone.js",
-      "bytes": 11712,
-      "sha256": "447b69bd9ea012555a550391f6e7710d569544b80c4afb9ed64d0296dde69238"
+      "bytes": 17298,
+      "sha256": "96a704fe6fd2a494eb90665fbb354bd5f5ad98c6c85d7f4010b303b81565f18e"
     },
     {
       "path": "web/workbench/studio-operator.js",
@@ -710,5 +725,6 @@
       "bytes": 13568,
       "sha256": "3cc36cc7794f62c771bc1ed662158547b17032b5bc9d6d31454fe77383166f08"
     }
-  ]
+  ],
+  "revision": "spatial.1"
 }

@@ -1,6 +1,6 @@
 {
   "format": "clea7.sdk.inventory/1",
-  "version": "0.42.2-test",
+  "version": "0.48.0-test",
   "status": "development-test",
   "referenceSha256": "e622ecb98a7d60999ce686b052bab09ef9db645d0e211526e9986e0060061b8c",
   "licencePreserved": true,
@@ -19,37 +19,37 @@
     {
       "path": "NOTICE.txt",
       "bytes": 688,
-      "sha256": "14d64abb56e62af8322ebbcc048397b88edd84ba8201b461d198bbae248911ae"
+      "sha256": "3a64636f119226586f501d8630a2c6b61dbc1098ad885ee0f960a1a8012ec524"
     },
     {
       "path": "README.md",
-      "bytes": 3182,
-      "sha256": "9f1b7f5d3bdb74d32728a74f644be3dd7136151a30cb04336869ff8387875f4d"
+      "bytes": 4315,
+      "sha256": "302cd2bcfe137858ba6afe1a885ef4e38500e2cec4d70013caba4271432e4e4e"
     },
     {
       "path": "clea7/__init__.py",
       "bytes": 96,
-      "sha256": "b962c110641ce6111f6a67747940e98376a48b15fdac54d3cd69c2ff31f9e252"
+      "sha256": "4ac29337b2013f34c3524c45f276e190b932ac32d85b40f60547fd6e817e9160"
     },
     {
       "path": "clea7/__main__.py",
-      "bytes": 9839,
-      "sha256": "98e8e0e317d930cc0ef45adba0512f0e188daf8b6755c56f23f11918c48c52e0"
+      "bytes": 9849,
+      "sha256": "265bf36fa5f4c0e6d83135bf69107d852ca34b03bb7d4f71e3c7e677c5b6a5f7"
     },
     {
       "path": "clea7/application.py",
-      "bytes": 21995,
-      "sha256": "5fd035d1ba99bf00842a6099dd0765d9bdd946bee763f4b2897312cac87290e6"
+      "bytes": 22265,
+      "sha256": "4a955c8ec591bb3dce6487abf30d8d688ed3f6438bd1c1dc0ba07982d80672e5"
     },
     {
       "path": "clea7/authoring_contract.py",
-      "bytes": 4012,
-      "sha256": "5ee50fcb9cff3116a4239269af5fcef4e29435b0c3fa2a6500d1fa5266b75dd0"
+      "bytes": 7471,
+      "sha256": "3716fe42ea687bc6db708ebe147f34a642c5b07848cd23c38b5b0e627ad16287"
     },
     {
       "path": "clea7/bil.py",
-      "bytes": 41198,
-      "sha256": "f1697e64a817d2765e48dfd5aaa1012aaf48445f302048c8c82be0e6d78bb577"
+      "bytes": 49938,
+      "sha256": "36b3f7c32475fdd2d0b93879aa49b03df12790f656bb4ec92d2b2a62f2a7616c"
     },
     {
       "path": "clea7/doctor.py",
@@ -73,13 +73,18 @@
     },
     {
       "path": "clea7/package.py",
-      "bytes": 10237,
-      "sha256": "103729df8a308f94c09918eb58a25065c774e3bdb53bcfce1613b71f66090d8a"
+      "bytes": 11360,
+      "sha256": "54df44aea47fbe3d657df7323bf1aa7c60134ef5d5c625b041f862216f65d3f2"
     },
     {
       "path": "clea7/project.py",
-      "bytes": 12072,
-      "sha256": "7741b5b71103a926fdd3136c8e7b76ad883546198e882a47002d458dd860f4f4"
+      "bytes": 12569,
+      "sha256": "251d616a8eb99d3476ff132cf05bdcbb0b4ee380ee0889e986ffafb02d4a17f2"
+    },
+    {
+      "path": "clea7/resources.py",
+      "bytes": 5972,
+      "sha256": "2d1ea41cff662cde50c7ab46eddc668d6d2942329789aa0062675b8b1c876fb5"
     },
     {
       "path": "clea7/schema.py",
@@ -88,8 +93,8 @@
     },
     {
       "path": "clea7/signing.py",
-      "bytes": 6685,
-      "sha256": "abb283af02ffcfdd29a0ba3496fc15bd6a1f913345a5e7504e73a90ce6849bba"
+      "bytes": 6828,
+      "sha256": "74abf847d2f078afea5c02a2da127cd1ae66d74fd275ddd70cf3c23d3c0a0f8f"
     },
     {
       "path": "clea7/storage_budget.py",
@@ -167,6 +172,16 @@
       "sha256": "425a39b18e36b0376f2106679cda34c1d2a48eed3068866dc85764cadc12b83b"
     },
     {
+      "path": "docs/BIL-OBJECT-GRAMMAR.md",
+      "bytes": 6607,
+      "sha256": "04aad3ce80ccc7c31e612869f626b05fed818d07dabf0e8a6d16cf7c2a13f9a2"
+    },
+    {
+      "path": "docs/BIL-OBJECT-VIEWS.md",
+      "bytes": 3233,
+      "sha256": "5a11425b039c35f9c21626938d8b6eca06df5953459637211d891af98392039e"
+    },
+    {
       "path": "docs/BIL-PRESENTATION.md",
       "bytes": 2204,
       "sha256": "4b47917620558c22e483246aa69abe5be7118123b4e907988bacff2c9bd0597c"
@@ -182,9 +197,24 @@
       "sha256": "dded38c108f69acd55e010841d10d640abe3f6be288b8aa9c689cb32f1073ac7"
     },
     {
+      "path": "docs/BIL-SPATIAL-MATH.md",
+      "bytes": 1896,
+      "sha256": "f4cf981b85189058990729d03a3212c423160f91db6ef0ca87a57a5a81c01a48"
+    },
+    {
       "path": "docs/CLEA-CORE.md",
-      "bytes": 4556,
-      "sha256": "a989053d2f2f5123304d377201c31bd2879b29e74bc4d9393fb5021630c4f7e2"
+      "bytes": 4740,
+      "sha256": "7d64fe96138a2d33e8a6192b11f6c7512030f6838b9affc7d5c3699d5b86191c"
+    },
+    {
+      "path": "docs/CLEA-DEPTH.md",
+      "bytes": 4446,
+      "sha256": "82755d5b7bd77bcb7ab583212dd13ae1062e60007d0afdf47eceae9f1622308d"
+    },
+    {
+      "path": "docs/CLEA-RESOURCES.md",
+      "bytes": 3092,
+      "sha256": "68d5486dd6fa4475a5caa41c29f977800da232306e5b145be76bf84b29f222e4"
     },
     {
       "path": "docs/CLEA7-DRAW.md",
@@ -288,8 +318,8 @@
     },
     {
       "path": "sdk/bil-cli.cjs",
-      "bytes": 11619,
-      "sha256": "538f708ff22fb26860cc61c033e059c87c41fa6da354be2c82ce16e384626ff6"
+      "bytes": 12258,
+      "sha256": "20091ba8ef3304b7fde4df1d5f655e5290c6bd17140531b11aeafa5e05a1c0bf"
     },
     {
       "path": "sdk/examples/bil/cards-learning.bil",
@@ -320,6 +350,11 @@
       "path": "sdk/examples/bil/counter.bil",
       "bytes": 462,
       "sha256": "add72a6f576205b85282e297ac2782e889c66bb479cc4299220ade73c990251d"
+    },
+    {
+      "path": "sdk/examples/bil/depth-atlas.bil",
+      "bytes": 7823,
+      "sha256": "a96c87a5a90941969295fe5731f807bec32552e9ca6c6e0da548004b14aa0806"
     },
     {
       "path": "sdk/examples/bil/document-identities.bil",
@@ -367,6 +402,11 @@
       "sha256": "bd74729fd150a7f3a6d5c33e06e98cc9f7e1ad23792a840ea19934963ca93176"
     },
     {
+      "path": "sdk/examples/bil/object-sentences.bil",
+      "bytes": 372,
+      "sha256": "cc05413ff8530329ce3f7842ac1c705ddb65b2b4a1d9baccae91064c0ae07b35"
+    },
+    {
       "path": "sdk/examples/bil/orbitavo.bil",
       "bytes": 1291,
       "sha256": "18d22f6dc45d918b5b7b2c3f2575a52bd9e4d22aa9551ae548a947f401939f56"
@@ -390,6 +430,11 @@
       "path": "sdk/examples/bil/shared-images.bil",
       "bytes": 2655,
       "sha256": "7a062a25669dbeecc7bd4dab3faabe8aab58bf5c961f12c701e82a9929ea7648"
+    },
+    {
+      "path": "sdk/examples/bil/signal-lab.bil",
+      "bytes": 4832,
+      "sha256": "f3f824dd23a7b85160939ebac9521cd51626fcaa76e7ca76e420d2a85e481bda"
     },
     {
       "path": "sdk/examples/bil/verified-application.bil",
@@ -438,8 +483,8 @@
     },
     {
       "path": "sdk/test-runner.cjs",
-      "bytes": 1679,
-      "sha256": "d97c5b54aad2d67464873f0b388b14c9cf1205cbff1d28cf104c92a6c957a018"
+      "bytes": 1766,
+      "sha256": "f892dfc7aad14aaf54c2f42b9d86a4bdd4f92fce319eeb254a5f40749872892d"
     },
     {
       "path": "sdk/verify_sense.cjs",
@@ -643,8 +688,8 @@
     },
     {
       "path": "web/workbench/ai-authoring.js",
-      "bytes": 16225,
-      "sha256": "1824d37a0180bb238855df0bd5fdef361e8776168df4880aae74805ed128b57e"
+      "bytes": 16716,
+      "sha256": "8b7d77a4eca66f29c555cdf93fb9256c0aed8a14a66dff628f6b58b4e3c62264"
     },
     {
       "path": "web/workbench/android-backend.js",
@@ -652,9 +697,19 @@
       "sha256": "0e3953882806829f56a3bbdfd2b62fc669369657c25a342c18587f357384cfa4"
     },
     {
+      "path": "web/workbench/bil-authoring.js",
+      "bytes": 35906,
+      "sha256": "34d5ed09365063f9ce279803874c54969015587c8f8eaa0d0a32d5527fb98ee7"
+    },
+    {
       "path": "web/workbench/bil-compiler.js",
-      "bytes": 89715,
-      "sha256": "dd3745f3cc1e93058d761b830438a6f5d460747f2552b243cf24e06686c36601"
+      "bytes": 114611,
+      "sha256": "5ccd9872178b9a35405b92d1c250183430a594c7eacc7ef91575bae8d8fe231c"
+    },
+    {
+      "path": "web/workbench/bil-designer.js",
+      "bytes": 35229,
+      "sha256": "9075360f6119fb1c945c3a5bb7d8e829c8974224ec16d3a603917baafa2b0b6b"
     },
     {
       "path": "web/workbench/bil-elements.js",
@@ -663,23 +718,28 @@
     },
     {
       "path": "web/workbench/bil-runtime.js",
-      "bytes": 91759,
-      "sha256": "bd3a6ac6c537960c5ce466af82917b668b2c7594446eb5579a6df13c6522b340"
+      "bytes": 95838,
+      "sha256": "dcfc3961d504034bd3c99bc77eec6d0926cf775998eaf1de4b581dd917f8fa0b"
     },
     {
       "path": "web/workbench/clea-core.js",
-      "bytes": 9061,
-      "sha256": "40d7d6c36151894dfb03ebd73ed1a0b9cc5a7638157e575b62bb65447a7a9a70"
+      "bytes": 9202,
+      "sha256": "00791e02b5af7f7541df5ea1a632240dc35f3a15a8ac2a16f55087a57c272de5"
     },
     {
       "path": "web/workbench/clea-draw.js",
-      "bytes": 33754,
-      "sha256": "98fb635d7065691b477c8b2c7ef0991c150e3a5723ac6f5e79443f73fb22739c"
+      "bytes": 39255,
+      "sha256": "9a092c2c4b3db1f555cf037c306ce9e0fbd2bb390b81f724ed85881452a669c4"
     },
     {
       "path": "web/workbench/consumer.js",
       "bytes": 2683,
       "sha256": "0a53a62faeef6057b091a9510d7c86a1c6cfad80d86b14843b563b52e9facf18"
+    },
+    {
+      "path": "web/workbench/depth.js",
+      "bytes": 29905,
+      "sha256": "c24953fa44917709b43b6ab55d67bbc049b558d7c3144ef484747fe4bb364d58"
     },
     {
       "path": "web/workbench/diagnostics.js",
@@ -688,8 +748,8 @@
     },
     {
       "path": "web/workbench/engine.js",
-      "bytes": 55908,
-      "sha256": "050d162ee8c57fed56a0e259394e95e5e6765e25d288e83b28efe598978cdffb"
+      "bytes": 56806,
+      "sha256": "5938d5dbaf36eeb05b102231529e844e45740dfc750d0645bdada06c01b67242"
     },
     {
       "path": "web/workbench/firebase-development.js",
@@ -698,8 +758,8 @@
     },
     {
       "path": "web/workbench/format.js",
-      "bytes": 19320,
-      "sha256": "6759dd50800f25e7b6eb2accbf86d301fc98e1fcb3b71036533b6376177d48c4"
+      "bytes": 19657,
+      "sha256": "9361b3539d54e839dc0b5241dc696906525c29a18c1e20192d9daf8faf74a65c"
     },
     {
       "path": "web/workbench/image-store.js",
@@ -718,8 +778,8 @@
     },
     {
       "path": "web/workbench/package.js",
-      "bytes": 18599,
-      "sha256": "4ffed4f56a0adf773c01b7d2dc17df3cdc4e5d9bd114fe0bbe9062c408876f96"
+      "bytes": 19634,
+      "sha256": "f2135995ca32314d79e7e58529cbc29ad2397d5233d144e4e1d0f2a7a6cf7b16"
     },
     {
       "path": "web/workbench/plan.js",
@@ -738,8 +798,23 @@
     },
     {
       "path": "web/workbench/remote.js",
-      "bytes": 23306,
-      "sha256": "a8fcfaceb6d72e324f048fdc027b6bec6e4bdc77cef158c1c825ea27c1a10594"
+      "bytes": 23981,
+      "sha256": "788af5b21bda2423a3722eac3970ceaa61fe771a3518cd7564c1c045d8e75542"
+    },
+    {
+      "path": "web/workbench/resource-host.js",
+      "bytes": 7523,
+      "sha256": "96b3c892ec8a58143c285c804480d0af41825efc853f30e98f143b5580383665"
+    },
+    {
+      "path": "web/workbench/resource-studio.js",
+      "bytes": 5957,
+      "sha256": "fd018483fcb3bb1e1799eb687aa647d15451709411ddaa3c6693e67f2cee4b62"
+    },
+    {
+      "path": "web/workbench/resources.js",
+      "bytes": 9049,
+      "sha256": "37242accc428bc1218ea8831db4d234e947adc3489480e737de39eab85a2aec9"
     },
     {
       "path": "web/workbench/review.js",
@@ -762,6 +837,16 @@
       "sha256": "149921f07f00c6e4f00103f5764f5bad7b00f32563b1b765118ba797247bf44f"
     },
     {
+      "path": "web/workbench/sense-navigation.css",
+      "bytes": 12777,
+      "sha256": "bbd98d5380ff51191f29de6f3dcc4aad1828ed7d829029f0fc0cbf2beb48ef96"
+    },
+    {
+      "path": "web/workbench/sense-navigation.js",
+      "bytes": 51019,
+      "sha256": "b259014f63749ddad2c9c6dcc4dd42f7aec935d7e92e988bd142e7ea077ab019"
+    },
+    {
       "path": "web/workbench/sense-ocr-policy.js",
       "bytes": 2081,
       "sha256": "e128be0ea06bda0fe09d17977fc803a5cacaf037353c475de55d0fe85cfa82db"
@@ -773,18 +858,25 @@
     },
     {
       "path": "web/workbench/sense-sdk.js",
-      "bytes": 6697,
-      "sha256": "cfac98c54be426442b5cc0220cb4fce4f8d82a80e156cad109a4cbbd25371316"
+      "bytes": 6815,
+      "sha256": "3b37d9ec0206e8e660aa83aae38ff00daf38d53f2c9833a626a03c414724698b"
+    },
+    {
+      "path": "web/workbench/standalone.js",
+      "bytes": 17298,
+      "sha256": "96a704fe6fd2a494eb90665fbb354bd5f5ad98c6c85d7f4010b303b81565f18e"
     },
     {
       "path": "web/workbench/studio-operator.js",
-      "bytes": 15679,
-      "sha256": "ddc0d5e56b0fd3338dbc07f1c3513288b1a6d0c8c359ecba823c679a52e62e4b"
+      "bytes": 43795,
+      "sha256": "9abfbb4b6d4d36338e63c8590ffd22addf8e22ed74388e6f11c98a418e0197df"
     },
     {
       "path": "web/workbench/working-cache.js",
       "bytes": 13568,
       "sha256": "3cc36cc7794f62c771bc1ed662158547b17032b5bc9d6d31454fe77383166f08"
     }
-  ]
+  ],
+  "revision": "spatial.1",
+  "baseSha256": "f9bd849e72d204db13bd8cd7de5f34314ab5bbe3edff3c9af7ac17b62ff5a30c"
 }

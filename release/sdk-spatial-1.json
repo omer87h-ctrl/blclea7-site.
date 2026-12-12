@@ -1,0 +1,22 @@
+{
+  "base": {
+    "version": "0.48.0-test",
+    "url": "sense/downloads/BL-CLEA7-Core-SDK-0.48.0-test.zip",
+    "size_bytes": 5838022,
+    "sha256": "f9bd849e72d204db13bd8cd7de5f34314ab5bbe3edff3c9af7ac17b62ff5a30c",
+    "entries": 173,
+    "source_commit": "88d55ec6d68b11f6cd77e650c25e2a06ccf19fa8"
+  },
+  "sdk": {
+    "version": "0.48.0-test",
+    "url": "sense/downloads/BL-CLEA7-Core-SDK-0.48.0-test-spatial.1.zip",
+    "size_bytes": 5851683,
+    "sha256": "2771ef213131d7e30fca9f95d4eb439b76e83851d78b48973152629dc057521e",
+    "entries": 175,
+    "source_commit": "88d55ec6d68b11f6cd77e650c25e2a06ccf19fa8",
+    "revision": "spatial.1",
+    "overlay_commit": "7401271909955308eb52f5cf926de866560eee97"
+  },
+  "nativeRebuilt": false,
+  "build": "scripts/build_spatial_sdk.py"
+}
