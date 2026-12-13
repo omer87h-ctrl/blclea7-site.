@@ -156,7 +156,7 @@ assert proof['python']=={'run':410,'passed':408,'skipped':2,'skipReason':'Window
 assert proof['actualBrowser']['objectGrammarGroups']==4 and proof['actualBrowser']['freeCompositionGroups']==4
 assert proof['hpInferenceVerified'] is False and proof['quality70BVerified'] is False and proof['nativeRebuilt'] is False
 sdk=catalog['sdk_current'];data=(ROOT/sdk['url']).read_bytes()
-assert len(data)==sdk['size_bytes']==5852873 and hashlib.sha256(data).hexdigest()==sdk['sha256']=='6c0abb52adb64387fc6674f1b935b5422fdfc18a6b9d84381377edf42453f50c'
+assert len(data)==sdk['size_bytes']==5853107 and hashlib.sha256(data).hexdigest()==sdk['sha256']=='c09ed6532c61889f61feaa1876fd52378dd20e5c0143ad5caad9dd23aab671b7'
 with zipfile.ZipFile(ROOT/sdk['url']) as archive:
  assert len(archive.namelist())==sdk['entries']==175 and 'docs/BIL-SPATIAL-MATH.md' in archive.namelist() and 'docs/BIL-OBJECT-GRAMMAR.md' in archive.namelist()
  assert archive.testzip() is None
@@ -185,7 +185,7 @@ print('PUBLIC_SDK_SOURCE current curated CLI source mirror hashes verified')
 
 current=json.loads((ROOT/'release/studio-048.json').read_text())
 assert current['webVersion']==catalog['version']=='0.48.0-test' and current['coreVersion']==8
-revision=json.loads((ROOT/'release/sdk-spatial-2.json').read_text())
+revision=json.loads((ROOT/'release/sdk-spatial-3.json').read_text())
 assert current['sourceCommit']==catalog['source_commit'] and current['sdk']==revision['base']
 assert revision['sdk']==catalog['sdk_current'] and revision['nativeRebuilt'] is False
 parent=(ROOT/current['sdk']['url']).read_bytes()

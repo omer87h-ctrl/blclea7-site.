@@ -5,15 +5,15 @@
   "published": [
     {
       "key": "sdk",
-      "name": "BL-CLEA7-Core-SDK-0.48.0-test-spatial.2.zip",
-      "url": "sense/downloads/BL-CLEA7-Core-SDK-0.48.0-test-spatial.2.zip",
-      "size_bytes": 5852873,
-      "sha256": "6c0abb52adb64387fc6674f1b935b5422fdfc18a6b9d84381377edf42453f50c",
+      "name": "BL-CLEA7-Core-SDK-0.48.0-test-spatial.3.zip",
+      "url": "sense/downloads/BL-CLEA7-Core-SDK-0.48.0-test-spatial.3.zip",
+      "size_bytes": 5853107,
+      "sha256": "c09ed6532c61889f61feaa1876fd52378dd20e5c0143ad5caad9dd23aab671b7",
       "version": "0.48.0-test",
       "source_commit": "88d55ec6d68b11f6cd77e650c25e2a06ccf19fa8",
       "entries": 175,
-      "revision": "spatial.2",
-      "overlay_commit": "e6cbe74ef1741d22b90df7d786e859da0fec07ea"
+      "revision": "spatial.3",
+      "overlay_commit": "a7d7eefae6a512eef196f0d3a19228b6059626f4"
     },
     {
       "key": "preview",
@@ -883,13 +883,13 @@
   },
   "sdk_current": {
     "version": "0.48.0-test",
-    "url": "sense/downloads/BL-CLEA7-Core-SDK-0.48.0-test-spatial.2.zip",
-    "size_bytes": 5852873,
-    "sha256": "6c0abb52adb64387fc6674f1b935b5422fdfc18a6b9d84381377edf42453f50c",
+    "url": "sense/downloads/BL-CLEA7-Core-SDK-0.48.0-test-spatial.3.zip",
+    "size_bytes": 5853107,
+    "sha256": "c09ed6532c61889f61feaa1876fd52378dd20e5c0143ad5caad9dd23aab671b7",
     "entries": 175,
     "source_commit": "88d55ec6d68b11f6cd77e650c25e2a06ccf19fa8",
-    "revision": "spatial.2",
-    "overlay_commit": "e6cbe74ef1741d22b90df7d786e859da0fec07ea"
+    "revision": "spatial.3",
+    "overlay_commit": "a7d7eefae6a512eef196f0d3a19228b6059626f4"
   },
   "current": {
     "web": "web_current",

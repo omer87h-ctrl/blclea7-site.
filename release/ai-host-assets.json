@@ -494,7 +494,7 @@
     {
       "path": "studio/launcher/index.html",
       "bytes": 4079,
-      "sha256": "4934f87465d7e826b1c8a263111cc8c713c38043f5a37948c82d94a8a70cc490"
+      "sha256": "cf983fe60ada246719f436d12faa97e9ae2e38ddb416d23a2c0f4f5afed3d28f"
     },
     {
       "path": "studio/launcher/launcher.css",
@@ -509,7 +509,7 @@
     {
       "path": "studio/launcher/player.html",
       "bytes": 4317,
-      "sha256": "4bec377b6a01f24a6dbc9c975057eb435cffa63d58f1b5101b08197dc5fb4e78"
+      "sha256": "9e7fa2a5d60f481c9c4eb5094970b0fea0d2bc60c8d58e3a99155893de18cf19"
     },
     {
       "path": "studio/launcher/player.js",
@@ -554,7 +554,7 @@
     {
       "path": "studio/workbench/app-window.html",
       "bytes": 2044,
-      "sha256": "ffe9661e2deac6779171730198803832bf51ea143cee8a236422d72fdd201db1"
+      "sha256": "172704613cc57ec265cbfdcf9db3cbcc3604b092fb0d628011ad3ab5fdab7fb1"
     },
     {
       "path": "studio/workbench/app-window.js",
@@ -583,8 +583,8 @@
     },
     {
       "path": "studio/workbench/bil-runtime.js",
-      "bytes": 95924,
-      "sha256": "ec72d8f0585c7e94d2fd0d7559f6c8698ce76807f5c2da3997da4d198d3b0d10"
+      "bytes": 96495,
+      "sha256": "617ca2bb7da10327c2401567dddecf189ede884d9ba42bbce0f91dda799e37fd"
     },
     {
       "path": "studio/workbench/bil-studio.js",
@@ -739,7 +739,7 @@
     {
       "path": "studio/workbench/index.html",
       "bytes": 18837,
-      "sha256": "c27e3a1f3a0cbbbb7d1836ab9ee641604ccf625b7bb43b8d8a0e8b46b3854eb9"
+      "sha256": "deb78c08da0afe67a5845a3117348019828bb65dee3edb4fc4420e6c84dc5b5b"
     },
     {
       "path": "studio/workbench/intelligence.js",
@@ -769,7 +769,7 @@
     {
       "path": "studio/workbench/player.html",
       "bytes": 1342,
-      "sha256": "2db6da7644dd3ffcb11b4a77ade5b09f3a9646615dd62a03390900de9d890edb"
+      "sha256": "75294c07b86b3265a7485e2194f66573ca650cca554da9f1f75b2ae9f6ee76b1"
     },
     {
       "path": "studio/workbench/player.js",
