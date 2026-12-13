@@ -156,7 +156,7 @@ assert proof['python']=={'run':410,'passed':408,'skipped':2,'skipReason':'Window
 assert proof['actualBrowser']['objectGrammarGroups']==4 and proof['actualBrowser']['freeCompositionGroups']==4
 assert proof['hpInferenceVerified'] is False and proof['quality70BVerified'] is False and proof['nativeRebuilt'] is False
 sdk=catalog['sdk_current'];data=(ROOT/sdk['url']).read_bytes()
-assert len(data)==sdk['size_bytes']==5851683 and hashlib.sha256(data).hexdigest()==sdk['sha256']=='2771ef213131d7e30fca9f95d4eb439b76e83851d78b48973152629dc057521e'
+assert len(data)==sdk['size_bytes']==5852873 and hashlib.sha256(data).hexdigest()==sdk['sha256']=='6c0abb52adb64387fc6674f1b935b5422fdfc18a6b9d84381377edf42453f50c'
 with zipfile.ZipFile(ROOT/sdk['url']) as archive:
  assert len(archive.namelist())==sdk['entries']==175 and 'docs/BIL-SPATIAL-MATH.md' in archive.namelist() and 'docs/BIL-OBJECT-GRAMMAR.md' in archive.namelist()
  assert archive.testzip() is None
@@ -165,7 +165,9 @@ with zipfile.ZipFile(ROOT/sdk['url']) as archive:
  for item in inventory['files']:
   member=archive.read(item['path'])
   assert len(member)==item['bytes'] and hashlib.sha256(member).hexdigest()==item['sha256']
- for name in ('depth.js','bil-runtime.js','bil-compiler.js','bil-authoring.js','standalone.js','sense-navigation.js','sense-navigation.css'):
+ for name in ('clea7/__main__.py','clea7/bil.py','sdk/bil-cli.cjs'):
+  assert archive.read(name)==(ROOT/'sdk-source'/name).read_bytes()
+ for name in ('clea-core.js','depth.js','bil-runtime.js','bil-compiler.js','bil-authoring.js','standalone.js','sense-navigation.js','sense-navigation.css'):
   assert archive.read('web/workbench/'+name)==(ROOT/'studio/workbench'/name).read_bytes()
 for row in proof['example']:
  data=(ROOT/row['path']).read_bytes();assert len(data)==row['bytes'] and hashlib.sha256(data).hexdigest()==row['sha256']
@@ -183,7 +185,7 @@ print('PUBLIC_SDK_SOURCE current curated CLI source mirror hashes verified')
 
 current=json.loads((ROOT/'release/studio-048.json').read_text())
 assert current['webVersion']==catalog['version']=='0.48.0-test' and current['coreVersion']==8
-revision=json.loads((ROOT/'release/sdk-spatial-1.json').read_text())
+revision=json.loads((ROOT/'release/sdk-spatial-2.json').read_text())
 assert current['sourceCommit']==catalog['source_commit'] and current['sdk']==revision['base']
 assert revision['sdk']==catalog['sdk_current'] and revision['nativeRebuilt'] is False
 parent=(ROOT/current['sdk']['url']).read_bytes()
@@ -192,3 +194,15 @@ assert current['sdk']['sha256']==inventory['baseSha256']
 assert current['actualPublicProductBrowserGroups']==4 and current['actualDepthBrowserGroups']==7
 assert all(current[k] is False for k in ('publicAIEnabled','physicalAndroidVerified','nativeRebuilt','hpInferenceForThisReleaseVerified','quality70BVerified','wholeMasterCompleted','ownerPairingRequiredForPublicStudio'))
 print('PUBLIC_PRODUCT048 current original Studio/Depth/SDK proof verified; public AI and physical Android remain unverified')
+
+# Run the actual standalone SDK in isolation from the published source mirror.
+import tempfile,subprocess,shutil
+with tempfile.TemporaryDirectory() as directory:
+ checkout=Path(directory)
+ with zipfile.ZipFile(ROOT/sdk['url']) as archive:
+  archive.extractall(checkout)
+ tests=checkout/'tests'
+ tests.mkdir(exist_ok=True)
+ shutil.copyfile(ROOT/'scripts/test_spatial_sdk_cli.py',tests/'test_spatial_sdk_cli.py')
+ subprocess.run([sys.executable,'-E','tests/test_spatial_sdk_cli.py'],cwd=checkout,check=True,timeout=100)
+print('PUBLIC_SPATIAL_SDK exported and reopened BIL profiles, checked controls, rejected invalid targets and metadata')

@@ -6,9 +6,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = 'sense/downloads/BL-CLEA7-Core-SDK-0.48.0-test.zip'
-OUT = BASE.replace('-test.zip', '-test-spatial.1.zip')
+OUT = BASE.replace('-test.zip', '-test-spatial.2.zip')
 SHA = 'f9bd849e72d204db13bd8cd7de5f34314ab5bbe3edff3c9af7ac17b62ff5a30c'
-FILES = ('bil-compiler.js', 'bil-runtime.js', 'bil-authoring.js', 'depth.js',
+FILES = ('clea-core.js', 'bil-compiler.js', 'bil-runtime.js', 'bil-authoring.js', 'depth.js',
          'standalone.js', 'sense-navigation.css', 'sense-navigation.js')
 DOC = 'docs/BIL-SPATIAL-MATH.md'
 
@@ -40,8 +40,13 @@ def build():
         rel = 'web/workbench/'+name
         files[rel] = path.read_bytes()
         (source/rel).write_bytes(files[rel])
-    files[DOC] = (source/DOC).read_bytes()
-    inventory['revision'] = 'spatial.1'
+    # The desktop validator and JS bridge are also part of the public contract.
+    for rel in (DOC, 'clea7/__main__.py', 'clea7/bil.py', 'sdk/bil-cli.cjs'):
+        path = source/rel
+        if path.is_symlink() or not path.resolve().is_relative_to(source):
+            raise ValueError('Invalid SDK input')
+        files[rel] = path.read_bytes()
+    inventory['revision'] = 'spatial.2'
     inventory['baseSha256'] = SHA
     inventory['files'] = [metadata(n, files[n]) for n in sorted(files)]
     files['SDK-INVENTORY.json'] = encode(inventory)
@@ -57,7 +62,7 @@ def build():
     mirror = json.loads(status.read_bytes())
     mirror['archive'] = '../'+OUT
     mirror['archiveSha256'] = hashbytes(target.read_bytes())
-    mirror['revision'] = 'spatial.1'
+    mirror['revision'] = 'spatial.2'
     names = {r['path'] for r in mirror['files']} | {DOC,'SDK-INVENTORY.json'} | {'web/workbench/'+n for n in FILES}
     mirror['files'] = [metadata(n,(source/n).read_bytes()) for n in sorted(names)]
     status.write_bytes(encode(mirror))

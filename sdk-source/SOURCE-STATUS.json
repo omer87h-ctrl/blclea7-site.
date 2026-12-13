@@ -1,8 +1,8 @@
 {
   "format": "clea7.sdk.source-mirror/1",
   "version": "0.48.0-test",
-  "archive": "../sense/downloads/BL-CLEA7-Core-SDK-0.48.0-test-spatial.1.zip",
-  "archiveSha256": "2771ef213131d7e30fca9f95d4eb439b76e83851d78b48973152629dc057521e",
+  "archive": "../sense/downloads/BL-CLEA7-Core-SDK-0.48.0-test-spatial.2.zip",
+  "archiveSha256": "6c0abb52adb64387fc6674f1b935b5422fdfc18a6b9d84381377edf42453f50c",
   "omitted": "Optional third-party vendor assets; use the full ZIP for OCR/PDF assets",
   "files": [
     {
@@ -27,8 +27,8 @@
     },
     {
       "path": "SDK-INVENTORY.json",
-      "bytes": 28948,
-      "sha256": "adc9fc1b0608516b0f8390098ee2252ac87d94f1ebe7424215dc2c5b3d3397f7"
+      "bytes": 28949,
+      "sha256": "cd520ae6749558b9e166b17f24072fec44d676d90f402b58e7c1672c1b7604da"
     },
     {
       "path": "clea7/__init__.py",
@@ -37,8 +37,8 @@
     },
     {
       "path": "clea7/__main__.py",
-      "bytes": 9849,
-      "sha256": "265bf36fa5f4c0e6d83135bf69107d852ca34b03bb7d4f71e3c7e677c5b6a5f7"
+      "bytes": 10022,
+      "sha256": "d5871d74425ac2afb214eddfa64a6cd02cbcb5aeb25638c7c1f5bd1b429a5907"
     },
     {
       "path": "clea7/application.py",
@@ -52,8 +52,8 @@
     },
     {
       "path": "clea7/bil.py",
-      "bytes": 49938,
-      "sha256": "36b3f7c32475fdd2d0b93879aa49b03df12790f656bb4ec92d2b2a62f2a7616c"
+      "bytes": 51219,
+      "sha256": "72c7149c82d019ac1eb2ce5080b3b40cf84f7cbe10834665d4855751000b0e6c"
     },
     {
       "path": "clea7/doctor.py",
@@ -202,8 +202,8 @@
     },
     {
       "path": "docs/BIL-SPATIAL-MATH.md",
-      "bytes": 1896,
-      "sha256": "f4cf981b85189058990729d03a3212c423160f91db6ef0ca87a57a5a81c01a48"
+      "bytes": 2380,
+      "sha256": "7a756c4ce22e397540acaa9f1d193c45fee5b723272782ba111b197cfb6b85b6"
     },
     {
       "path": "docs/CLEA-CORE.md",
@@ -322,8 +322,8 @@
     },
     {
       "path": "sdk/bil-cli.cjs",
-      "bytes": 12258,
-      "sha256": "20091ba8ef3304b7fde4df1d5f655e5290c6bd17140531b11aeafa5e05a1c0bf"
+      "bytes": 13470,
+      "sha256": "7ac073032a3ad00b23d9f1bead1d7ab6835b1b8b78550dc89573900b757680b7"
     },
     {
       "path": "sdk/examples/bil/cards-learning.bil",
@@ -552,8 +552,8 @@
     },
     {
       "path": "web/workbench/bil-compiler.js",
-      "bytes": 114611,
-      "sha256": "5ccd9872178b9a35405b92d1c250183430a594c7eacc7ef91575bae8d8fe231c"
+      "bytes": 114947,
+      "sha256": "c5db0987386b85a87a3282358b10992c97d2def0d93828af8fb42d722c26a265"
     },
     {
       "path": "web/workbench/bil-designer.js",
@@ -567,13 +567,13 @@
     },
     {
       "path": "web/workbench/bil-runtime.js",
-      "bytes": 95838,
-      "sha256": "dcfc3961d504034bd3c99bc77eec6d0926cf775998eaf1de4b581dd917f8fa0b"
+      "bytes": 95924,
+      "sha256": "ec72d8f0585c7e94d2fd0d7559f6c8698ce76807f5c2da3997da4d198d3b0d10"
     },
     {
       "path": "web/workbench/clea-core.js",
-      "bytes": 9202,
-      "sha256": "00791e02b5af7f7541df5ea1a632240dc35f3a15a8ac2a16f55087a57c272de5"
+      "bytes": 9263,
+      "sha256": "464dc2a8f1201d12e1fdbf9bd504f995e0b613d7a7f3152f0658bc8d144e38ab"
     },
     {
       "path": "web/workbench/clea-draw.js",
@@ -726,5 +726,5 @@
       "sha256": "3cc36cc7794f62c771bc1ed662158547b17032b5bc9d6d31454fe77383166f08"
     }
   ],
-  "revision": "spatial.1"
+  "revision": "spatial.2"
 }

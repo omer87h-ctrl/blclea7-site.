@@ -46,16 +46,24 @@ async function testProject(request,app){
  }
  return {format:'clea7.project-test-report/1',passed:cases.every(x=>x.passed),application:app.id,core:scope.CLEA7Core.FORMAT,reality:'SHADOW',storage:'fresh MemoryVault per case; shared across restart steps',ms:performance.now()-started,cases};
 }
+function capabilities(){
+ const B=scope.CLEA7BIL,R=scope.CLEA7BILRuntime,C=scope.CLEA7Core,S=scope.CLEA7StudioTools;
+ const studio=S.manifest(),host=C.profile(),required=[...B.CORE_FEATURES.operations,...B.CORE_FEATURES.statements];
+ const missing=required.filter(x=>!R.SUPPORTED_CORE_FEATURES.includes(x));
+ return {format:'clea7.sdk.capabilities/1',core:{format:C.FORMAT,version:C.VERSION},language:{version:B.VERSION,ir:B.IR,features:copy(B.CORE_FEATURES)},runtime:{features:[...R.SUPPORTED_CORE_FEATURES],host,missingCompilerFeatures:missing},studio:copy(studio),draw:{format:scope.CLEA7Draw.format,shapeKinds:[...B.SHAPES],presentation:copy(B.PRESENTATION),motions:[...B.MOTIONS],gestures:[...B.GESTURES]},adapters:{native:copy(B.NATIVE_CONTRACTS),sense:copy(B.SENSE_CONTRACTS),remote:copy(B.REMOTE_CONTRACTS),private:copy(B.PRIVATE_CONTRACTS)},scope:'registered compiler and host contracts only; device hardware, external service availability and generated output quality are not implied'};
+}
+
 async function run(request){
+ if(request.action==='capabilities')return capabilities();
  if(request.action==='standalone-html'){
   vm.runInContext(fs.readFileSync(path.join(root,'web/workbench/standalone.js'),'utf8'),scope);
-  const html=await scope.CLEA7Standalone.build(request.application,{load:async name=>fs.readFileSync(path.resolve(root,'web/workbench',name),'utf8')});
+  const html=await scope.CLEA7Standalone.build(request.application,{visualPreview:request.visualPreview===true,load:async name=>fs.readFileSync(path.resolve(root,'web/workbench',name),'utf8')});
   return {format:'clea7.standalone-html/1',html};
  }
  if(request.action==='doctor')return {format:'clea7.sdk.doctor/1',node:process.versions.node,minimumNode:'22.0.0',nodeSupported:Number(process.versions.node.split('.')[0])>=22,compiler:{language:scope.CLEA7BIL.VERSION,ir:scope.CLEA7BIL.IR,coreFeatures:scope.CLEA7BIL.CORE_FEATURES},offline:true};
  if(request.action==='verify')return scope.CLEA7Intelligence.verifyBIL(request.source,{metadata:request.metadata||{},checks:request.checks||[]});
  if(request.action==='studio-tools')return scope.CLEA7AppAuthoring.operate(request.plan,{project:request.project||null,mode:request.mode||'create',checks:request.checks||[]});
- if(request.action==='studio-context')return scope.CLEA7StudioTools.modelContext(request.source,{intent:request.intent||''});
+ if(request.action==='studio-context')return scope.CLEA7StudioTools.modelContext(request.source,{intent:request.intent||'',includeDefinitions:request.sourceApproved===true&&request.includeDefinitions===true});
  if(request.action==='verify-reply'){const decoded=scope.CLEA7AppAuthoring.decode(request.reply,{source:request.source||null}),checks=[...(request.checks||[]),...(decoded.checks||[])];if(checks.length>20)throw Error('Too many authoring checks.');return scope.CLEA7Intelligence.verifyBIL(decoded.source,{metadata:request.metadata||{},checks});}
  const result=scope.CLEA7Core.compile(request.source,request.metadata||{}),features=scope.CLEA7Core.featuresFor(result),extra=features.version>=2?{features}:{};
  if(request.action==='features')return {valid:true,features};
@@ -72,7 +80,7 @@ async function run(request){
 }
 async function finish(request){try{const result=await run(request);process.stdout.write(JSON.stringify(result));if(result.passed===false)process.exitCode=2;}catch(error){process.stderr.write(JSON.stringify({code:error.code||'BIL_SDK',message:error.message,location:error.location||null}));process.exitCode=1;}}
 if(process.argv.length>2){try{
- const [action,file,...args]=process.argv.slice(2);if(action==='doctor'){if(file)throw Error('doctor takes no file or options.');finish({action});}
+ const [action,file,...args]=process.argv.slice(2);if(action==='doctor'||action==='capabilities'){if(file)throw Error(action+' takes no file or options.');finish({action});}
  else{if(!file||fs.statSync(file).size>131072)throw Error('BIL input must be a file of at most 128 KiB.');const request={action,source:fs.readFileSync(file,'utf8'),metadata:{}};let output=null;
   for(let i=0;i<args.length;i+=2){const key=args[i],value=args[i+1];if(!value)throw Error('Missing CLI argument.');if(key==='--id')request.metadata.id=value;else if(key==='--name')request.metadata.name=value;else if(key==='--flow')request.flow=value;else if(key==='--target')request.target=value;else if(key==='--output')output=value;else if(key==='--cache')request.cache=value;else if(key==='--diagnostics')request.diagnostics=value;else if(key==='--tests'){if(fs.statSync(value).size>262144)throw Error('Project tests exceed 256 KiB.');request.tests=JSON.parse(fs.readFileSync(value,'utf8'));}else throw Error('Unknown CLI option.');}
   if(output){if(fs.existsSync(output))throw Error('Output exists; choose a new file.');run(request).then(result=>{fs.writeFileSync(output,JSON.stringify(result.application||result,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify({valid:true,output}));}).catch(error=>{console.error(error.message);process.exitCode=1;});}else finish(request);
