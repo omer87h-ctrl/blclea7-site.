@@ -32,6 +32,8 @@ CORE2_OPERATIONS=frozenset(('text.normalize','text.includes','text.trim',
     'collections.contains','collections.slice','collections.concat','collections.unique'))
 CORE3_OPERATIONS=frozenset(('json.encode','json.decode'))
 
+SPATIAL_OPERATIONS=frozenset(('math.sin','math.cos','math.atan2','math.sqrt','math.hypot','math.lerp'))
+
 def core_features(project):
     """Return structural feature requirements from a validated application.
 
@@ -50,6 +52,8 @@ def core_features(project):
             if value.get('op')=='CALL' and value.get('call') in CORE2_OPERATIONS:used.add(value['call'])
             if value.get('op')=='CALL' and value.get('call') in CORE3_OPERATIONS:used.add(value['call'])
             if value.get('op')=='CALL' and str(value.get('call','')).startswith('scene.'):used.add(value['call'])
+            if value.get('op')=='CALL' and value.get('call') in SPATIAL_OPERATIONS:used.add(value['call'])
+            if value.get('type')=='mesh' and value.get('meshGeometry')=='lathe':used.add('depth.lathe')
             if value.get('type')=='world':used.add('depth.world')
             if value.get('type') in ('clock','pad') or value.get('type')=='space' and value.get('camera'):used.add('scene.ui')
             if value.get('op')=='STORE_NEW' and value.get('coreFeature')=='derive':used.add('derive')
@@ -60,9 +64,10 @@ def core_features(project):
     for value in (ir.get('main',[]),ir.get('functions',{}),ir.get('handlers',{}),ir.get('ui',{})):inspect(value)
     for item in ir.get('sourceMap',[]):
         if isinstance(item,dict) and item.get('coreFeature') in ('guard','derive','while'):used.add(item['coreFeature'])
-    version=8 if 'depth.world' in used else 7 if any(x.startswith('resource.') for x in used) else 6 if 'object.views' in used else 5 if 'object.sentences' in used else 4 if any(x.startswith('scene.') for x in used) else 3 if used & (CORE3_OPERATIONS|{'derive','while'}) else 2 if used else 1
+    spatial=bool(used & SPATIAL_OPERATIONS) or 'depth.lathe' in used
+    version=8 if spatial or 'depth.world' in used else 7 if any(x.startswith('resource.') for x in used) else 6 if 'object.views' in used else 5 if 'object.sentences' in used else 4 if any(x.startswith('scene.') for x in used) else 3 if used & (CORE3_OPERATIONS|{'derive','while'}) else 2 if used else 1
     return {'format':'bil.core.features/1','version':version,
-            'minimumRuntime':'0.47.0' if version==8 else '0.46.0' if version==7 else '0.45.0' if version==6 else '0.44.0' if version==5 else '0.42.0' if version==4 else '0.18.0' if version==3 else '0.17.0' if used else '0.6.0','used':sorted(used)}
+            'minimumRuntime':'0.48.0' if spatial else '0.47.0' if version==8 else '0.46.0' if version==7 else '0.45.0' if version==6 else '0.44.0' if version==5 else '0.42.0' if version==4 else '0.18.0' if version==3 else '0.17.0' if used else '0.6.0','used':sorted(used)}
 
 def validate_objects(ir):
     """Validate sentence-profile metadata; the shared JS compiler owns semantics."""
@@ -276,7 +281,7 @@ def validate_draw_node(node,ir):
     base={'id','type','loc','label'}
     extra={'spaceSize','children'} if node['type']=='space' else {'points','role','closed','fill','ink','weight'}
     if not base|extra <= set(node) or set(node)-base-extra-{'style','motion','gestures','camera'}:raise UserError('Neispravan Draw objekat.')
-    if not isinstance(node['label'],str) or not node['label'].strip() or len(node['label'])>160:raise UserError('Draw objekat treba naziv1–160 znakova.')
+    if not isinstance(node['label'],str) or not node['label'].strip() or len(node['label'])>160:raise UserError('Draw objekat treba naziv 1–160 znakova.')
     if node['type']=='space':
         if 'camera' in node and (not isinstance(node['camera'],list) or len(node['camera'])!=3 or any(not isinstance(k,str) or ir['globals'].get(k,{}).get('type')!='Number' for k in node['camera'])):raise UserError('Kamera treba tri Number vrijednosti.')
         size=node['spaceSize']
@@ -290,10 +295,10 @@ def validate_draw_node(node,ir):
 
 def validate_depth_node(node,ir):
     if ir['ui']['format']!='bil.ui/3':raise UserError('Depth zahtijeva bil.ui/3.')
-    if node['type']=='mesh' and (node.get('style') or node.get('motion') or set(node.get('gestures',{}))-{'tap'}):raise UserError('Mreža koristi3D transformacije i tap radnju.')
+    if node['type']=='mesh' and (node.get('style') or node.get('motion') or set(node.get('gestures',{}))-{'tap'}):raise UserError('Mreža koristi 3D transformacije i tap radnju.')
     base={'id','type','loc','label'};extra={'eye','aim','depthStrength','children'} if node['type']=='world' else {'meshGeometry','origin','extent','rotation','surface','tint'}
-    if not base|extra<=set(node) or set(node)-base-extra-{'contour','style','motion','gestures'}:raise UserError('Neispravan3D objekat.')
-    if not isinstance(node['label'],str) or not node['label'].strip() or len(node['label'])>160:raise UserError('3D objekat treba naziv1–160 znakova.')
+    if not base|extra<=set(node) or set(node)-base-extra-{'contour','style','motion','gestures'}:raise UserError('Neispravan 3D objekat.')
+    if not isinstance(node['label'],str) or not node['label'].strip() or len(node['label'])>160:raise UserError('3D objekat treba naziv 1–160 znakova.')
     def triple(value,positive=False):
         if not isinstance(value,list) or len(value)!=3:raise UserError('3D vektor treba tri vrijednosti.')
         for v in value:
@@ -302,14 +307,28 @@ def validate_depth_node(node,ir):
             elif type(v) not in (float,int) or not -10000<=v<=10000 or positive and v<=0:raise UserError('3D broj je izvan budžeta.')
     if node['type']=='world':
         triple(node['eye']);triple(node['aim'])
-        if type(node['depthStrength']) not in (float,int) or not 0<=node['depthStrength']<=1 or not isinstance(node['children'],list) or not 1<=len(node['children'])<=96 or any(not isinstance(n,dict) or n.get('type')!='mesh' for n in node['children']):raise UserError('3D prostor treba1–96 mreža i jačinu0–1.')
+        if type(node['depthStrength']) not in (float,int) or not 0<=node['depthStrength']<=1 or not isinstance(node['children'],list) or not 1<=len(node['children'])<=96 or any(not isinstance(n,dict) or n.get('type')!='mesh' for n in node['children']):raise UserError('3D prostor treba 1–96 mreža i jačinu 0–1.')
     else:
         triple(node['origin']);triple(node['extent'],True);triple(node['rotation'])
-        if node['meshGeometry'] not in ('box','sphere','cylinder','torus','prism') or node['surface'] not in ('matte','ceramic','metal','light') or not isinstance(node['tint'],str) or not re.fullmatch('#[0-9a-fA-F]{6}',node['tint']):raise UserError('Nepodržana3D geometrija ili materijal.')
+        if node['meshGeometry'] not in ('box','sphere','cylinder','torus','prism','lathe') or node['surface'] not in ('matte','ceramic','metal','light') or not isinstance(node['tint'],str) or not re.fullmatch('#[0-9a-fA-F]{6}',node['tint']):raise UserError('Nepodržana 3D geometrija ili materijal.')
         if node['meshGeometry']=='prism':
             points=node.get('contour')
             if not isinstance(points,list) or not 3<=len(points)<=128 or any(not isinstance(p,list) or len(p)!=2 or any(type(v) not in (int,float) or not 0<=v<=1000 for v in p) for p in points):raise UserError('Prizma treba ograničenu konturu.')
-        elif 'contour' in node:raise UserError('Samo prizma koristi konturu.')
+        elif node['meshGeometry']=='lathe':
+            # Same constraints as CLEA7Depth.validateProfile, before package export.
+            points=node.get('contour')
+            if not isinstance(points,list) or not 3<=len(points)<=64:
+                raise UserError('Profil treba 3–64 para poluprečnika i visine.')
+            last=-1
+            for point in points:
+                if (not isinstance(point,list) or len(point)!=2 or
+                        any(type(v) not in (int,float) for v in point) or
+                        not 1<=point[0]<=1000 or not last<point[1]<=1000):
+                    raise UserError('Neispravan poluprečnik ili redoslijed visina.')
+                last=point[1]
+            if points[0][1]!=0 or last!=1000:
+                raise UserError('Visine profila trebaju ići od 0 do 1000.')
+        elif 'contour' in node:raise UserError('Konturu koriste prizma i rotacijski profil.')
 
 def validate_program(project):
     live=project.get('format')=='clea7.application/9'

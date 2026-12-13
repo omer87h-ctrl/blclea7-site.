@@ -13,3 +13,7 @@ BIL mesh s geometrijom "lathe" rotira profil oko uspravne ose. Atribut points sa
 Spatial koristi oznaku profileTT,CC,BB za relativne širine na vrhu, u kontrolnoj tački i pri dnu. Svaka vrijednost ima dvije cifre od 01 do 99. Kvadratna Bézierova krivulja daje osam uzoraka po visini. U 2D se zrcaljenjem dobija zatvorena kontura sa 16 tačaka. U 3D isti poluprečnici daju rotacijsku površinu. Isti profil sam ne opisuje unutrašnju šupljinu. Mreža i kontura ostaju u izvornom BIL-u. Postojeći prism i dalje izvlači ravan poligon po dubini.
 
 Nove projekte otvori u ažuriranom Web Studiju. Izvoz samostalnog HTML-a uključuje odgovarajući Runtime. Ranije instalirane verzije bez ovih funkcija i geometrije zahtijevaju nadogradnju. Nova sintaksa nije potvrđena na nativnom Androidu ili Windowsu.
+
+## Izvoz iz SDK-a Spatial 2
+
+Za rotacijske profile i nove matematičke funkcije koristi Web Studio s Runtimeom 0.48.0 ili novijim koji prijavljuje odgovarajuće mogućnosti. Naredba `python -m clea7 bil package nacrt.bil --output nacrt.clea7` automatski odabire preglednik. Naredba `python -m clea7 validate nacrt.clea7` provjerava integritet paketa. U Studiju sačuvaj i BIL izvor za naknadne izmjene. Datoteka .clea7 je aplikacijski paket. ZIP projekta sadrži i izvorne datoteke.

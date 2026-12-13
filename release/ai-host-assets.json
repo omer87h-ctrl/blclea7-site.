@@ -494,7 +494,7 @@
     {
       "path": "studio/launcher/index.html",
       "bytes": 4079,
-      "sha256": "310ccd847097f48e55729b6bb8b673cc6ecb2dee67229c5ac0c56527e4fa9cb3"
+      "sha256": "4934f87465d7e826b1c8a263111cc8c713c38043f5a37948c82d94a8a70cc490"
     },
     {
       "path": "studio/launcher/launcher.css",
@@ -509,7 +509,7 @@
     {
       "path": "studio/launcher/player.html",
       "bytes": 4317,
-      "sha256": "b11817ffa001415fdaf49a30f525d2f789c74a6eae2d0c60b9a10301bea8b455"
+      "sha256": "4bec377b6a01f24a6dbc9c975057eb435cffa63d58f1b5101b08197dc5fb4e78"
     },
     {
       "path": "studio/launcher/player.js",
@@ -554,7 +554,7 @@
     {
       "path": "studio/workbench/app-window.html",
       "bytes": 2044,
-      "sha256": "6878e204137edf48a3ebdd5339d3229c6715844d9ad32ab61a82daa416e25e36"
+      "sha256": "ffe9661e2deac6779171730198803832bf51ea143cee8a236422d72fdd201db1"
     },
     {
       "path": "studio/workbench/app-window.js",
@@ -568,8 +568,8 @@
     },
     {
       "path": "studio/workbench/bil-compiler.js",
-      "bytes": 114611,
-      "sha256": "5ccd9872178b9a35405b92d1c250183430a594c7eacc7ef91575bae8d8fe231c"
+      "bytes": 114947,
+      "sha256": "c5db0987386b85a87a3282358b10992c97d2def0d93828af8fb42d722c26a265"
     },
     {
       "path": "studio/workbench/bil-designer.js",
@@ -583,8 +583,8 @@
     },
     {
       "path": "studio/workbench/bil-runtime.js",
-      "bytes": 95838,
-      "sha256": "dcfc3961d504034bd3c99bc77eec6d0926cf775998eaf1de4b581dd917f8fa0b"
+      "bytes": 95924,
+      "sha256": "ec72d8f0585c7e94d2fd0d7559f6c8698ce76807f5c2da3997da4d198d3b0d10"
     },
     {
       "path": "studio/workbench/bil-studio.js",
@@ -658,8 +658,8 @@
     },
     {
       "path": "studio/workbench/clea-core.js",
-      "bytes": 9202,
-      "sha256": "00791e02b5af7f7541df5ea1a632240dc35f3a15a8ac2a16f55087a57c272de5"
+      "bytes": 9263,
+      "sha256": "464dc2a8f1201d12e1fdbf9bd504f995e0b613d7a7f3152f0658bc8d144e38ab"
     },
     {
       "path": "studio/workbench/clea-draw.js",
@@ -739,7 +739,7 @@
     {
       "path": "studio/workbench/index.html",
       "bytes": 18837,
-      "sha256": "daa07affba3a36ca03a26d2c06f4598336a74f55c55f247f09b08b43636293cb"
+      "sha256": "c27e3a1f3a0cbbbb7d1836ab9ee641604ccf625b7bb43b8d8a0e8b46b3854eb9"
     },
     {
       "path": "studio/workbench/intelligence.js",
@@ -769,7 +769,7 @@
     {
       "path": "studio/workbench/player.html",
       "bytes": 1342,
-      "sha256": "ce0abe60a8e75a6ed47fe75a31280dd3c8b52fef717ce642941f65dfc5b2d8ba"
+      "sha256": "2db6da7644dd3ffcb11b4a77ade5b09f3a9646615dd62a03390900de9d890edb"
     },
     {
       "path": "studio/workbench/player.js",

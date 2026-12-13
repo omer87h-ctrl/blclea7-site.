@@ -82,7 +82,18 @@ def main():
             result=request({'action':action,'source':path.read_text(encoding='utf-8'),'metadata':{'id':args.id,'name':args.name},'flow':args.flow,'target':args.target})
             if args.action in ('compile','package'):
                 if not args.output:raise UserError('Navedi --output za izvoz.')
-                app=validate(result['application']);content=encode(app,args.targets.split(',') if args.targets else (('browser','windows','android') if app.get('remote',{}).get('backends') and all(b['adapter']=='sense.local/1' for b in app['remote']['backends'].values()) else ('android',) if any(b['adapter']=='android.native/1' for b in app.get('remote',{}).get('backends',{}).values()) else ('browser',) if app['format'] in ('clea7.application/7','clea7.application/8','clea7.application/9') else ('browser','windows','android'))) if args.action=='package' else (json.dumps(app,ensure_ascii=False,indent=2)+'\n').encode()
+                app=validate(result['application'])
+                if args.action=='package':
+                    from .bil import core_features
+                    # Keep legacy portable outputs. For modern projects let
+                    # package.encode select a host from actual requirements.
+                    targets=args.targets.split(',') if args.targets else None
+                    if (targets is None and core_features(app)['version']<5 and
+                            app['format'] not in ('clea7.application/7','clea7.application/8','clea7.application/9')):
+                        targets=('browser','windows','android')
+                    content=encode(app,targets)
+                else:
+                    content=(json.dumps(app,ensure_ascii=False,indent=2)+'\n').encode()
                 with Path(args.output).open('xb') as stream:stream.write(content)
                 result={'valid':True,'output':args.output,'format':app['format']}
             print(json.dumps(result,ensure_ascii=True));return 0
