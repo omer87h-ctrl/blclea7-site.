@@ -718,8 +718,8 @@
     },
     {
       "path": "web/workbench/bil-runtime.js",
-      "bytes": 95924,
-      "sha256": "ec72d8f0585c7e94d2fd0d7559f6c8698ce76807f5c2da3997da4d198d3b0d10"
+      "bytes": 96495,
+      "sha256": "617ca2bb7da10327c2401567dddecf189ede884d9ba42bbce0f91dda799e37fd"
     },
     {
       "path": "web/workbench/clea-core.js",
@@ -877,6 +877,6 @@
       "sha256": "3cc36cc7794f62c771bc1ed662158547b17032b5bc9d6d31454fe77383166f08"
     }
   ],
-  "revision": "spatial.2",
+  "revision": "spatial.3",
   "baseSha256": "f9bd849e72d204db13bd8cd7de5f34314ab5bbe3edff3c9af7ac17b62ff5a30c"
 }
