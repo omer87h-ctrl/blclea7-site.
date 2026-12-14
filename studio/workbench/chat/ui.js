@@ -545,6 +545,21 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  const webNote=node('small','Možeš navesti opći pojam za istraživanje. Ako ga izostaviš pri izradi, CLEA bira javni pojam na uređaju koji obrađuje zahtjev.');
  webCheck.addEventListener('change',()=>{webQuery.hidden=!webCheck.checked;if(webCheck.checked){webQuery.value='';webQuery.placeholder='Opći pojam';webQuery.focus();}});
  controls.append(webLabel,webQuery,webNote);
+ const hybridLabel=node('label'),hybridConsent=node('input');hybridConsent.type='checkbox';hybridConsent.id='clea-hybrid-consent';
+ hybridLabel.append(hybridConsent,document.createTextNode(' Dozvoli dodatno cloud zaključivanje. Poruka i odabrani kontekst mogu se obraditi na Cloudflare AI. Bez slanja povjerljivih podataka. CLEA nastavlja lokalno kada cloud nije dostupan.'));
+ if(ownerPublicHost)controls.append(hybridLabel);
+ async function hybridAnswer(question,history,signal){
+  if(!hybridConsent.checked||signal.aborted)return null;
+  try{
+   const res=await fetch('/api/clea-hybrid/chat',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(18000)]),body:JSON.stringify({question,history,cloudConsent:true})});
+   if(!res.ok)return null;
+   const data=await res.json();
+   return data.source==='CLEA Hybrid · Cloudflare'&&typeof data.reply==='string'&&data.reply.trim()&&data.reply.length<=12000?data:null;
+  }catch{return null;}
+ }
+ function hybridEligible(question){
+  return hybridConsent.checked&&!prefersOffline&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&requestedTask(question)==='chat'&&!/\b(?:danas|jučer|sutra|trenutno|latest|today|current|weather|vrijeme|kurs|cijena|pretraži|search|internet|izvor|source|clea|bil|studio|sense|runtime|sdk)\b/i.test(question)&&!/^\s*[\d().+*/%=-]+\s*$/.test(question);
+ }
  const projects=document.createElement('nav');projects.setAttribute('aria-label','CLEA projekti na istom servisu');
  for(const [href,title] of [['/studio/workbench/?workspace=clea-chat','Studio'],['/sense/','Sense'],['/studio/launcher/','Runtime']]){
   const a=document.createElement('a');a.href=href;a.textContent=title;projects.append(a,document.createTextNode(' · '));
@@ -631,7 +646,14 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   message('Ti',question);input.value='';const body=message('BL CLEA AI','Povezujem se s HP servisom…');let reply='',sources=[];const started=Date.now();let phase='Povezujem se s HP servisom…';body.setAttribute('aria-live','polite');
   const showPhase=(value)=>{phase=value;feedback.textContent=value;status.textContent=value;if(!reply)body.textContent=value;};
   try{
-   const h=await betaHealth(true),history=betaMemory.wire(),modelQuestion=webSearch?question:CLEA7PublicBrain.chatQuestion(question,betaMemory);
+   const history=betaMemory.wire(),modelQuestion=webSearch?question:CLEA7PublicBrain.chatQuestion(question,betaMemory);
+   if(!webSearch&&hybridEligible(question)){
+    showPhase('CLEA obrađuje zahtjev…');
+    const candidate=await hybridAnswer(question,history,controller.signal);
+    if(controller.signal.aborted||interrupting)return;
+    if(candidate){reply=candidate.reply;decorateReply(body,reply);betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='CLEA je završila odgovor. Provjeri važne tvrdnje.';document.getElementById('chat-ready').textContent='CLEA AI je spreman';return;}
+   }
+   const h=await betaHealth(true);
    showPhase('Zahtjev poslan · čekam odgovor HP servisa…');
    const res=await fetch(publicBetaEndpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},body:JSON.stringify({question:modelQuestion,history,...(webSearch?{webSearch:true}:{})}),credentials:'omit',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300000)])});
    if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(err.error||'HP servis: '+res.status);}
@@ -729,6 +751,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   }
   if(taskMode.value==='examples'&&globalThis.CLEA7ChatTools?.canHandle(studioQuestion)){if(CLEA7ChatTools.busy)return;return CLEA7ChatTools.run();}
   if(ownerPublicHost&&studioQuestion&&(taskMode.value==='web'||/^(?:pretraži|pretrazi|potraži|potrazi|search|look up)\b/i.test(studioQuestion)))return betaChat(studioQuestion,{webSearch:true});
+  if(ownerPublicHost&&studioQuestion&&(!active||!globalThis.CLEA7Workbench)&&hybridEligible(studioQuestion))return betaChat(studioQuestion);
   // Automatic offline fallback is not a permanent user preference. Recheck
   // the actual public service on the next request after a failed initial probe.
   if(ownerPublicHost&&(!active||!globalThis.CLEA7Workbench)&&studioQuestion&&!prefersOffline){
