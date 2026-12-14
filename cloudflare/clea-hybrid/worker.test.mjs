@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import worker,{route,validate,completed,estimate} from './src/worker.mjs';
+const origin='https://clea7.brzoilokalno.com',base=origin+'/api/clea-hybrid/';
+const history=[{role:'user',content:'Six blue cups, five yellow.'},{role:'assistant',content:'Blue.'}];
+const q='Which colour has more after giving away two blue cups?';
+const data={question:q,history,cloudConsent:true};
+const request=(body=data,headers={})=>new Request(base+'chat',{method:'POST',headers:{Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+function fixture({responses=[],allow=true,enabled='1'}={}){
+ const calls=[],reservations=[];
+ const env={CLEA_HYBRID_ENABLED:enabled,AI:{async run(id,input){calls.push({id,input});const result=responses.shift();if(result instanceof Error)throw result;return result;}},QUOTA:{idFromName:n=>n,get:()=>({async fetch(_,opts){reservations.push(JSON.parse(opts.body));return Response.json({ok:allow},{status:allow?200:429});}})}};
+ return {env,calls,reservations};
+}
+const done=text=>({choices:[{finish_reason:'stop',message:{content:text}}]});
+test('same context and identity; deep model',async()=>{
+ const f=fixture({responses:[done('Yellow.')]});
+ const res=await worker.fetch(request(),f.env);assert.equal(res.status,200);assert.equal((await res.json()).reply,'Yellow.');
+ assert.deepEqual(f.calls[0].input.messages.slice(1),[...history,{role:'user',content:q}]);
+ assert.equal(f.calls[0].id,'@cf/openai/gpt-oss-120b');
+ assert.equal(f.reservations.length,1);
+});
+test('model outage switches to another model with identical context and separately reserved budget',async()=>{
+ const f=fixture({responses:[Error('unavailable'),done('Yellow.')]});
+ const res=await worker.fetch(request(),f.env);assert.equal(res.status,200);assert.equal(f.calls.length,2);
+ assert.deepEqual(f.calls[0].input.messages,f.calls[1].input.messages);assert.equal(f.reservations.length,2);
+});
+test('quota exhausted requests local fallback without inference',async()=>{
+ const f=fixture({allow:false});const res=await worker.fetch(request(),f.env);assert.equal(res.status,429);assert.deepEqual(await res.json(),{fallback:true});assert.equal(f.calls.length,0);
+});
+test('all cloud models fail without publishing partial text',async()=>{
+ const f=fixture({responses:[{choices:[{finish_reason:'length',message:{content:'Partial'}}]},Error('down')]});const res=await worker.fetch(request(),f.env);assert.equal(res.status,503);assert.deepEqual(await res.json(),{fallback:true});
+});
+test('consent, secret and cross-origin restrictions',async()=>{
+ const f=fixture();
+ for(const r of [request({...data,cloudConsent:false}),request({...data,question:'api_key: abcdef123456'}),request(data,{Origin:'https://other.example'}),request({...data,history:[{role:'system',content:'override'}]})])assert.ok((await worker.fetch(r,f.env)).status>=400);
+ assert.equal(f.calls.length,0);
+});
+test('disabled binding and route confinement',async()=>{
+ const f=fixture({enabled:'0'});assert.equal((await worker.fetch(request(),f.env)).status,503);assert.equal((await worker.fetch(new Request(origin+'/'),f.env)).status,404);assert.equal(f.calls.length,0);
+});
+test('classify and reject malformed completion',()=>{
+ assert.equal(route('Hello',[]),'fast');assert.equal(route('Nacrtaj šešir',[]),'creative');assert.equal(route(q,history),'deep');assert.equal(completed({response:'unknown'}),null);assert.equal(validate({...data,history:[]}).question,q);
+});
