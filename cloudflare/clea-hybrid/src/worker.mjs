@@ -90,18 +90,26 @@ export default {
    data=validate(JSON.parse(new TextDecoder().decode(all)));
   }catch{return reply({fallback:true},400);}
   if(!data)return reply({fallback:true},400);
-  const mode=route(data.question,data.history),model=MODELS[mode];
+  const mode=route(data.question,data.history);
   const messages=[{role:'system',content:'You are BL CLEA AI. Respond in the user language, accurately and directly. You are a text reasoning component, not an execution engine. Never claim to have run Studio, Draw, tools, web search or tests, accessed private data or created a file. If live data is needed say so. Distinguish uncertainty. Do not invent sources.'},...data.history,{role:'user',content:data.question}];
   try{
    const quota=env.QUOTA.get(env.QUOTA.idFromName('clea-hybrid-global-v1'));
-   const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:estimate(model,messages)})});
-   if(!reserved.ok||!(await reserved.json()).ok)return reply({fallback:true},429);
-   const input={messages,max_tokens:MAX_OUTPUT,temperature:0.3,stream:false};
-   if(mode==='deep')input.reasoning_effort='low';
-   const result=await env.AI.run(model.id,input);
-   const text=completed(result);
-   if(!text)return reply({fallback:true},503);
-   return reply({reply:text,model:model.name,source:'CLEA Hybrid · Cloudflare'});
+   // Same conversation and identity for each alternative. Never publish
+   // partial text; every attempted inference gets its own reservation.
+   for(const selected of [mode,mode==='fast'?'creative':'fast']){
+    const model=MODELS[selected];
+    const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:estimate(model,messages)})});
+    if(!reserved.ok||!(await reserved.json()).ok)return reply({fallback:true},429);
+    if(request.signal.aborted)return reply({fallback:true},503);
+    try{
+     const input={messages,max_tokens:MAX_OUTPUT,temperature:0.3,stream:false};
+     if(selected==='deep')input.reasoning_effort='low';
+     const result=await env.AI.run(model.id,input);
+     const text=completed(result);
+     if(text)return reply({reply:text,model:model.name,source:'CLEA Hybrid · Cloudflare'});
+    }catch{}
+   }
+   return reply({fallback:true},503);
   }catch{return reply({fallback:true},503);}
  }
 };
