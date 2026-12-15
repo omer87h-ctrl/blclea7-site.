@@ -120,3 +120,20 @@ test('budget rejection may try cheaper alternative, with no inference before res
  assert.equal(f.calls[0].id,'@cf/google/gemma-4-26b-a4b-it');
  assert.equal(f.reservations.length,2);
 });
+
+test('direct owner route uses strict CORS and secret before spending quota',async()=>{
+ const host='https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/';
+ const token='test-only-abcdefghijklmnopqrstuvwxyz123456789';
+ const f=fixture({responses:[done('Yellow.')]});f.env.CLEA_HYBRID_OWNER_TOKEN=token;
+ const pre=await worker.fetch(new Request(host+'chat',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,content-type'}}),f.env);
+ assert.equal(pre.status,204);assert.equal(pre.headers.get('Access-Control-Allow-Origin'),origin);assert.equal(f.calls.length,0);
+ const direct=(authorization,site='cross-site',o=origin)=>new Request(host+'chat',{method:'POST',headers:{Origin:o,'Sec-Fetch-Site':site,'Content-Type':'application/json',Authorization:authorization},body:JSON.stringify(data)});
+ for(const r of [direct('Bearer wrong'),direct('Bearer '+token,'same-origin'),direct('Bearer '+token,'cross-site','https://other.example')]){
+  const res=await worker.fetch(r,f.env);assert.equal(res.status,403);
+ }
+ assert.equal(f.calls.length,0);assert.equal(f.reservations.length,0);
+ const ok=await worker.fetch(direct('Bearer '+token),f.env);assert.equal(ok.status,200);assert.equal(ok.headers.get('Access-Control-Allow-Origin'),origin);assert.equal((await ok.json()).reply,'Yellow.');
+ assert.equal(f.calls.length,1);
+ delete f.env.CLEA_HYBRID_OWNER_TOKEN;
+ const denied=await worker.fetch(direct('Bearer '+token),f.env);assert.equal(denied.status,403);assert.equal(denied.headers.get('Access-Control-Allow-Origin'),origin);assert.equal(f.calls.length,1);
+});

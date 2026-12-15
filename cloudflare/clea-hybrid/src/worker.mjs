@@ -2,6 +2,22 @@
 // and an isolated quota object, never HP credentials, owner files or tools.
 const ORIGIN='https://clea7.brzoilokalno.com';
 const PREFIX='/api/clea-hybrid/';
+const DIRECT_HOST='clea-synthesis-hybrid.omerhotovic87h.workers.dev';
+const validToken=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{32,128}$/.test(value);
+function authorized(request,env){
+ const expected=env.CLEA_HYBRID_OWNER_TOKEN, supplied=request.headers.get('Authorization')||'';
+ if(!validToken(expected)||!supplied.startsWith('Bearer '))return false;
+ const token=supplied.slice(7);if(!validToken(token))return false;
+ let mismatch=token.length^expected.length;
+ for(let i=0;i<128;i++)mismatch|=(token.charCodeAt(i)||0)^(expected.charCodeAt(i)||0);
+ return mismatch===0;
+}
+function cors(response){
+ const headers=new Headers(response.headers);
+ headers.set('Access-Control-Allow-Origin',ORIGIN);
+ headers.set('Vary','Origin');
+ return new Response(response.body,{status:response.status,headers});
+}
 const MODELS={
   deep:{id:'@cf/openai/gpt-oss-120b',name:'GPT-OSS 120B',input:0.031818,output:0.068182},
   fast:{id:'@cf/zai-org/glm-4.7-flash',name:'GLM 4.7 Flash',input:0.0055,output:0.0364},
@@ -178,8 +194,7 @@ export class Quota {
   return reply(ok?(smoke===true?{ok:true,...ok}:{ok:true}):{ok:false},ok?200:429);
  }
 }
-export default {
- async fetch(request,env){
+async function handleRequest(request,env){
   const url=new URL(request.url);
   // The isolated workers.dev pilot permits readiness checks only.
   // Keep arbitrary inference disabled there until the intended origin and
@@ -187,7 +202,7 @@ export default {
   const pilot=url.protocol==='https:'&&/^clea-synthesis-hybrid\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname)&&!url.port;
   if((url.origin!==ORIGIN&&!pilot)||!url.pathname.startsWith(PREFIX))return reply({error:'not_found'},404);
   const ready=env.CLEA_HYBRID_ENABLED==='1'&&!!env.AI&&!!env.QUOTA;
-  if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,...(pilot?{pilot:true,inferenceEnabled:false}:{})},ready?200:503);
+  if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,...(pilot?{pilot:true,inferenceEnabled:false,ownerChatConfigured:url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),transport:'direct-owner-v1'}:{})},ready?200:503);
   if(pilot&&[PREFIX+'test/result',PREFIX+'test/status'].includes(url.pathname)&&url.hostname==='clea-synthesis-hybrid.omerhotovic87h.workers.dev'&&request.method==='GET'){
    if(!ready)return reply({error:'not_ready'},503);
    try{
@@ -216,10 +231,12 @@ export default {
     return reply({service:'CLEA Synthesis Hybrid',test:'queued',attempt:reservation.attempt,statusUrl:PREFIX+'test/status',resultUrl:PREFIX+'test/result',publicChatEnabled:false},202);
    }catch{return reply({error:'pilot_test_failed'},503);}
   }
-  if(pilot)return reply({error:'pilot_health_only'},403);
+  const direct=pilot&&url.hostname===DIRECT_HOST&&url.pathname===PREFIX+'chat';
+  if(pilot&&!direct)return reply({error:'pilot_health_only'},403);
   if(url.pathname!==PREFIX+'chat'||request.method!=='POST')return reply({error:'not_found'},404);
   if(!ready)return reply({fallback:true},503);
-  if(request.headers.get('Origin')!==ORIGIN||request.headers.get('Sec-Fetch-Site')!=='same-origin'||!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))return reply({fallback:true},403);
+  if(request.headers.get('Origin')!==ORIGIN||request.headers.get('Sec-Fetch-Site')!==(direct?'cross-site':'same-origin')||!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))return reply({fallback:true},403);
+  if(direct&&!authorized(request,env))return reply({fallback:true,error:'owner_auth_required'},403);
   // Origin checks are not authentication. The persistent global budget
   // protects the pilot from unrestricted AI use even on forged requests.
   let data;
@@ -255,5 +272,18 @@ export default {
    }
    return reply({fallback:true},budgetDenied&&!attempted?429:503);
   }catch{return reply({fallback:true},503);}
+}
+export default {
+ async fetch(request,env){
+  const url=new URL(request.url);
+  const direct=url.origin==='https://'+DIRECT_HOST&&url.pathname===PREFIX+'chat';
+  if(!direct)return handleRequest(request,env);
+  if(request.headers.get('Origin')!==ORIGIN)return reply({fallback:true},403);
+  if(request.method==='OPTIONS'){
+   const asked=(request.headers.get('Access-Control-Request-Headers')||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
+   if(request.headers.get('Access-Control-Request-Method')!=='POST'||!asked.includes('authorization')||asked.some(x=>!['authorization','content-type'].includes(x)))return cors(reply({fallback:true},403));
+   return cors(new Response(null,{status:204,headers:{'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'300','Cache-Control':'no-store'}}));
+  }
+  return cors(await handleRequest(request,env));
  }
 };
