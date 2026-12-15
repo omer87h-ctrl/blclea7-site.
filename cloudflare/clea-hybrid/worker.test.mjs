@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import worker,{route,validate,completed,estimate} from './src/worker.mjs';
+import worker,{route,validate,completed,estimate,pilotStatus} from './src/worker.mjs';
 const origin='https://clea7.brzoilokalno.com',base=origin+'/api/clea-hybrid/';
 const history=[{role:'user',content:'Six blue cups, five yellow.'},{role:'assistant',content:'Blue.'}];
 const q='Which colour has more after giving away two blue cups?';
@@ -65,4 +65,16 @@ test('pilot stores result and serves it without another inference',async()=>{
  const get=await worker.fetch(new Request(base+'/result'),env);assert.equal(get.status,200);assert.deepEqual(await get.json(),saved);
  assert.equal(reserves,1);assert.equal(calls,3);
  const repeat=await worker.fetch(post(),env);assert.equal(repeat.status,200);assert.deepEqual(await repeat.json(),saved);assert.equal(calls,3);
+});
+
+test('pilot status distinguishes pending, retry and exhaustion without resetting quota',()=>{
+ const now=Date.UTC(2026,11,15,15,4),day=Math.floor(now/86400000),minute=Math.floor(now/60000);
+ const row={day,minute,used:1500,dailyCalls:1};
+ assert.equal(pilotStatus(null,null,now).canRun,true);
+ assert.equal(pilotStatus(row,null,now).reason,'previous_attempt_pending_or_interrupted');
+ assert.equal(pilotStatus(row,null,now+180000).canRun,true);
+ assert.equal(pilotStatus({...row,dailyCalls:2,used:3000},null,now).reason,'attempts_exhausted_result_missing');
+ assert.equal(pilotStatus(row,{attempt:1,passed:1},now).reason,'passed');
+ assert.equal(pilotStatus(row,{attempt:1,passed:0},now).canRun,true);
+ assert.equal(pilotStatus(row,null,Date.UTC(2026,11,16)).attemptsUsed,0);
 });
