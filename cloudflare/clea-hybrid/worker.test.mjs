@@ -85,14 +85,14 @@ test('durable alarm persists each model and never repeats completed or interrupt
  await q.alarm();assert.equal(calls,3);
  job={...job,state:'running',results:'[]'};await q.alarm();assert.equal(calls,3);assert.equal(saved.results.every(r=>r.error==='inference_interrupted'),true);
 });
-test('pilot status distinguishes pending, retry and exhaustion without resetting quota',()=>{
- const now=Date.UTC(2026,11,15,15,4),day=Math.floor(now/86400000),minute=Math.floor(now/60000);
- const row={day,minute,used:1500,dailyCalls:1};
+test('pilot removes fixed attempt cap but preserves legacy reservations and budget',()=>{
+ const now=Date.UTC(2026,11,15,18,30),day=Math.floor(now/86400000),minute=Math.floor(now/60000);
+ const row={day,minute:minute-1,minuteCalls:1,used:3000,dailyCalls:2};
  assert.equal(pilotStatus(null,null,now).canRun,true);
- assert.equal(pilotStatus(row,null,now).reason,'previous_attempt_pending_or_interrupted');
- assert.equal(pilotStatus(row,null,now+180000).canRun,true);
- assert.equal(pilotStatus({...row,dailyCalls:2,used:3000},null,now).reason,'attempts_exhausted_result_missing');
- assert.equal(pilotStatus(row,{attempt:1,passed:1},now).reason,'passed');
- assert.equal(pilotStatus(row,{attempt:1,passed:0},now).canRun,true);
+ assert.equal(pilotStatus(row,null,now).canRun,true);
+ assert.equal(pilotStatus(row,null,now).maxAttempts,null);
+ assert.equal(pilotStatus(row,{attempt:2,passed:1},now).canRun,true);
+ assert.equal(pilotStatus({...row,minute},null,now).reason,'minute_rate_limit');
+ assert.equal(pilotStatus({...row,used:4500,dailyCalls:5},null,now).reason,'estimated_budget_limit');
  assert.equal(pilotStatus(row,null,Date.UTC(2026,11,16)).attemptsUsed,0);
 });
