@@ -613,7 +613,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    if(!log.querySelector('.chat-message[data-restored]'))for(const item of items){const body=message(item.role==='user'?'Ti':'BL CLEA AI',item.content);body.parentElement.dataset.restored='true';}
   }catch{try{localStorage.removeItem(historyKey);}catch{}persistence.checked=false;}
  }
- persistence.addEventListener('change',()=>{if(ownerPublicHost&&!active)betaMemory.save(persistence.checked);else persist();});
+ persistence.addEventListener('change',()=>{if(ownerPublicHost)betaMemory.save(persistence.checked);else persist();});
  let active=false,loading=false,publicAvailable=false,previewMode=false,runtimeAuthentication=null,deviceModel=null;
  let queuedQuestion=null,interrupting=false;
  function interrupt(){interrupting=true;stopReplySpeech();authorController?.abort();client.cancel();globalThis.CLEA7ChatWorkspace?.cancel();}
@@ -646,10 +646,10 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   message('Ti',question);input.value='';const body=message('BL CLEA AI','Povezujem se s HP servisom…');let reply='',sources=[];const started=Date.now();let phase='Povezujem se s HP servisom…';body.setAttribute('aria-live','polite');
   const showPhase=(value)=>{phase=value;feedback.textContent=value;status.textContent=value;if(!reply)body.textContent=value;};
   try{
-   const history=betaMemory.wire(),modelQuestion=webSearch?question:CLEA7PublicBrain.chatQuestion(question,betaMemory);
+   const context=CLEA7PublicBrain.conversationContext(question,betaMemory),history=context.history,modelQuestion=webSearch?question:context.question;
    if(!webSearch&&hybridEligible(question)){
     showPhase('CLEA obrađuje zahtjev…');
-    const candidate=await hybridAnswer(question,history,controller.signal);
+    const candidate=await hybridAnswer(modelQuestion,history,controller.signal);
     if(controller.signal.aborted||interrupting)return;
     if(candidate){reply=candidate.reply;decorateReply(body,reply);betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='CLEA je završila odgovor. Provjeri važne tvrdnje.';document.getElementById('chat-ready').textContent='CLEA AI je spreman';return;}
    }
@@ -751,7 +751,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   }
   if(taskMode.value==='examples'&&globalThis.CLEA7ChatTools?.canHandle(studioQuestion)){if(CLEA7ChatTools.busy)return;return CLEA7ChatTools.run();}
   if(ownerPublicHost&&studioQuestion&&(taskMode.value==='web'||/^(?:pretraži|pretrazi|potraži|potrazi|search|look up)\b/i.test(studioQuestion)))return betaChat(studioQuestion,{webSearch:true});
-  if(ownerPublicHost&&studioQuestion&&(!active||!globalThis.CLEA7Workbench)&&hybridEligible(studioQuestion))return betaChat(studioQuestion);
+  if(ownerPublicHost&&studioQuestion&&hybridEligible(studioQuestion))return betaChat(studioQuestion);
   // Automatic offline fallback is not a permanent user preference. Recheck
   // the actual public service on the next request after a failed initial probe.
   if(ownerPublicHost&&(!active||!globalThis.CLEA7Workbench)&&studioQuestion&&!prefersOffline){
@@ -794,7 +794,8 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    const options={onDelta:(_delta,reply)=>{if(!interrupting)body.textContent=reply;},language:document.getElementById('chat-language').value};
    if(webCheck.checked)options.webQuery=webQuery.value.trim();
    if(action==='create'||action==='change'){await authorApplication(body,question,action);feedback.textContent='Stvarni BIL prijedlog je provjeren i čeka tvoj pregled.';return;}
-   const data=await client.ask(question,{...options,isolateHistory:action==='forum'});if(interrupting)return;decorateReply(body,data.reply);persist();spokenReply=data.reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();
+   if(ownerPublicHost&&action==='chat')client.restoreHistory(betaMemory.wire());
+   const data=await client.ask(question,{...options,isolateHistory:action==='forum'});if(interrupting)return;decorateReply(body,data.reply);if(ownerPublicHost&&action==='chat')betaMemory.add(question,data.reply,persistence.checked);else persist();spokenReply=data.reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();
    if(action==='forum'){
     const draft=CLEA7ForumAI.fromAnswer(data),label=document.createElement('p');label.textContent='AI NACRT ZA TECH · Nije objavljeno. Pregledaj prije korištenja.';
     const area=document.createElement('textarea');area.rows=8;area.maxLength=12000;area.value=draft.body;area.setAttribute('aria-label','Uredi AI nacrt za TECH');

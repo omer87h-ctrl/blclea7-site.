@@ -14,6 +14,12 @@ const store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,
  mem=brain.memory(session,local);mem.add('Žuti semafor','Naziv Aurora',true);
  for(let i=0;i<4;i++)mem.add('Druga tema '+i,'Drugi odgovor',true);
  assert.match(mem.recall('zuti semafor'),/Aurora/);
+ const context=brain.conversationContext('zuti semafor',mem);
+ assert.match(context.question,/Aurora/);
+ assert.equal(context.history.length,6);
+ assert.equal(mem.all().some(row=>row.content.includes('Previous context:')),false);
+ context.history[0].content='mutated';
+ assert.notEqual(mem.wire()[0].content,'mutated');
  const copy=mem.all();copy[0].content='corrupt';assert.equal(mem.all()[0].content,'Žuti semafor');
  const old=local.getItem(key);mem.add('Najnovije','Odgovor',true);local.setItem(key,old);
  assert.equal(brain.memory(session,local).all().at(-2).content,'Najnovije');

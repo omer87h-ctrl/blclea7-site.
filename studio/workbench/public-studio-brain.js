@@ -42,6 +42,9 @@ function classify(question,hasProject,lastIntent){
  if(lastIntent&&/^(?:\d+|jedan|dva|tri|cetiri|pet|sest|sedam|osam|devet|deset)\s+ekran/.test(w))return 'create';
  return null;
 }
+// One shared context for approved cloud and HP requests. The original
+// question stays in memory, not the augmented prompt.
+function conversationContext(question,mem){return {question:chatQuestion(question,mem),history:mem.wire()};}
 const specialized=x=>/\b(3d|ocr|sense|cv|igr[auie]|game|fizik\w*|physics|vektor\w*|vector|objekt\w*|mesh|scen\w*)\b/i.test(x);
-s.CLEA7PublicBrain=Object.freeze({memory,chatQuestion,toolPrompt,generateTools,classify,specialized,catalog});
+s.CLEA7PublicBrain=Object.freeze({memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);
