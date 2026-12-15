@@ -62,18 +62,77 @@ export function pilotStatus(row,previous,now){
  else if(attempts===1&&pending&&minute-current.minute<3){reason='previous_attempt_pending_or_interrupted';nextEligibleAt=new Date((current.minute+3)*60000).toISOString();}
  return {attemptsUsed:attempts,maxAttempts:2,estimatedUnitsReserved:used,resultSaved:!!previous,latestAttemptResultSaved:attempts>0&&!pending,canRun:reason==='available',reason,nextEligibleAt,resetAt};
 }
+export async function runPilotModels(env,onResult=()=>{}){
+ const messages=[{role:'system',content:'Answer only with the requested number.'},{role:'user',content:'There are 6 blue cups and 5 yellow cups. Two blue cups are removed. How many cups remain in total? Respond only with the number.'}];
+ return Promise.all(Object.values(MODELS).map(async model=>{
+     const start=Date.now();
+     try{
+      const value=await env.AI.run(model.id,{messages,max_tokens:256,temperature:0.1,stream:false});
+      let text=completed(value);
+      if(!text&&value?.status==='completed'&&Array.isArray(value.output))text=value.output.filter(x=>x.type==='message').flatMap(x=>x.content||[]).filter(x=>x.type==='output_text').map(x=>x.text||'').join('').trim();
+      // Native text without terminal metadata may prove a correct fixed
+      // smoke answer, but is not accepted as a general completed chat.
+      const answer=typeof text==='string'&&text?text:typeof value?.response==='string'?value.response.trim():null;
+      const result={model:model.name,answered:!!answer,correct:!!answer&&/^9[.!]?$/.test(answer.trim()),answer:answer?.slice(0,160)||null,completionVerified:!!text,seconds:Math.round((Date.now()-start)/100)/10};onResult(result);return result;
+     }catch(error){const result={model:model.name,answered:false,correct:false,error:'provider_failed',seconds:Math.round((Date.now()-start)/100)/10};onResult(result);return result;}
+    }));
+}
 export class Quota {
  constructor(ctx,env){this.ctx=ctx;this.env=env;}
+ async alarm(){
+  const sql=this.ctx.storage.sql;
+  const row=sql.exec('SELECT * FROM pilot_job WHERE id=1').toArray()[0];
+  if(!row||row.state==='done')return;
+  // Claim before any provider request. Replayed alarms never re-infer.
+  let results=JSON.parse(row.results);
+  if(row.state==='queued'){
+   sql.exec("UPDATE pilot_job SET state='running' WHERE id=1");
+   try{
+    await runPilotModels(this.env,result=>{
+     results=[...results.filter(r=>r.model!==result.model),result];
+     sql.exec('UPDATE pilot_job SET results=? WHERE id=1',JSON.stringify(results));
+    });
+   }catch{}
+  }
+  results=Object.values(MODELS).map(m=>results.find(r=>r.model===m.name)||{model:m.name,answered:false,correct:false,completionVerified:false,error:'inference_interrupted'});
+  const result={service:'CLEA Synthesis Hybrid',test:'live_inference',expected:'9',results,publicChatEnabled:false,attempt:row.attempt};
+  this.ctx.storage.transactionSync(()=>{
+   const passed=results.every(r=>r.correct===true&&r.completionVerified===true);
+   sql.exec('INSERT OR REPLACE INTO pilot_result VALUES (?,?,?,?)',row.day,row.attempt,JSON.stringify(result),passed?1:0);
+   sql.exec("UPDATE pilot_job SET state='done',results=? WHERE id=1",JSON.stringify(results));
+  });
+ }
  async fetch(request){
   const path=new URL(request.url).pathname;
   const now=Date.now(),day=Math.floor(now/86400000),minute=Math.floor(now/60000);
   const sql=this.ctx.storage.sql;
   sql.exec('CREATE TABLE IF NOT EXISTS budget (id INTEGER PRIMARY KEY, day INTEGER, minute INTEGER, used INTEGER, dailyCalls INTEGER, minuteCalls INTEGER)');
   sql.exec('CREATE TABLE IF NOT EXISTS pilot_result (day INTEGER PRIMARY KEY, attempt INTEGER, payload TEXT, passed INTEGER)');
+  sql.exec('CREATE TABLE IF NOT EXISTS pilot_job (id INTEGER PRIMARY KEY, day INTEGER, attempt INTEGER, state TEXT, results TEXT)');
+  if(path==='/start'&&request.method==='POST'){
+   return this.ctx.blockConcurrencyWhile(async()=>{
+    const job=sql.exec('SELECT * FROM pilot_job WHERE id=1').toArray()[0];
+    if(job&&job.state!=='done'){
+     // Do not create a competing reservation. Recover an abandoned alarm
+     // without repeating provider requests already marked as started.
+     if(await this.ctx.storage.getAlarm()===null&&job.state==='queued')await this.ctx.storage.setAlarm(Date.now()+100);
+     return reply({ok:false,reason:'test_pending'},429);
+    }
+    const reserved=await this.fetch(new Request('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:1500,smoke:true})}));
+    if(!reserved.ok)return reserved;
+    const r=await reserved.json();
+    sql.exec('INSERT OR REPLACE INTO pilot_job VALUES (1,?,?,?,?)',r.day,r.attempt,'queued','[]');
+    await this.ctx.storage.setAlarm(Date.now()+100);
+    return reply(r,202);
+   });
+  }
   if(path==='/status'&&request.method==='GET'){
    const row=sql.exec('SELECT * FROM budget WHERE id=1').toArray()[0];
    const previous=sql.exec('SELECT attempt,passed FROM pilot_result WHERE day=?',day).toArray()[0];
-   return reply(pilotStatus(row,previous,now));
+   const job=sql.exec('SELECT * FROM pilot_job WHERE id=1').toArray()[0];
+   const status=pilotStatus(row,previous,now);
+   if(job&&job.state!=='done')return reply({...status,canRun:false,reason:'test_'+job.state,jobState:job.state,resultsSoFar:JSON.parse(job.results)});
+   return reply(status);
   }
   if(path==='/result'&&request.method==='GET'){
    const row=sql.exec('SELECT payload FROM pilot_result WHERE day=?',day).toArray()[0];
@@ -131,39 +190,25 @@ export default {
    }catch{return reply({error:'pilot_status_or_result_unavailable'},503);}
   }
   if(pilot&&url.pathname===PREFIX+'test'&&url.hostname==='clea-synthesis-hybrid.omerhotovic87h.workers.dev'){
-   if(request.method==='GET')return new Response('<!doctype html><html lang="bs"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CLEA AI test</title><body><h1>CLEA Synthesis Hybrid</h1><p>Najviše dva ograničena testa dnevno, drugi samo ako prvi nije potvrđen. Samo unaprijed određeno pitanje, bez privatnih podataka. Troši dio raspoložive Workers AI kvote. Koristi samo uz Free plan.</p><p><a href="/api/clea-hybrid/test/status">Provjeri stanje i vrijeme sljedećeg pokušaja</a></p><p><a href="/api/clea-hybrid/test/result">Prikaži spremljeni rezultat bez potrošnje kvote</a></p><form method="post"><button type="submit">Pokreni AI test</button></form></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff'}});
+   if(request.method==='GET')return new Response('<!doctype html><html lang="bs"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CLEA AI test</title><body><h1>CLEA Synthesis Hybrid</h1><p>Najviše dva ograničena testa dnevno, drugi samo ako prvi nije potvrđen. Samo unaprijed određeno pitanje, bez privatnih podataka. Troši dio raspoložive Workers AI kvote. Koristi samo uz Free plan. Nakon pokretanja test se izvršava neovisno o ovoj stranici; rezultat provjeri na linku ispod.</p><p><a href="/api/clea-hybrid/test/status">Provjeri stanje i vrijeme sljedećeg pokušaja</a></p><p><a href="/api/clea-hybrid/test/result">Prikaži spremljeni rezultat bez potrošnje kvote</a></p><form method="post"><button type="submit">Pokreni AI test</button></form></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff'}});
    if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||request.headers.get('Sec-Fetch-Site')!=='same-origin')return reply({error:'test_requires_local_form'},403);
    if(!ready)return reply({error:'not_ready'},503);
    try{
     // Separate durable two-attempt cap. Fixed prompt; no caller input or tools.
     const quota=env.QUOTA.get(env.QUOTA.idFromName('clea-pilot-smoke-v1'));
-    const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:1500,smoke:true})});
+    const reserved=await quota.fetch('https://internal/start',{method:'POST'});
     if(!reserved.ok){
      const saved=await quota.fetch('https://internal/result',{method:'GET'});
-     if(saved.ok)return saved;
      const status=await quota.fetch('https://internal/status',{method:'GET'});
-     return reply({error:'daily_test_limit',...(status.ok?{status:await status.json()}:{}),message:'Nema spremljenog rezultata. Provjeri status pokušaja.'},429);
+     if(saved.ok&&status.ok){const info=await status.json();if(!info.jobState)return saved;return reply({test:info.jobState,status:info},202);}
+     if(saved.ok)return saved;
+     const info=status.ok?await status.json():null;
+     if(info?.jobState)return reply({test:info.jobState,status:info},202);
+     return reply({error:'daily_test_limit',...(info?{status:info}:{}),message:'Nema spremljenog rezultata. Provjeri status pokušaja.'},429);
     }
     const reservation=await reserved.json();
     if(!reservation.ok)return reply({error:'daily_test_limit'},429);
-    const messages=[{role:'system',content:'Answer only with the requested number.'},{role:'user',content:'There are 6 blue cups and 5 yellow cups. Two blue cups are removed. How many cups remain in total? Respond only with the number.'}];
-    const results=await Promise.all(Object.values(MODELS).map(async model=>{
-     const start=Date.now();
-     try{
-      const value=await env.AI.run(model.id,{messages,max_tokens:256,temperature:0.1,stream:false});
-      let text=completed(value);
-      if(!text&&value?.status==='completed'&&Array.isArray(value.output))text=value.output.filter(x=>x.type==='message').flatMap(x=>x.content||[]).filter(x=>x.type==='output_text').map(x=>x.text||'').join('').trim();
-      // Native text without terminal metadata may prove a correct fixed
-      // smoke answer, but is not accepted as a general completed chat.
-      const answer=typeof text==='string'&&text?text:typeof value?.response==='string'?value.response.trim():null;
-      return {model:model.name,answered:!!answer,correct:!!answer&&/^9[.!]?$/.test(answer.trim()),answer:answer?.slice(0,160)||null,completionVerified:!!text,seconds:Math.round((Date.now()-start)/100)/10};
-     }catch(error){return {model:model.name,answered:false,correct:false,error:'provider_failed',seconds:Math.round((Date.now()-start)/100)/10};}
-    }));
-    const result={service:'CLEA Synthesis Hybrid',test:'live_inference',expected:'9',results,publicChatEnabled:false,attempt:reservation.attempt};
-    try{
-     const saved=await quota.fetch('https://internal/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attempt:reservation.attempt,day:reservation.day,result})});
-     return reply({...result,resultSaved:saved.ok});
-    }catch{return reply({...result,resultSaved:false});}
+    return reply({service:'CLEA Synthesis Hybrid',test:'queued',attempt:reservation.attempt,statusUrl:PREFIX+'test/status',resultUrl:PREFIX+'test/result',publicChatEnabled:false},202);
    }catch{return reply({error:'pilot_test_failed'},503);}
   }
   if(pilot)return reply({error:'pilot_health_only'},403);
