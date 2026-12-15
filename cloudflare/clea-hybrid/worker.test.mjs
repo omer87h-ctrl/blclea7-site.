@@ -41,3 +41,11 @@ test('disabled binding and route confinement',async()=>{
 test('classify and reject malformed completion',()=>{
  assert.equal(route('Hello',[]),'fast');assert.equal(route('Nacrtaj šešir',[]),'creative');assert.equal(route(q,history),'deep');assert.equal(completed({response:'unknown'}),null);assert.equal(validate({...data,history:[]}).question,q);
 });
+
+test('workers.dev pilot exposes readiness only, never arbitrary inference',async()=>{
+ const f=fixture(),base='https://clea-synthesis-hybrid.example.workers.dev/api/clea-hybrid/';
+ const h=await worker.fetch(new Request(base+'health'),f.env);
+ assert.equal(h.status,200);assert.equal((await h.json()).inferenceEnabled,false);
+ const p=await worker.fetch(new Request(base+'chat',{method:'POST',body:JSON.stringify(data)}),f.env);
+ assert.equal(p.status,403);assert.equal(f.calls.length,0);
+});
