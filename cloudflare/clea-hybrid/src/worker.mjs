@@ -73,10 +73,14 @@ export class Quota {
 export default {
  async fetch(request,env){
   const url=new URL(request.url);
-  // Do not proxy other site routes or allow a public workers.dev endpoint.
-  if(url.origin!==ORIGIN||!url.pathname.startsWith(PREFIX))return reply({error:'not_found'},404);
+  // The isolated workers.dev pilot permits readiness checks only.
+  // Keep arbitrary inference disabled there until the intended origin and
+  // anti-abuse controls have been verified. No existing domain DNS changes.
+  const pilot=url.protocol==='https:'&&/^clea-synthesis-hybrid\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname)&&!url.port;
+  if((url.origin!==ORIGIN&&!pilot)||!url.pathname.startsWith(PREFIX))return reply({error:'not_found'},404);
   const ready=env.CLEA_HYBRID_ENABLED==='1'&&!!env.AI&&!!env.QUOTA;
-  if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true},ready?200:503);
+  if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,...(pilot?{pilot:true,inferenceEnabled:false}:{})},ready?200:503);
+  if(pilot)return reply({error:'pilot_health_only'},403);
   if(url.pathname!==PREFIX+'chat'||request.method!=='POST')return reply({error:'not_found'},404);
   if(!ready)return reply({fallback:true},503);
   if(request.headers.get('Origin')!==ORIGIN||request.headers.get('Sec-Fetch-Site')!=='same-origin'||!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))return reply({fallback:true},403);
