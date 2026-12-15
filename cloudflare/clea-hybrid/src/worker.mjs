@@ -54,7 +54,7 @@ export class Quota {
  constructor(ctx,env){this.ctx=ctx;this.env=env;}
  async fetch(request){
   if(request.method!=='POST')return reply({ok:false},405);
-  const {units}=await request.json();
+  const {units,smoke}=await request.json();
   if(!Number.isInteger(units)||units<1||units>1500)return reply({ok:false},400);
   const now=Date.now(),day=Math.floor(now/86400000),minute=Math.floor(now/60000);
   const sql=this.ctx.storage.sql;
@@ -63,7 +63,7 @@ export class Quota {
    let row=sql.exec('SELECT * FROM budget WHERE id=1').toArray()[0];
    if(!row||row.day!==day)row={day,minute,used:0,dailyCalls:0,minuteCalls:0};
    if(row.minute!==minute){row.minute=minute;row.minuteCalls=0;}
-   if(row.used+units>DAILY||row.dailyCalls>=60||row.minuteCalls>=4)return false;
+   if(row.used+units>DAILY||row.dailyCalls>=(smoke===true?1:60)||row.minuteCalls>=4)return false;
    sql.exec('INSERT OR REPLACE INTO budget VALUES (1,?,?,?,?,?)',day,minute,row.used+units,row.dailyCalls+1,row.minuteCalls+1);
    return true;
   });
@@ -80,6 +80,31 @@ export default {
   if((url.origin!==ORIGIN&&!pilot)||!url.pathname.startsWith(PREFIX))return reply({error:'not_found'},404);
   const ready=env.CLEA_HYBRID_ENABLED==='1'&&!!env.AI&&!!env.QUOTA;
   if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,...(pilot?{pilot:true,inferenceEnabled:false}:{})},ready?200:503);
+  if(pilot&&url.pathname===PREFIX+'test'&&url.hostname==='clea-synthesis-hybrid.omerhotovic87h.workers.dev'){
+   if(request.method==='GET')return new Response('<!doctype html><html lang="bs"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CLEA AI test</title><body><h1>CLEA Synthesis Hybrid</h1><p>Jedan ograničen stvarni test tri modela dnevno. Samo unaprijed određeno pitanje, bez privatnih podataka. Troši dio raspoložive Workers AI kvote. Koristi samo uz Free plan.</p><form method="post"><button type="submit">Pokreni AI test</button></form></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff'}});
+   if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||request.headers.get('Sec-Fetch-Site')!=='same-origin')return reply({error:'test_requires_local_form'},403);
+   if(!ready)return reply({error:'not_ready'},503);
+   try{
+    // Separate durable one-run/day cap. Fixed prompt; no caller input or tools.
+    const quota=env.QUOTA.get(env.QUOTA.idFromName('clea-pilot-smoke-v1'));
+    const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:1500,smoke:true})});
+    if(!reserved.ok||!(await reserved.json()).ok)return reply({error:'daily_test_limit'},429);
+    const messages=[{role:'system',content:'Answer only with the requested number.'},{role:'user',content:'There are 6 blue cups and 5 yellow cups. Two blue cups are removed. How many cups remain in total? Respond only with the number.'}];
+    const results=await Promise.all(Object.values(MODELS).map(async model=>{
+     const start=Date.now();
+     try{
+      const value=await env.AI.run(model.id,{messages,max_tokens:256,temperature:0.1,stream:false});
+      let text=completed(value);
+      if(!text&&value?.status==='completed'&&Array.isArray(value.output))text=value.output.filter(x=>x.type==='message').flatMap(x=>x.content||[]).filter(x=>x.type==='output_text').map(x=>x.text||'').join('').trim();
+      // Native text without terminal metadata may prove a correct fixed
+      // smoke answer, but is not accepted as a general completed chat.
+      const answer=typeof text==='string'&&text?text:typeof value?.response==='string'?value.response.trim():null;
+      return {model:model.name,answered:!!answer,correct:!!answer&&/^9[.!]?$/.test(answer.trim()),answer:answer?.slice(0,160)||null,completionVerified:!!text,seconds:Math.round((Date.now()-start)/100)/10};
+     }catch(error){return {model:model.name,answered:false,correct:false,error:'provider_failed',seconds:Math.round((Date.now()-start)/100)/10};}
+    }));
+    return reply({service:'CLEA Synthesis Hybrid',test:'live_inference',expected:'9',results,publicChatEnabled:false});
+   }catch{return reply({error:'pilot_test_failed'},503);}
+  }
   if(pilot)return reply({error:'pilot_health_only'},403);
   if(url.pathname!==PREFIX+'chat'||request.method!=='POST')return reply({error:'not_found'},404);
   if(!ready)return reply({fallback:true},503);
