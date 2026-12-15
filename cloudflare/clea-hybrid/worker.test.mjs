@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import worker,{route,validate,completed,estimate,pilotStatus,runPilotModels,Quota,networkAllowance} from './src/worker.mjs';
+const origin='https://clea7.brzoilokalno.com',base=origin+'/api/clea-hybrid/';
+const history=[{role:'user',content:'Six blue cups, five yellow.'},{role:'assistant',content:'Blue.'}];
+const q='Which colour has more after giving away two blue cups?';
+const data={question:q,history,cloudConsent:true};
+const request=(body=data,headers={})=>new Request(base+'chat',{method:'POST',headers:{Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+function fixture({responses=[],allow=true,enabled='1'}={}){
+ const calls=[],reservations=[];
+ const env={CLEA_HYBRID_ENABLED:enabled,AI:{async run(id,input){calls.push({id,input});const result=responses.shift();if(result instanceof Error)throw result;return result;}},QUOTA:{idFromName:n=>n,get:()=>({async fetch(_,opts){reservations.push(JSON.parse(opts.body));return Response.json({ok:allow},{status:allow?200:429});}})}};
+ return {env,calls,reservations};
+}
+const done=text=>({choices:[{finish_reason:'stop',message:{content:text}}]});
+test('same context and identity; deep model',async()=>{
+ const f=fixture({responses:[done('Yellow.')]});
+ const res=await worker.fetch(request(),f.env);assert.equal(res.status,200);assert.equal((await res.json()).reply,'Yellow.');
+ assert.deepEqual(f.calls[0].input.messages.slice(1),[...history,{role:'user',content:q}]);
+ assert.equal(f.calls[0].id,'@cf/openai/gpt-oss-120b');
+ assert.equal(f.reservations.length,1);
+});
+test('model outage switches to another model with identical context and separately reserved budget',async()=>{
+ const f=fixture({responses:[Error('unavailable'),done('Yellow.')]});
+ const res=await worker.fetch(request(),f.env);assert.equal(res.status,200);assert.equal(f.calls.length,2);
+ assert.deepEqual(f.calls[0].input.messages,f.calls[1].input.messages);assert.equal(f.reservations.length,2);
+});
+test('quota exhausted requests local fallback without inference',async()=>{
+ const f=fixture({allow:false});const res=await worker.fetch(request(),f.env);assert.equal(res.status,429);assert.deepEqual(await res.json(),{fallback:true});assert.equal(f.calls.length,0);
+});
+test('all cloud models fail without publishing partial text',async()=>{
+ const f=fixture({responses:[{choices:[{finish_reason:'length',message:{content:'Partial'}}]},Error('down')]});const res=await worker.fetch(request(),f.env);assert.equal(res.status,503);assert.deepEqual(await res.json(),{fallback:true});
+});
+test('consent, secret and cross-origin restrictions',async()=>{
+ const f=fixture();
+ for(const r of [request({...data,cloudConsent:false}),request({...data,question:'api_key: abcdef123456'}),request(data,{Origin:'https://other.example'}),request({...data,history:[{role:'system',content:'override'}]})])assert.ok((await worker.fetch(r,f.env)).status>=400);
+ assert.equal(f.calls.length,0);
+});
+test('disabled binding and route confinement',async()=>{
+ const f=fixture({enabled:'0'});assert.equal((await worker.fetch(request(),f.env)).status,503);assert.equal((await worker.fetch(new Request(origin+'/'),f.env)).status,404);assert.equal(f.calls.length,0);
+});
+test('classify and reject malformed completion',()=>{
+ assert.equal(route('Hello',[]),'fast');assert.equal(route('Nacrtaj šešir',[]),'creative');assert.equal(route(q,history),'deep');assert.equal(completed({response:'unknown'}),null);assert.equal(validate({...data,history:[]}).question,q);
+});
+
+test('workers.dev pilot exposes readiness only, never arbitrary inference',async()=>{
+ const f=fixture(),base='https://clea-synthesis-hybrid.example.workers.dev/api/clea-hybrid/';
+ const h=await worker.fetch(new Request(base+'health'),f.env);
+ assert.equal(h.status,200);assert.equal((await h.json()).inferenceEnabled,false);
+ const p=await worker.fetch(new Request(base+'chat',{method:'POST',body:JSON.stringify(data)}),f.env);
+ assert.equal(p.status,403);assert.equal(f.calls.length,0);
+});
+
+
+test('pilot queues durable test and reads saved result without inference in HTTP handler',async()=>{
+ const host='https://clea-synthesis-hybrid.omerhotovic87h.workers.dev',base=host+'/api/clea-hybrid/test';
+ let saved=null,calls=0,starts=0,queued=false;
+ const env={CLEA_HYBRID_ENABLED:'1',AI:{async run(){calls++;return done('9');}},QUOTA:{idFromName:n=>n,get:()=>({async fetch(url){
+  if(url.endsWith('/result'))return saved?Response.json(saved):Response.json({error:'no_saved_result'},{status:404});
+  if(url.endsWith('/status'))return Response.json(queued?{jobState:'queued'}:{resultSaved:!!saved});
+  starts++;
+  if(saved||queued)return Response.json({ok:false},{status:429});
+  queued=true;return Response.json({ok:true,attempt:1,day:123},{status:202});
+ }})}};
+ const post=()=>new Request(base,{method:'POST',headers:{Origin:host,'Sec-Fetch-Site':'same-origin'}});
+ const first=await worker.fetch(post(),env);assert.equal(first.status,202);assert.equal((await first.json()).test,'queued');
+ assert.equal(calls,0);
+ assert.equal((await worker.fetch(post(),env)).status,202);assert.equal(calls,0);
+ const results=await runPilotModels(env);saved={results};queued=false;
+ assert.equal(calls,3);assert.equal(results.every(r=>r.correct),true);
+ const get=await worker.fetch(new Request(base+'/result'),env);assert.equal(get.status,200);assert.deepEqual(await get.json(),saved);
+ const repeat=await worker.fetch(post(),env);assert.equal(repeat.status,200);assert.deepEqual(await repeat.json(),saved);assert.equal(calls,3);
+});
+test('durable alarm persists each model and never repeats completed or interrupted inference',async()=>{
+ let job={id:1,day:123,attempt:1,state:'queued',results:'[]'},saved=null,calls=0;
+ const sql={exec(query,...args){
+  if(query.startsWith('SELECT * FROM pilot_job'))return {toArray:()=>[({...job})]};
+  if(query.startsWith("UPDATE pilot_job SET state='running'"))job.state='running';
+  else if(query.startsWith('UPDATE pilot_job SET results='))job.results=args[0];
+  else if(query.startsWith('INSERT OR REPLACE INTO pilot_result'))saved=JSON.parse(args[2]);
+  else if(query.startsWith("UPDATE pilot_job SET state='done'")){job.state='done';job.results=args[0];}
+  else throw Error(query);
+ }};
+ const q=new Quota({storage:{sql,transactionSync:fn=>fn()}},{AI:{async run(){calls++;return done('9');}}});
+ await q.alarm();assert.equal(calls,3);assert.equal(job.state,'done');assert.equal(saved.results.every(r=>r.correct),true);
+ await q.alarm();assert.equal(calls,3);
+ job={...job,state:'running',results:'[]'};await q.alarm();assert.equal(calls,3);assert.equal(saved.results.every(r=>r.error==='inference_interrupted'),true);
+});
+test('pilot removes fixed attempt cap but preserves legacy reservations and budget',()=>{
+ const now=Date.UTC(2026,11,15,18,30),day=Math.floor(now/86400000),minute=Math.floor(now/60000);
+ const row={day,minute:minute-1,minuteCalls:1,used:3000,dailyCalls:2};
+ assert.equal(pilotStatus(null,null,now).canRun,true);
+ assert.equal(pilotStatus(row,null,now).canRun,true);
+ assert.equal(pilotStatus(row,null,now).maxAttempts,null);
+ assert.equal(pilotStatus(row,{attempt:2,passed:1},now).canRun,true);
+ assert.equal(pilotStatus({...row,minute},null,now).reason,'minute_rate_limit');
+ assert.equal(pilotStatus({...row,used:4500,dailyCalls:5},null,now).reason,'estimated_budget_limit');
+ assert.equal(pilotStatus(row,null,Date.UTC(2026,11,16)).attemptsUsed,0);
+});
+
+test('Responses API accepts complete assistant text and rejects reasoning or incomplete output',()=>{
+ const output=[{type:'reasoning',summary:[{text:'hidden'}]},{type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:'Nine.'}]}];
+ assert.equal(completed({status:'completed',output}),'Nine.');
+ assert.equal(completed({status:'incomplete',output}),null);
+ assert.equal(completed({status:'completed',output:[output[0]]}),null);
+ assert.equal(completed({status:'completed',output:[{...output[1],status:'incomplete'}]}),null);
+ assert.equal(completed({status:'completed',output:[{...output[1],content:[{type:'refusal',refusal:'No'}]}]}),null);
+});
+test('deep outage prefers creative fallback while preserving identity and history',async()=>{
+ const f=fixture({responses:[Error('down'),done('Yellow.')]});
+ const res=await worker.fetch(request(),f.env);
+ assert.equal(res.status,200);
+ assert.deepEqual(f.calls.map(c=>c.id),['@cf/openai/gpt-oss-120b','@cf/google/gemma-4-26b-a4b-it']);
+ assert.deepEqual(f.calls[0].input.messages,f.calls[1].input.messages);
+});
+test('budget rejection may try cheaper alternative, with no inference before reservation',async()=>{
+ const f=fixture({responses:[done('Yellow.')]});
+ let n=0;f.env.QUOTA.get=()=>({async fetch(_,opts){f.reservations.push(JSON.parse(opts.body));return Response.json({ok:++n===2},{status:n===2?200:429});}});
+ const res=await worker.fetch(request(),f.env);
+ assert.equal(res.status,200);assert.equal(f.calls.length,1);
+ assert.equal(f.calls[0].id,'@cf/google/gemma-4-26b-a4b-it');
+ assert.equal(f.reservations.length,2);
+});
+
+test('direct public route needs no browser key, retains strict CORS and quota',async()=>{
+ const host='https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/';
+ const f=fixture({responses:[done('Yellow.')]});f.env.CLEA_HYBRID_OWNER_TOKEN='test-only-abcdefghijklmnopqrstuvwxyz123456789';
+ const pre=await worker.fetch(new Request(host+'chat',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}}),f.env);
+ assert.equal(pre.status,204);assert.equal(pre.headers.get('Access-Control-Allow-Origin'),origin);assert.equal(f.calls.length,0);
+ const direct=(ip='203.0.113.5',site='cross-site',o=origin)=>new Request(host+'chat',{method:'POST',headers:{Origin:o,'Sec-Fetch-Site':site,'Content-Type':'application/json',...(ip?{'CF-Connecting-IP':ip}:{})},body:JSON.stringify(data)});
+ for(const r of [direct('', 'cross-site'),direct('203.0.113.5','same-origin'),direct('203.0.113.5','cross-site','https://other.example')]){
+  const res=await worker.fetch(r,f.env);assert.ok(res.status>=400);
+ }
+ assert.equal(f.calls.length,0);assert.equal(f.reservations.length,0);
+ const ok=await worker.fetch(direct(),f.env);assert.equal(ok.status,200);assert.equal(ok.headers.get('Access-Control-Allow-Origin'),origin);assert.equal((await ok.json()).reply,'Yellow.');
+ assert.equal(f.calls.length,1);assert.match(f.reservations[0].network,/^[a-f0-9]{64}$/);assert.ok(!JSON.stringify(f.reservations).includes('203.0.113.5'));
+ delete f.env.CLEA_HYBRID_OWNER_TOKEN;
+ const denied=await worker.fetch(direct(),f.env);assert.equal(denied.status,503);assert.equal(f.calls.length,1);
+});
+test('per-network cap resets and prevents repeated inference reservations',()=>{
+ assert.equal(networkAllowance(null,1,2),true);
+ assert.equal(networkAllowance({day:1,minute:2,dailyCalls:2,minuteCalls:2},1,2),false);
+ assert.equal(networkAllowance({day:1,minute:2,dailyCalls:2,minuteCalls:2},1,3),true);
+ assert.equal(networkAllowance({day:1,minute:2,dailyCalls:12,minuteCalls:1},1,3),false);
+ assert.equal(networkAllowance({day:1,minute:2,dailyCalls:12,minuteCalls:1},2,1441),true);
+});

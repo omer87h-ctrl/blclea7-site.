@@ -14,6 +14,12 @@ const store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,
  mem=brain.memory(session,local);mem.add('Žuti semafor','Naziv Aurora',true);
  for(let i=0;i<4;i++)mem.add('Druga tema '+i,'Drugi odgovor',true);
  assert.match(mem.recall('zuti semafor'),/Aurora/);
+ const context=brain.conversationContext('zuti semafor',mem);
+ assert.match(context.question,/Aurora/);
+ assert.equal(context.history.length,6);
+ assert.equal(mem.all().some(row=>row.content.includes('Previous context:')),false);
+ context.history[0].content='mutated';
+ assert.notEqual(mem.wire()[0].content,'mutated');
  const copy=mem.all();copy[0].content='corrupt';assert.equal(mem.all()[0].content,'Žuti semafor');
  const old=local.getItem(key);mem.add('Najnovije','Odgovor',true);local.setItem(key,old);
  assert.equal(brain.memory(session,local).all().at(-2).content,'Najnovije');
@@ -35,5 +41,12 @@ const store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,
  const state={bilScreen:'home',bilValues:{amount:0},bilViews:[],bilMotion:[]};
  const result=await globalThis.CLEA7BILRuntime.execute(compiled.ir,'increment',state);
  assert.equal(result.state.bilValues.amount,1);assert.equal(result.state.bilScreen,'details');assert.equal(state.bilValues.amount,0);
+ const edited=tools.emit({format:tools.FORMAT,operations:[{tool:'bil.replace',kind:'handler',target:'increment',source:'on increment { amount = amount + 2; open details }'}]},{source:converted.source});
+ const updated=globalThis.CLEA7BIL.compile(edited.source);
+ assert.equal(updated.ir.ui.screens.length,2);
+ const next=await globalThis.CLEA7BILRuntime.execute(updated.ir,'increment',state);
+ assert.equal(next.state.bilValues.amount,2);assert.equal(next.state.bilScreen,'details');assert.equal(state.bilValues.amount,0);
+ assert.throws(()=>tools.emit({format:tools.FORMAT,operations:[{tool:'bil.replace',kind:'handler',target:'increment',source:'on other { amount = amount + 2 }'}]},{source:converted.source}));
+
  console.log('Public CLEA Brain memory, registry, compiler and Runtime passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
