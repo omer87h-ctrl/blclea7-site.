@@ -96,3 +96,27 @@ test('pilot removes fixed attempt cap but preserves legacy reservations and budg
  assert.equal(pilotStatus({...row,used:4500,dailyCalls:5},null,now).reason,'estimated_budget_limit');
  assert.equal(pilotStatus(row,null,Date.UTC(2026,11,16)).attemptsUsed,0);
 });
+
+test('Responses API accepts complete assistant text and rejects reasoning or incomplete output',()=>{
+ const output=[{type:'reasoning',summary:[{text:'hidden'}]},{type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:'Nine.'}]}];
+ assert.equal(completed({status:'completed',output}),'Nine.');
+ assert.equal(completed({status:'incomplete',output}),null);
+ assert.equal(completed({status:'completed',output:[output[0]]}),null);
+ assert.equal(completed({status:'completed',output:[{...output[1],status:'incomplete'}]}),null);
+ assert.equal(completed({status:'completed',output:[{...output[1],content:[{type:'refusal',refusal:'No'}]}]}),null);
+});
+test('deep outage prefers creative fallback while preserving identity and history',async()=>{
+ const f=fixture({responses:[Error('down'),done('Yellow.')]});
+ const res=await worker.fetch(request(),f.env);
+ assert.equal(res.status,200);
+ assert.deepEqual(f.calls.map(c=>c.id),['@cf/openai/gpt-oss-120b','@cf/google/gemma-4-26b-a4b-it']);
+ assert.deepEqual(f.calls[0].input.messages,f.calls[1].input.messages);
+});
+test('budget rejection may try cheaper alternative, with no inference before reservation',async()=>{
+ const f=fixture({responses:[done('Yellow.')]});
+ let n=0;f.env.QUOTA.get=()=>({async fetch(_,opts){f.reservations.push(JSON.parse(opts.body));return Response.json({ok:++n===2},{status:n===2?200:429});}});
+ const res=await worker.fetch(request(),f.env);
+ assert.equal(res.status,200);assert.equal(f.calls.length,1);
+ assert.equal(f.calls[0].id,'@cf/google/gemma-4-26b-a4b-it');
+ assert.equal(f.reservations.length,2);
+});

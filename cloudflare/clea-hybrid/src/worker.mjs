@@ -35,6 +35,16 @@ export function validate(data){
  return {question:q.trim(),history:h};
 }
 export function completed(value){
+ // Responses API: accept only a terminal, complete assistant message.
+ // Never expose reasoning, tool calls or incomplete/refused content as chat.
+ if(value?.status==='completed'&&Array.isArray(value.output)){
+  const messages=value.output.filter(item=>item?.type==='message'&&item.role==='assistant');
+  if(!messages.length||messages.some(item=>item.status&&item.status!=='completed'))return null;
+  const content=messages.flatMap(item=>Array.isArray(item.content)?item.content:[]);
+  if(content.some(part=>part?.type==='refusal'))return null;
+  const text=content.filter(part=>part?.type==='output_text'&&typeof part.text==='string').map(part=>part.text).join('\n').trim();
+  return text&&text.length<=12000?text:null;
+ }
  const choice=value?.choices?.[0];
  if(choice){
   if(choice.finish_reason!=='stop'||typeof choice.message?.content!=='string')return null;
@@ -69,7 +79,7 @@ export async function runPilotModels(env,onResult=()=>{}){
      try{
       const value=await env.AI.run(model.id,{messages,max_tokens:256,temperature:0.1,stream:false});
       let text=completed(value);
-      if(!text&&value?.status==='completed'&&Array.isArray(value.output))text=value.output.filter(x=>x.type==='message').flatMap(x=>x.content||[]).filter(x=>x.type==='output_text').map(x=>x.text||'').join('').trim();
+      // Use the same verified completion parser as regular chat.
       // Native text without terminal metadata may prove a correct fixed
       // smoke answer, but is not accepted as a general completed chat.
       const answer=typeof text==='string'&&text?text:typeof value?.response==='string'?value.response.trim():null;
@@ -226,11 +236,15 @@ export default {
    const quota=env.QUOTA.get(env.QUOTA.idFromName('clea-hybrid-global-v1'));
    // Same conversation and identity for each alternative. Never publish
    // partial text; every attempted inference gets its own reservation.
-   for(const selected of [mode,mode==='fast'?'creative':'fast']){
+   // Avoid using the potentially slow Flash model as the universal fallback.
+   // Two attempts maximum; preserve the same conversation across providers.
+   let budgetDenied=false,attempted=false;
+   for(const selected of [mode,mode==='deep'?'creative':'deep']){
     const model=MODELS[selected];
     const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:estimate(model,messages)})});
-    if(!reserved.ok||!(await reserved.json()).ok)return reply({fallback:true},429);
+    if(!reserved.ok||!(await reserved.json()).ok){budgetDenied=true;continue;}
     if(request.signal.aborted)return reply({fallback:true},503);
+    attempted=true;
     try{
      const input={messages,max_tokens:MAX_OUTPUT,temperature:0.3,stream:false};
      if(selected==='deep')input.reasoning_effort='low';
@@ -239,7 +253,7 @@ export default {
      if(text)return reply({reply:text,model:model.name,source:'CLEA Hybrid · Cloudflare'});
     }catch{}
    }
-   return reply({fallback:true},503);
+   return reply({fallback:true},budgetDenied&&!attempted?429:503);
   }catch{return reply({fallback:true},503);}
  }
 };
