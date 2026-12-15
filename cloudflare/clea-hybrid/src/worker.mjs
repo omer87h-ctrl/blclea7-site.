@@ -51,6 +51,17 @@ export function estimate(model,messages){
  // Conservative reservation, not a provider-measured token count.
  return Math.ceil(1.5*((bytes+512)*model.input+MAX_OUTPUT*model.output)+5);
 }
+export function pilotStatus(row,previous,now){
+ const day=Math.floor(now/86400000),minute=Math.floor(now/60000);
+ const current=row?.day===day?row:null,attempts=current?.dailyCalls??0,used=current?.used??0;
+ const resetAt=new Date((day+1)*86400000).toISOString();
+ const pending=attempts>0&&previous?.attempt!==attempts;
+ let reason='available',nextEligibleAt=null;
+ if(previous?.passed===1){reason='passed';nextEligibleAt=resetAt;}
+ else if(attempts>=2||used+1500>3000){reason=pending?'attempts_exhausted_result_missing':'daily_limit';nextEligibleAt=resetAt;}
+ else if(attempts===1&&pending&&minute-current.minute<3){reason='previous_attempt_pending_or_interrupted';nextEligibleAt=new Date((current.minute+3)*60000).toISOString();}
+ return {attemptsUsed:attempts,maxAttempts:2,estimatedUnitsReserved:used,resultSaved:!!previous,latestAttemptResultSaved:attempts>0&&!pending,canRun:reason==='available',reason,nextEligibleAt,resetAt};
+}
 export class Quota {
  constructor(ctx,env){this.ctx=ctx;this.env=env;}
  async fetch(request){
@@ -59,6 +70,11 @@ export class Quota {
   const sql=this.ctx.storage.sql;
   sql.exec('CREATE TABLE IF NOT EXISTS budget (id INTEGER PRIMARY KEY, day INTEGER, minute INTEGER, used INTEGER, dailyCalls INTEGER, minuteCalls INTEGER)');
   sql.exec('CREATE TABLE IF NOT EXISTS pilot_result (day INTEGER PRIMARY KEY, attempt INTEGER, payload TEXT, passed INTEGER)');
+  if(path==='/status'&&request.method==='GET'){
+   const row=sql.exec('SELECT * FROM budget WHERE id=1').toArray()[0];
+   const previous=sql.exec('SELECT attempt,passed FROM pilot_result WHERE day=?',day).toArray()[0];
+   return reply(pilotStatus(row,previous,now));
+  }
   if(path==='/result'&&request.method==='GET'){
    const row=sql.exec('SELECT payload FROM pilot_result WHERE day=?',day).toArray()[0];
    return row?reply(JSON.parse(row.payload)):reply({error:'no_saved_result'},404);
@@ -108,14 +124,14 @@ export default {
   if((url.origin!==ORIGIN&&!pilot)||!url.pathname.startsWith(PREFIX))return reply({error:'not_found'},404);
   const ready=env.CLEA_HYBRID_ENABLED==='1'&&!!env.AI&&!!env.QUOTA;
   if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,...(pilot?{pilot:true,inferenceEnabled:false}:{})},ready?200:503);
-  if(pilot&&url.pathname===PREFIX+'test/result'&&url.hostname==='clea-synthesis-hybrid.omerhotovic87h.workers.dev'&&request.method==='GET'){
+  if(pilot&&[PREFIX+'test/result',PREFIX+'test/status'].includes(url.pathname)&&url.hostname==='clea-synthesis-hybrid.omerhotovic87h.workers.dev'&&request.method==='GET'){
    if(!ready)return reply({error:'not_ready'},503);
    try{
-    return await env.QUOTA.get(env.QUOTA.idFromName('clea-pilot-smoke-v1')).fetch('https://internal/result',{method:'GET'});
-   }catch{return reply({error:'pilot_result_unavailable'},503);}
+    return await env.QUOTA.get(env.QUOTA.idFromName('clea-pilot-smoke-v1')).fetch(url.pathname.endsWith('/status')?'https://internal/status':'https://internal/result',{method:'GET'});
+   }catch{return reply({error:'pilot_status_or_result_unavailable'},503);}
   }
   if(pilot&&url.pathname===PREFIX+'test'&&url.hostname==='clea-synthesis-hybrid.omerhotovic87h.workers.dev'){
-   if(request.method==='GET')return new Response('<!doctype html><html lang="bs"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CLEA AI test</title><body><h1>CLEA Synthesis Hybrid</h1><p>Najviše dva ograničena testa dnevno, drugi samo ako prvi nije potvrđen. Samo unaprijed određeno pitanje, bez privatnih podataka. Troši dio raspoložive Workers AI kvote. Koristi samo uz Free plan.</p><p><a href="test/result">Prikaži spremljeni rezultat bez potrošnje kvote</a></p><form method="post"><button type="submit">Pokreni AI test</button></form></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff'}});
+   if(request.method==='GET')return new Response('<!doctype html><html lang="bs"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CLEA AI test</title><body><h1>CLEA Synthesis Hybrid</h1><p>Najviše dva ograničena testa dnevno, drugi samo ako prvi nije potvrđen. Samo unaprijed određeno pitanje, bez privatnih podataka. Troši dio raspoložive Workers AI kvote. Koristi samo uz Free plan.</p><p><a href="/api/clea-hybrid/test/status">Provjeri stanje i vrijeme sljedećeg pokušaja</a></p><p><a href="/api/clea-hybrid/test/result">Prikaži spremljeni rezultat bez potrošnje kvote</a></p><form method="post"><button type="submit">Pokreni AI test</button></form></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff'}});
    if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||request.headers.get('Sec-Fetch-Site')!=='same-origin')return reply({error:'test_requires_local_form'},403);
    if(!ready)return reply({error:'not_ready'},503);
    try{
@@ -125,7 +141,8 @@ export default {
     if(!reserved.ok){
      const saved=await quota.fetch('https://internal/result',{method:'GET'});
      if(saved.ok)return saved;
-     return reply({error:'daily_test_limit',message:'Nema spremljenog rezultata; prethodni test je u toku ili je dnevni limit dostignut.'},429);
+     const status=await quota.fetch('https://internal/status',{method:'GET'});
+     return reply({error:'daily_test_limit',...(status.ok?{status:await status.json()}:{}),message:'Nema spremljenog rezultata. Provjeri status pokušaja.'},429);
     }
     const reservation=await reserved.json();
     if(!reservation.ok)return reply({error:'daily_test_limit'},429);
