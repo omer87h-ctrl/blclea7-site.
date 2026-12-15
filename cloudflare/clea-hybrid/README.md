@@ -8,4 +8,8 @@ The budget is global, 7500 estimated daily Neurons, maximum 60 attempted calls d
 
 Browser uses one conversation history, opt-in cloud reasoning for plain chat and original HP gateway for web, facts, tools and creation. On cloud failure, same context is passed to HP. Existing creation/execution is unchanged in this pilot. Cloud Studio candidate integration requires a separately authenticated Worker-to-HP trust design, or verified browser-mediated plan validation. Do not claim cloud vision, voice, FLUX, Gemini, or semantic parity with local models yet. No cloud inference is attempted by CI: tests use mocked bindings. Actual model quality and runtime availability require real testing.
 
-Disable immediately by setting CLEA_HYBRID_ENABLED=0 or removing this Worker route. Existing HP and browser assistance are unchanged. 
+Disable immediately by setting CLEA_HYBRID_ENABLED=0 or removing this Worker route. Existing HP and browser assistance are unchanged.
+
+## Git-connected deployment check
+
+Production branch for this isolated Worker is `work/clea-cloudflare-hybrid-20261214`. Root directory is `cloudflare/clea-hybrid`, with no build command and deploy command `npx wrangler deploy`. A successful build must report the selected branch, the AI and QUOTA bindings, and the intended route. The health endpoint is `https://clea7.brzoilokalno.com/api/clea-hybrid/health`. A placeholder Worker version is not evidence that real model inference works. If the target zone is missing from the Cloudflare account, stop and resolve the zone ownership/routing without changing STORE or the main site's DNS.
