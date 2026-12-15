@@ -547,21 +547,18 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  controls.append(webLabel,webQuery,webNote);
  const hybridLabel=node('label'),hybridConsent=node('input');hybridConsent.type='checkbox';hybridConsent.id='clea-hybrid-consent';
  hybridLabel.append(hybridConsent,document.createTextNode(' Dozvoli dodatno cloud zaključivanje. Poruka i odabrani kontekst mogu se obraditi na Cloudflare AI. Bez slanja povjerljivih podataka. CLEA nastavlja lokalno kada cloud nije dostupan.'));
- const hybridToken=node('input');hybridToken.type='password';hybridToken.autocomplete='off';hybridToken.maxLength=128;hybridToken.id='clea-hybrid-owner-token';hybridToken.placeholder='Privatni pristupni ključ';hybridToken.setAttribute('aria-label','Privatni CLEA cloud ključ');hybridToken.hidden=true;
- const hybridKeyValid=()=>/^[A-Za-z0-9_-]{32,128}$/.test(hybridToken.value);
- hybridConsent.addEventListener('change',()=>{hybridToken.hidden=!hybridConsent.checked;if(!hybridConsent.checked)hybridToken.value='';});
- if(ownerPublicHost)controls.append(hybridLabel,hybridToken,node('small','Cloud proba koristi privatni vlasnički ključ samo u ovoj otvorenoj stranici; bez ključa postojeći CLEA servis ostaje dostupan.'));
+ if(ownerPublicHost)controls.append(hybridLabel);
  async function hybridAnswer(question,history,signal){
-  if(!hybridConsent.checked||!hybridKeyValid()||signal.aborted)return null;
+  if(!hybridConsent.checked||signal.aborted)return null;
   try{
-   const res=await fetch('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+hybridToken.value},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(18000)]),body:JSON.stringify({question,history,cloudConsent:true})});
+   const res=await fetch('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(18000)]),body:JSON.stringify({question,history,cloudConsent:true})});
    if(!res.ok)return null;
    const data=await res.json();
    return data.source==='CLEA Hybrid · Cloudflare'&&typeof data.reply==='string'&&data.reply.trim()&&data.reply.length<=12000?data:null;
   }catch{return null;}
  }
  function hybridEligible(question){
-  return hybridConsent.checked&&hybridKeyValid()&&!prefersOffline&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&requestedTask(question)==='chat'&&!/\b(?:danas|jučer|sutra|trenutno|latest|today|current|weather|vrijeme|kurs|cijena|pretraži|search|internet|izvor|source|clea|bil|studio|sense|runtime|sdk)\b/i.test(question)&&!/^\s*[\d().+*/%=-]+\s*$/.test(question);
+  return hybridConsent.checked&&!prefersOffline&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&requestedTask(question)==='chat'&&!/\b(?:danas|jučer|sutra|trenutno|latest|today|current|weather|vrijeme|kurs|cijena|pretraži|search|internet|izvor|source|clea|bil|studio|sense|runtime|sdk)\b/i.test(question)&&!/^\s*[\d().+*/%=-]+\s*$/.test(question);
  }
  const projects=document.createElement('nav');projects.setAttribute('aria-label','CLEA projekti na istom servisu');
  for(const [href,title] of [['/studio/workbench/?workspace=clea-chat','Studio'],['/sense/','Sense'],['/studio/launcher/','Runtime']]){
@@ -825,5 +822,5 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  },true);
  document.getElementById('chat-stop').addEventListener('click',()=>{queuedQuestion=null;if(loading&&(authorController||client.busy))interrupt();else{stopReplySpeech();authorController?.abort();client.cancel();}});
  document.getElementById('chat-clear').addEventListener('click',()=>{queuedQuestion=null;if(loading&&(authorController||client.busy))interrupt();closeAIPreview();stopReplySpeech();spokenReply='';betaMemory.clear();lastAppIntent='';mobileDraft=null;mobileDraftApproval=false;readReply.disabled=true;authorController?.abort();client.reset();persist();});
- window.addEventListener('pagehide',()=>{hybridToken.value='';stopReplySpeech();authorController?.abort();client.reset();});
+ window.addEventListener('pagehide',()=>{stopReplySpeech();authorController?.abort();client.reset();});
 })();

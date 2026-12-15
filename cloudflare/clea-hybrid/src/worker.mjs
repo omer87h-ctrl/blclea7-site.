@@ -4,13 +4,19 @@ const ORIGIN='https://clea7.brzoilokalno.com';
 const PREFIX='/api/clea-hybrid/';
 const DIRECT_HOST='clea-synthesis-hybrid.omerhotovic87h.workers.dev';
 const validToken=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{32,128}$/.test(value);
-function authorized(request,env){
- const expected=env.CLEA_HYBRID_OWNER_TOKEN, supplied=request.headers.get('Authorization')||'';
- if(!validToken(expected)||!supplied.startsWith('Bearer '))return false;
- const token=supplied.slice(7);if(!validToken(token))return false;
- let mismatch=token.length^expected.length;
- for(let i=0;i<128;i++)mismatch|=(token.charCodeAt(i)||0)^(expected.charCodeAt(i)||0);
- return mismatch===0;
+// Anonymous public access: pseudonymous daily network bucket, not authentication.
+// The runtime secret stays server-side. Never trust forwarded client headers.
+async function networkBucket(request,env){
+ const ip=request.headers.get('CF-Connecting-IP')||'';
+ if(!validToken(env.CLEA_HYBRID_OWNER_TOKEN)||!ip||ip.length>64||!/^[0-9a-f:.]+$/i.test(ip))return null;
+ const enc=new TextEncoder();
+ const key=await crypto.subtle.importKey('raw',enc.encode(env.CLEA_HYBRID_OWNER_TOKEN),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const digest=await crypto.subtle.sign('HMAC',key,enc.encode(Math.floor(Date.now()/86400000)+':'+ip));
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+export function networkAllowance(row,day,minute){
+ const current=row?.day===day?row:{day,minute,dailyCalls:0,minuteCalls:0};
+ return current.dailyCalls<12&&(current.minute!==minute||current.minuteCalls<2);
 }
 function cors(response){
  const headers=new Headers(response.headers);
@@ -178,7 +184,9 @@ export class Quota {
    return reply({ok:saved},saved?200:409);
   }
   if(path!=='/reserve'||request.method!=='POST')return reply({ok:false},405);
-  const {units,smoke}=await request.json();
+  const {units,smoke,network}=await request.json();
+  if(network!==undefined&&(smoke===true||typeof network!=='string'||!/^[a-f0-9]{64}$/.test(network)))return reply({ok:false},400);
+  if(network)sql.exec('CREATE TABLE IF NOT EXISTS network_budget (network TEXT PRIMARY KEY, day INTEGER, minute INTEGER, dailyCalls INTEGER, minuteCalls INTEGER)');
   if(!Number.isInteger(units)||units<1||units>1500)return reply({ok:false},400);
   const ok=this.ctx.storage.transactionSync(()=>{
    let row=sql.exec('SELECT * FROM budget WHERE id=1').toArray()[0];
@@ -187,6 +195,13 @@ export class Quota {
    if(smoke===true){
     if(units!==PILOT_UNITS||row.used+units>PILOT_DAILY||row.minuteCalls>=1)return null;
    }else if(row.used+units>DAILY||row.dailyCalls>=60||row.minuteCalls>=4)return null;
+   if(network){
+    const n=sql.exec('SELECT * FROM network_budget WHERE network=?',network).toArray()[0];
+    if(!networkAllowance(n,day,minute))return null;
+    const previous=n?.day===day?n:{day,minute,dailyCalls:0,minuteCalls:0};
+    sql.exec('DELETE FROM network_budget WHERE day<?',day);
+    sql.exec('INSERT OR REPLACE INTO network_budget VALUES (?,?,?,?,?)',network,day,minute,previous.dailyCalls+1,(previous.minute===minute?previous.minuteCalls:0)+1);
+   }
    const attempt=row.dailyCalls+1;
    sql.exec('INSERT OR REPLACE INTO budget VALUES (1,?,?,?,?,?)',day,minute,row.used+units,attempt,row.minuteCalls+1);
    return {attempt,day};
@@ -196,13 +211,12 @@ export class Quota {
 }
 async function handleRequest(request,env){
   const url=new URL(request.url);
-  // The isolated workers.dev pilot permits readiness checks only.
-  // Keep arbitrary inference disabled there until the intended origin and
-  // anti-abuse controls have been verified. No existing domain DNS changes.
+  // Fixed pilot remains isolated; only the exact production workers.dev
+  // host accepts bounded public requests from the CLEA website.
   const pilot=url.protocol==='https:'&&/^clea-synthesis-hybrid\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname)&&!url.port;
   if((url.origin!==ORIGIN&&!pilot)||!url.pathname.startsWith(PREFIX))return reply({error:'not_found'},404);
   const ready=env.CLEA_HYBRID_ENABLED==='1'&&!!env.AI&&!!env.QUOTA;
-  if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,...(pilot?{pilot:true,inferenceEnabled:false,ownerChatConfigured:url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),transport:'direct-owner-v1'}:{})},ready?200:503);
+  if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,...(pilot?{pilot:true,inferenceEnabled:ready&&url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),publicChatConfigured:url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),transport:'direct-public-v2'}:{})},ready?200:503);
   if(pilot&&[PREFIX+'test/result',PREFIX+'test/status'].includes(url.pathname)&&url.hostname==='clea-synthesis-hybrid.omerhotovic87h.workers.dev'&&request.method==='GET'){
    if(!ready)return reply({error:'not_ready'},503);
    try{
@@ -236,9 +250,10 @@ async function handleRequest(request,env){
   if(url.pathname!==PREFIX+'chat'||request.method!=='POST')return reply({error:'not_found'},404);
   if(!ready)return reply({fallback:true},503);
   if(request.headers.get('Origin')!==ORIGIN||request.headers.get('Sec-Fetch-Site')!==(direct?'cross-site':'same-origin')||!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))return reply({fallback:true},403);
-  if(direct&&!authorized(request,env))return reply({fallback:true,error:'owner_auth_required'},403);
-  // Origin checks are not authentication. The persistent global budget
-  // protects the pilot from unrestricted AI use even on forged requests.
+  let network;
+  if(direct){try{network=await networkBucket(request,env);}catch{return reply({fallback:true},503);}if(!network)return reply({fallback:true},503);}
+  // Origin is not authentication. Network and global caps bound inference
+  // even when a non-browser client spoofs browser headers.
   let data;
   try{
    const reader=request.body.getReader(),parts=[];let n=0;
@@ -258,7 +273,7 @@ async function handleRequest(request,env){
    let budgetDenied=false,attempted=false;
    for(const selected of [mode,mode==='deep'?'creative':'deep']){
     const model=MODELS[selected];
-    const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:estimate(model,messages)})});
+    const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:estimate(model,messages),...(network?{network}:{})})});
     if(!reserved.ok||!(await reserved.json()).ok){budgetDenied=true;continue;}
     if(request.signal.aborted)return reply({fallback:true},503);
     attempted=true;
@@ -281,8 +296,8 @@ export default {
   if(request.headers.get('Origin')!==ORIGIN)return reply({fallback:true},403);
   if(request.method==='OPTIONS'){
    const asked=(request.headers.get('Access-Control-Request-Headers')||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
-   if(request.headers.get('Access-Control-Request-Method')!=='POST'||!asked.includes('authorization')||asked.some(x=>!['authorization','content-type'].includes(x)))return cors(reply({fallback:true},403));
-   return cors(new Response(null,{status:204,headers:{'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'300','Cache-Control':'no-store'}}));
+   if(request.headers.get('Access-Control-Request-Method')!=='POST'||!asked.includes('content-type')||asked.some(x=>x!=='content-type'))return cors(reply({fallback:true},403));
+   return cors(new Response(null,{status:204,headers:{'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'300','Cache-Control':'no-store'}}));
   }
   return cors(await handleRequest(request,env));
  }

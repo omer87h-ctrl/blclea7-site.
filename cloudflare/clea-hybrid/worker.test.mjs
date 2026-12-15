@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import worker,{route,validate,completed,estimate,pilotStatus,runPilotModels,Quota} from './src/worker.mjs';
+import worker,{route,validate,completed,estimate,pilotStatus,runPilotModels,Quota,networkAllowance} from './src/worker.mjs';
 const origin='https://clea7.brzoilokalno.com',base=origin+'/api/clea-hybrid/';
 const history=[{role:'user',content:'Six blue cups, five yellow.'},{role:'assistant',content:'Blue.'}];
 const q='Which colour has more after giving away two blue cups?';
@@ -121,19 +121,25 @@ test('budget rejection may try cheaper alternative, with no inference before res
  assert.equal(f.reservations.length,2);
 });
 
-test('direct owner route uses strict CORS and secret before spending quota',async()=>{
+test('direct public route needs no browser key, retains strict CORS and quota',async()=>{
  const host='https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/';
- const token='test-only-abcdefghijklmnopqrstuvwxyz123456789';
- const f=fixture({responses:[done('Yellow.')]});f.env.CLEA_HYBRID_OWNER_TOKEN=token;
- const pre=await worker.fetch(new Request(host+'chat',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,content-type'}}),f.env);
+ const f=fixture({responses:[done('Yellow.')]});f.env.CLEA_HYBRID_OWNER_TOKEN='test-only-abcdefghijklmnopqrstuvwxyz123456789';
+ const pre=await worker.fetch(new Request(host+'chat',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}}),f.env);
  assert.equal(pre.status,204);assert.equal(pre.headers.get('Access-Control-Allow-Origin'),origin);assert.equal(f.calls.length,0);
- const direct=(authorization,site='cross-site',o=origin)=>new Request(host+'chat',{method:'POST',headers:{Origin:o,'Sec-Fetch-Site':site,'Content-Type':'application/json',Authorization:authorization},body:JSON.stringify(data)});
- for(const r of [direct('Bearer wrong'),direct('Bearer '+token,'same-origin'),direct('Bearer '+token,'cross-site','https://other.example')]){
-  const res=await worker.fetch(r,f.env);assert.equal(res.status,403);
+ const direct=(ip='203.0.113.5',site='cross-site',o=origin)=>new Request(host+'chat',{method:'POST',headers:{Origin:o,'Sec-Fetch-Site':site,'Content-Type':'application/json',...(ip?{'CF-Connecting-IP':ip}:{})},body:JSON.stringify(data)});
+ for(const r of [direct('', 'cross-site'),direct('203.0.113.5','same-origin'),direct('203.0.113.5','cross-site','https://other.example')]){
+  const res=await worker.fetch(r,f.env);assert.ok(res.status>=400);
  }
  assert.equal(f.calls.length,0);assert.equal(f.reservations.length,0);
- const ok=await worker.fetch(direct('Bearer '+token),f.env);assert.equal(ok.status,200);assert.equal(ok.headers.get('Access-Control-Allow-Origin'),origin);assert.equal((await ok.json()).reply,'Yellow.');
- assert.equal(f.calls.length,1);
+ const ok=await worker.fetch(direct(),f.env);assert.equal(ok.status,200);assert.equal(ok.headers.get('Access-Control-Allow-Origin'),origin);assert.equal((await ok.json()).reply,'Yellow.');
+ assert.equal(f.calls.length,1);assert.match(f.reservations[0].network,/^[a-f0-9]{64}$/);assert.ok(!JSON.stringify(f.reservations).includes('203.0.113.5'));
  delete f.env.CLEA_HYBRID_OWNER_TOKEN;
- const denied=await worker.fetch(direct('Bearer '+token),f.env);assert.equal(denied.status,403);assert.equal(denied.headers.get('Access-Control-Allow-Origin'),origin);assert.equal(f.calls.length,1);
+ const denied=await worker.fetch(direct(),f.env);assert.equal(denied.status,503);assert.equal(f.calls.length,1);
+});
+test('per-network cap resets and prevents repeated inference reservations',()=>{
+ assert.equal(networkAllowance(null,1,2),true);
+ assert.equal(networkAllowance({day:1,minute:2,dailyCalls:2,minuteCalls:2},1,2),false);
+ assert.equal(networkAllowance({day:1,minute:2,dailyCalls:2,minuteCalls:2},1,3),true);
+ assert.equal(networkAllowance({day:1,minute:2,dailyCalls:12,minuteCalls:1},1,3),false);
+ assert.equal(networkAllowance({day:1,minute:2,dailyCalls:12,minuteCalls:1},2,1441),true);
 });
