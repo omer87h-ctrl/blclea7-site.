@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import worker,{route,validate,completed,estimate,pilotStatus} from './src/worker.mjs';
+import worker,{route,validate,completed,estimate,pilotStatus,runPilotModels,Quota} from './src/worker.mjs';
 const origin='https://clea7.brzoilokalno.com',base=origin+'/api/clea-hybrid/';
 const history=[{role:'user',content:'Six blue cups, five yellow.'},{role:'assistant',content:'Blue.'}];
 const q='Which colour has more after giving away two blue cups?';
@@ -51,22 +51,40 @@ test('workers.dev pilot exposes readiness only, never arbitrary inference',async
 });
 
 
-test('pilot stores result and serves it without another inference',async()=>{
+test('pilot queues durable test and reads saved result without inference in HTTP handler',async()=>{
  const host='https://clea-synthesis-hybrid.omerhotovic87h.workers.dev',base=host+'/api/clea-hybrid/test';
- let saved=null,calls=0,reserves=0;
- const env={CLEA_HYBRID_ENABLED:'1',AI:{async run(){calls++;return done('9');}},QUOTA:{idFromName:n=>n,get:()=>({async fetch(url,opts){
+ let saved=null,calls=0,starts=0,queued=false;
+ const env={CLEA_HYBRID_ENABLED:'1',AI:{async run(){calls++;return done('9');}},QUOTA:{idFromName:n=>n,get:()=>({async fetch(url){
   if(url.endsWith('/result'))return saved?Response.json(saved):Response.json({error:'no_saved_result'},{status:404});
-  if(url.endsWith('/save')){saved=JSON.parse(opts.body).result;return Response.json({ok:true});}
-  reserves++;return Response.json(saved?{ok:false}:{ok:true,attempt:1,day:123},{status:saved?429:200});
+  if(url.endsWith('/status'))return Response.json(queued?{jobState:'queued'}:{resultSaved:!!saved});
+  starts++;
+  if(saved||queued)return Response.json({ok:false},{status:429});
+  queued=true;return Response.json({ok:true,attempt:1,day:123},{status:202});
  }})}};
  const post=()=>new Request(base,{method:'POST',headers:{Origin:host,'Sec-Fetch-Site':'same-origin'}});
- const first=await worker.fetch(post(),env);assert.equal(first.status,200);assert.equal((await first.json()).resultSaved,true);
- assert.equal(calls,3);assert.equal(saved.results.every(r=>r.correct),true);
+ const first=await worker.fetch(post(),env);assert.equal(first.status,202);assert.equal((await first.json()).test,'queued');
+ assert.equal(calls,0);
+ assert.equal((await worker.fetch(post(),env)).status,202);assert.equal(calls,0);
+ const results=await runPilotModels(env);saved={results};queued=false;
+ assert.equal(calls,3);assert.equal(results.every(r=>r.correct),true);
  const get=await worker.fetch(new Request(base+'/result'),env);assert.equal(get.status,200);assert.deepEqual(await get.json(),saved);
- assert.equal(reserves,1);assert.equal(calls,3);
  const repeat=await worker.fetch(post(),env);assert.equal(repeat.status,200);assert.deepEqual(await repeat.json(),saved);assert.equal(calls,3);
 });
-
+test('durable alarm persists each model and never repeats completed or interrupted inference',async()=>{
+ let job={id:1,day:123,attempt:1,state:'queued',results:'[]'},saved=null,calls=0;
+ const sql={exec(query,...args){
+  if(query.startsWith('SELECT * FROM pilot_job'))return {toArray:()=>[({...job})]};
+  if(query.startsWith("UPDATE pilot_job SET state='running'"))job.state='running';
+  else if(query.startsWith('UPDATE pilot_job SET results='))job.results=args[0];
+  else if(query.startsWith('INSERT OR REPLACE INTO pilot_result'))saved=JSON.parse(args[2]);
+  else if(query.startsWith("UPDATE pilot_job SET state='done'")){job.state='done';job.results=args[0];}
+  else throw Error(query);
+ }};
+ const q=new Quota({storage:{sql,transactionSync:fn=>fn()}},{AI:{async run(){calls++;return done('9');}}});
+ await q.alarm();assert.equal(calls,3);assert.equal(job.state,'done');assert.equal(saved.results.every(r=>r.correct),true);
+ await q.alarm();assert.equal(calls,3);
+ job={...job,state:'running',results:'[]'};await q.alarm();assert.equal(calls,3);assert.equal(saved.results.every(r=>r.error==='inference_interrupted'),true);
+});
 test('pilot status distinguishes pending, retry and exhaustion without resetting quota',()=>{
  const now=Date.UTC(2026,11,15,15,4),day=Math.floor(now/86400000),minute=Math.floor(now/60000);
  const row={day,minute,used:1500,dailyCalls:1};
