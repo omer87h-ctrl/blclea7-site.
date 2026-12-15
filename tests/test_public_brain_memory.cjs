@@ -41,5 +41,12 @@ const store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,
  const state={bilScreen:'home',bilValues:{amount:0},bilViews:[],bilMotion:[]};
  const result=await globalThis.CLEA7BILRuntime.execute(compiled.ir,'increment',state);
  assert.equal(result.state.bilValues.amount,1);assert.equal(result.state.bilScreen,'details');assert.equal(state.bilValues.amount,0);
+ const edited=tools.emit({format:tools.FORMAT,operations:[{tool:'bil.replace',kind:'handler',target:'increment',source:'on increment { amount = amount + 2; open details }'}]},{source:converted.source});
+ const updated=globalThis.CLEA7BIL.compile(edited.source);
+ assert.equal(updated.ir.ui.screens.length,2);
+ const next=await globalThis.CLEA7BILRuntime.execute(updated.ir,'increment',state);
+ assert.equal(next.state.bilValues.amount,2);assert.equal(next.state.bilScreen,'details');assert.equal(state.bilValues.amount,0);
+ assert.throws(()=>tools.emit({format:tools.FORMAT,operations:[{tool:'bil.replace',kind:'handler',target:'increment',source:'on other { amount = amount + 2 }'}]},{source:converted.source}));
+
  console.log('Public CLEA Brain memory, registry, compiler and Runtime passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
