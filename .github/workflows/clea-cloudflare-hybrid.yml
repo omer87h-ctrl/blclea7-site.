@@ -18,3 +18,5 @@ jobs:
       - run: node --check studio/workbench/chat/ui.js
       - run: node --test cloudflare/clea-hybrid/worker.test.mjs
       - run: node tests/test_public_brain_memory.cjs
+
+      - run: python scripts/check_host_assets.py
