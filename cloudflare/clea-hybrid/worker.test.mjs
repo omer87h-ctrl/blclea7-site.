@@ -49,3 +49,20 @@ test('workers.dev pilot exposes readiness only, never arbitrary inference',async
  const p=await worker.fetch(new Request(base+'chat',{method:'POST',body:JSON.stringify(data)}),f.env);
  assert.equal(p.status,403);assert.equal(f.calls.length,0);
 });
+
+
+test('pilot stores result and serves it without another inference',async()=>{
+ const host='https://clea-synthesis-hybrid.omerhotovic87h.workers.dev',base=host+'/api/clea-hybrid/test';
+ let saved=null,calls=0,reserves=0;
+ const env={CLEA_HYBRID_ENABLED:'1',AI:{async run(){calls++;return done('9');}},QUOTA:{idFromName:n=>n,get:()=>({async fetch(url,opts){
+  if(url.endsWith('/result'))return saved?Response.json(saved):Response.json({error:'no_saved_result'},{status:404});
+  if(url.endsWith('/save')){saved=JSON.parse(opts.body).result;return Response.json({ok:true});}
+  reserves++;return Response.json(saved?{ok:false}:{ok:true,attempt:1,day:123},{status:saved?429:200});
+ }})}};
+ const post=()=>new Request(base,{method:'POST',headers:{Origin:host,'Sec-Fetch-Site':'same-origin'}});
+ const first=await worker.fetch(post(),env);assert.equal(first.status,200);assert.equal((await first.json()).resultSaved,true);
+ assert.equal(calls,3);assert.equal(saved.results.every(r=>r.correct),true);
+ const get=await worker.fetch(new Request(base+'/result'),env);assert.equal(get.status,200);assert.deepEqual(await get.json(),saved);
+ assert.equal(reserves,1);assert.equal(calls,3);
+ const repeat=await worker.fetch(post(),env);assert.equal(repeat.status,200);assert.deepEqual(await repeat.json(),saved);assert.equal(calls,3);
+});
