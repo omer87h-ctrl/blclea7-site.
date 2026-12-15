@@ -7,7 +7,8 @@ const MODELS={
   fast:{id:'@cf/zai-org/glm-4.7-flash',name:'GLM 4.7 Flash',input:0.0055,output:0.0364},
   creative:{id:'@cf/google/gemma-4-26b-a4b-it',name:'Gemma 4 26B',input:0.009091,output:0.027273}
 };
-const MAX_OUTPUT=1024, DAILY=7500;
+// Two pilot reservations (3000) plus chat (6500) leave a 500-unit estimated buffer.
+const MAX_OUTPUT=1024, DAILY=6500;
 function reply(value,status=200){
  return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 }
@@ -53,21 +54,48 @@ export function estimate(model,messages){
 export class Quota {
  constructor(ctx,env){this.ctx=ctx;this.env=env;}
  async fetch(request){
-  if(request.method!=='POST')return reply({ok:false},405);
-  const {units,smoke}=await request.json();
-  if(!Number.isInteger(units)||units<1||units>1500)return reply({ok:false},400);
+  const path=new URL(request.url).pathname;
   const now=Date.now(),day=Math.floor(now/86400000),minute=Math.floor(now/60000);
   const sql=this.ctx.storage.sql;
   sql.exec('CREATE TABLE IF NOT EXISTS budget (id INTEGER PRIMARY KEY, day INTEGER, minute INTEGER, used INTEGER, dailyCalls INTEGER, minuteCalls INTEGER)');
+  sql.exec('CREATE TABLE IF NOT EXISTS pilot_result (day INTEGER PRIMARY KEY, attempt INTEGER, payload TEXT, passed INTEGER)');
+  if(path==='/result'&&request.method==='GET'){
+   const row=sql.exec('SELECT payload FROM pilot_result WHERE day=?',day).toArray()[0];
+   return row?reply(JSON.parse(row.payload)):reply({error:'no_saved_result'},404);
+  }
+  if(path==='/save'&&request.method==='POST'){
+   const {attempt,day:runDay,result}=await request.json();
+   if(![1,2].includes(attempt)||!Number.isInteger(runDay)||!Array.isArray(result?.results)||result.results.length!==3)return reply({ok:false},400);
+   const saved=this.ctx.storage.transactionSync(()=>{
+    const budget=sql.exec('SELECT day,dailyCalls FROM budget WHERE id=1').toArray()[0];
+    if(!budget||budget.day!==runDay||budget.dailyCalls!==attempt)return false;
+    const passed=result.results.every(r=>r.correct===true&&r.completionVerified===true);
+    sql.exec('INSERT OR REPLACE INTO pilot_result VALUES (?,?,?,?)',runDay,attempt,JSON.stringify(result),passed?1:0);
+    sql.exec('DELETE FROM pilot_result WHERE day<?',day-7);
+    return true;
+   });
+   return reply({ok:saved},saved?200:409);
+  }
+  if(path!=='/reserve'||request.method!=='POST')return reply({ok:false},405);
+  const {units,smoke}=await request.json();
+  if(!Number.isInteger(units)||units<1||units>1500)return reply({ok:false},400);
   const ok=this.ctx.storage.transactionSync(()=>{
    let row=sql.exec('SELECT * FROM budget WHERE id=1').toArray()[0];
    if(!row||row.day!==day)row={day,minute,used:0,dailyCalls:0,minuteCalls:0};
+   if(smoke===true){
+    const previous=sql.exec('SELECT attempt,passed FROM pilot_result WHERE day=?',day).toArray()[0];
+    if(previous?.passed===1)return null;
+    // A legacy reservation or interrupted run has no result. Allow only
+    // one bounded recovery after three UTC minute ticks, never reset usage.
+    if(row.dailyCalls===1&&previous?.attempt!==1&&minute-row.minute<3)return null;
+   }
    if(row.minute!==minute){row.minute=minute;row.minuteCalls=0;}
-   if(row.used+units>DAILY||row.dailyCalls>=(smoke===true?1:60)||row.minuteCalls>=4)return false;
-   sql.exec('INSERT OR REPLACE INTO budget VALUES (1,?,?,?,?,?)',day,minute,row.used+units,row.dailyCalls+1,row.minuteCalls+1);
-   return true;
+   if(row.used+units>(smoke===true?3000:DAILY)||row.dailyCalls>=(smoke===true?2:60)||row.minuteCalls>=4)return null;
+   const attempt=row.dailyCalls+1;
+   sql.exec('INSERT OR REPLACE INTO budget VALUES (1,?,?,?,?,?)',day,minute,row.used+units,attempt,row.minuteCalls+1);
+   return {attempt,day};
   });
-  return reply({ok},ok?200:429);
+  return reply(ok?(smoke===true?{ok:true,...ok}:{ok:true}):{ok:false},ok?200:429);
  }
 }
 export default {
@@ -80,15 +108,27 @@ export default {
   if((url.origin!==ORIGIN&&!pilot)||!url.pathname.startsWith(PREFIX))return reply({error:'not_found'},404);
   const ready=env.CLEA_HYBRID_ENABLED==='1'&&!!env.AI&&!!env.QUOTA;
   if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,...(pilot?{pilot:true,inferenceEnabled:false}:{})},ready?200:503);
+  if(pilot&&url.pathname===PREFIX+'test/result'&&url.hostname==='clea-synthesis-hybrid.omerhotovic87h.workers.dev'&&request.method==='GET'){
+   if(!ready)return reply({error:'not_ready'},503);
+   try{
+    return await env.QUOTA.get(env.QUOTA.idFromName('clea-pilot-smoke-v1')).fetch('https://internal/result',{method:'GET'});
+   }catch{return reply({error:'pilot_result_unavailable'},503);}
+  }
   if(pilot&&url.pathname===PREFIX+'test'&&url.hostname==='clea-synthesis-hybrid.omerhotovic87h.workers.dev'){
-   if(request.method==='GET')return new Response('<!doctype html><html lang="bs"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CLEA AI test</title><body><h1>CLEA Synthesis Hybrid</h1><p>Jedan ograničen stvarni test tri modela dnevno. Samo unaprijed određeno pitanje, bez privatnih podataka. Troši dio raspoložive Workers AI kvote. Koristi samo uz Free plan.</p><form method="post"><button type="submit">Pokreni AI test</button></form></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff'}});
+   if(request.method==='GET')return new Response('<!doctype html><html lang="bs"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CLEA AI test</title><body><h1>CLEA Synthesis Hybrid</h1><p>Najviše dva ograničena testa dnevno, drugi samo ako prvi nije potvrđen. Samo unaprijed određeno pitanje, bez privatnih podataka. Troši dio raspoložive Workers AI kvote. Koristi samo uz Free plan.</p><p><a href="test/result">Prikaži spremljeni rezultat bez potrošnje kvote</a></p><form method="post"><button type="submit">Pokreni AI test</button></form></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff'}});
    if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||request.headers.get('Sec-Fetch-Site')!=='same-origin')return reply({error:'test_requires_local_form'},403);
    if(!ready)return reply({error:'not_ready'},503);
    try{
-    // Separate durable one-run/day cap. Fixed prompt; no caller input or tools.
+    // Separate durable two-attempt cap. Fixed prompt; no caller input or tools.
     const quota=env.QUOTA.get(env.QUOTA.idFromName('clea-pilot-smoke-v1'));
     const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:1500,smoke:true})});
-    if(!reserved.ok||!(await reserved.json()).ok)return reply({error:'daily_test_limit'},429);
+    if(!reserved.ok){
+     const saved=await quota.fetch('https://internal/result',{method:'GET'});
+     if(saved.ok)return saved;
+     return reply({error:'daily_test_limit',message:'Nema spremljenog rezultata; prethodni test je u toku ili je dnevni limit dostignut.'},429);
+    }
+    const reservation=await reserved.json();
+    if(!reservation.ok)return reply({error:'daily_test_limit'},429);
     const messages=[{role:'system',content:'Answer only with the requested number.'},{role:'user',content:'There are 6 blue cups and 5 yellow cups. Two blue cups are removed. How many cups remain in total? Respond only with the number.'}];
     const results=await Promise.all(Object.values(MODELS).map(async model=>{
      const start=Date.now();
@@ -102,7 +142,11 @@ export default {
       return {model:model.name,answered:!!answer,correct:!!answer&&/^9[.!]?$/.test(answer.trim()),answer:answer?.slice(0,160)||null,completionVerified:!!text,seconds:Math.round((Date.now()-start)/100)/10};
      }catch(error){return {model:model.name,answered:false,correct:false,error:'provider_failed',seconds:Math.round((Date.now()-start)/100)/10};}
     }));
-    return reply({service:'CLEA Synthesis Hybrid',test:'live_inference',expected:'9',results,publicChatEnabled:false});
+    const result={service:'CLEA Synthesis Hybrid',test:'live_inference',expected:'9',results,publicChatEnabled:false,attempt:reservation.attempt};
+    try{
+     const saved=await quota.fetch('https://internal/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attempt:reservation.attempt,day:reservation.day,result})});
+     return reply({...result,resultSaved:saved.ok});
+    }catch{return reply({...result,resultSaved:false});}
    }catch{return reply({error:'pilot_test_failed'},503);}
   }
   if(pilot)return reply({error:'pilot_health_only'},403);
