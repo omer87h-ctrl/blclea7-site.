@@ -186,7 +186,11 @@ function attach(api){
   const sentences=!!current.compiled.ir.objects;root.dataset.grammar=sentences?'objects':'classic';stageNote.hidden=sentences;editX.closest('label').hidden=editY.closest('label').hidden=sentences;for(const b of inspector.querySelectorAll('button'))if(['Primijeni početni položaj','Objasni stvarno stanje'].includes(b.textContent))b.hidden=sentences;for(const child of palette.children){if(child.dataset.sentenceHidden){child.hidden=false;delete child.dataset.sentenceHidden;}}
   composer?.refresh();appElements?.refresh();appCollections?.refresh();
   if(sentences)for(const child of palette.children)if(!['draw-screen-browser','draw-object-composition','draw-composition','draw-resource-library'].includes(child.id)&&child.tagName!=='H3'){child.hidden=true;child.dataset.sentenceHidden='true';}
-  for(const child of [...toolbar.children].slice(1,3))child.hidden=sentences;personal.lastElementChild.hidden=sentences;
+  // Scene insertion needs the classic grammar. Keep the new-project action
+  // available in both grammars, with Studio's existing unsaved-work guard.
+  toolbar.children[1].hidden=sentences;
+  toolbar.children[2].textContent=sentences?'Novi Draw projekat za 2D i 3D':'Novi Draw projekat';
+  personal.lastElementChild.hidden=sentences;
   previewSentences(api.source());resources?.refresh();selectedProperties();paint();showSurface();}catch(error){status.textContent=error.message;}}
  behaviorFields();refresh();return {refresh};
 }

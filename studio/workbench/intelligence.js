@@ -107,7 +107,7 @@ function impact(before,after){
  while(more){more=false;for(const id of ids)if(!affected.has(id)&&[...(before.modules[id]?.dependencies||[]),...(after.modules[id]?.dependencies||[])].some(dep=>affected.has(dep))){affected.add(id);more=true;}}
  return {format:'clea7.project-impact/1',changed:[...changed].sort(),affected:[...affected].sort(),retained:[...ids].filter(id=>!affected.has(id)&&after.modules[id]).sort()};
 }
-async function verifyBIL(source,{metadata={},checks=[],signal,onEvent,modelAvailable=false}={}){
+async function verifyBIL(source,{metadata={},checks=[],signal,onEvent,modelAvailable=false,requireVisibleChanges=false}={}){
  if(typeof source!=='string'||new TextEncoder().encode(source).length>131072||!Array.isArray(checks)||checks.length>20||typeof modelAvailable!=='boolean')throw fail('Input','Invalid BIL verification request.');
  const service=create({grants:['project.read','bil.compile','runtime.shadow','interface.describe','verification.read'],onEvent});
  let application,engine=null,execution=null;
@@ -121,6 +121,11 @@ async function verifyBIL(source,{metadata={},checks=[],signal,onEvent,modelAvail
   const results=[],cancel=()=>engine?.close();abort.addEventListener('abort',cancel,{once:true});
   try{
    await engine.open();results.push({name:'initialization',passed:true});
+   // For compact single-screen plans, changing hidden state alone is not a working button.
+   // Compare the rendered bindings after form inputs have been committed, before each click.
+   const pendingEffects=new Set(requireVisibleChanges?checks.map(test=>test?.flow):[]);
+   const output=nodes=>scope.CLEA7.stable(nodes.filter(n=>n.type==='view'&&engine.state.bilViews.some(v=>v.id===n.id&&!v.hidden))
+    .map(n=>[n.id,engine.state.bilValues[n.target]]));
    for(const test of checks){
     if(abort.aborted)throw fail('Cancelled','Verification cancelled.');
     if(!test||!object(test.expect)||Object.keys(test).some(k=>!['flow','restart','expect','screen','error','inputs','independent'].includes(k))||(test.restart===true?Object.hasOwn(test,'flow'):Object.hasOwn(test,'restart')||typeof test.flow!=='string'||!Object.hasOwn(application.flows,'bil_'+test.flow))||test.screen!==undefined&&(typeof test.screen!=='string'||!application.bil.ir.ui?.screens.some(s=>s.id===test.screen))||test.error!==undefined&&(typeof test.error!=='string'||!test.error||test.error.length>200))throw fail('Test','Invalid checked handler expectation.');
@@ -142,7 +147,9 @@ async function verifyBIL(source,{metadata={},checks=[],signal,onEvent,modelAvail
       const nodes=controls[selected],button=matching(nodes)[0],fields=nodes.filter(n=>['input','select','toggle'].includes(n.type));const values={};
       for(const [name,value]of Object.entries(test.inputs)){const field=fields.find(n=>n.name===name);await engine.dispatch('bil_'+field.entry,{value});}
       for(const field of fields)values[field.id]=engine.state.bilValues[field.name];
+      const before=requireVisibleChanges?output(nodes):null;
       await engine.dispatch('bil_'+button.entry,button.type==='clock'?{source:'clock'}:{values});
+      if(requireVisibleChanges&&before!==output(nodes))pendingEffects.delete(test.flow);
      }else await engine.dispatch('bil_'+test.flow);
     }catch(error){actualError=error;}
     if(test.error!==undefined){if(!actualError||!actualError.message.includes(test.error))throw fail('Verification','Runtime error expectation failed.');}else if(actualError)throw actualError;
@@ -150,6 +157,7 @@ async function verifyBIL(source,{metadata={},checks=[],signal,onEvent,modelAvail
     if(test.screen!==undefined&&engine.state.bilScreen!==test.screen)throw fail('Verification','Runtime screen expectation failed.');
     results.push({name:test.restart?'restart':'event:'+test.flow,passed:true});
    }
+   if(pendingEffects.size)throw fail('Verification','Button did not change a visible output: '+[...pendingEffects].join(', '));
    execution={reality:'SHADOW',checks:results,events:engine.events.length,localStateDiscarded:true};return execution;
   }finally{abort.removeEventListener('abort',cancel);engine.close();engine=null;}
  });

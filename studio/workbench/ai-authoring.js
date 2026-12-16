@@ -131,7 +131,7 @@ async function operate(plan,{project=null,mode='change',checks=[],signal,onEvent
 function create({generate,onEvent=()=>{},attempts=3}={}){
  if(typeof generate!=='function'||![1,2,3].includes(attempts))throw fault('Input','Nedostaje stvarni jezički transport.');
  let busy=false;
- async function propose(intent,{project=null,mode='create',sourceApproved=false,projectContext=false,signal,onDelta=()=>{},checks=[],representation='plan'}={}){
+ async function propose(intent,{project=null,mode='create',sourceApproved=false,projectContext=false,signal,onDelta=()=>{},checks=[],representation='plan',requireVisibleChanges=false}={}){
   if(busy)throw fault('Busy','Kreiranje aplikacije je već pokrenuto.');
   if(['public-compact','public-staged'].includes(representation)&&mode!=='create')throw fault('Permission','Ovaj generator podržava samo novi projekat.');
   if(typeof intent!=='string'||!intent.trim()||intent.length>1200||!['create','change'].includes(mode))throw fault('Input','Napiši opis aplikacije do 1200 znakova.');
@@ -158,7 +158,7 @@ function create({generate,onEvent=()=>{},attempts=3}={}){
      if(mode==='change'&&representation==='engine'&&(conversion.execution?.mode!=='change'||conversion.execution?.inputSourceSHA256!==await scope.CLEA7.digest(project.bil.source)))throw fault('Integrity','Izmjena nije vezana za odobrenu verziju projekta.');
      if(mode==='create'&&(conversion.projectName||representation==='public-staged'&&response.title))metadata.name=conversion.projectName||response.title;onEvent({phase:'verification',attempt});
      const allChecks=clone([...checks,...(conversion.checks||[]),...(representation==='public-staged'?(response.checks||[]):[])]);if(allChecks.length>20)throw fault('Test','Studio plan i odabrani testovi prelaze20 provjera.');
-     const verified=await scope.CLEA7Intelligence.verifyBIL(source,{metadata,checks:allChecks,signal,modelAvailable:true,onEvent:e=>onEvent({phase:'runtime',event:e})});check();
+     const verified=await scope.CLEA7Intelligence.verifyBIL(source,{metadata,checks:allChecks,signal,requireVisibleChanges,modelAvailable:true,onEvent:e=>onEvent({phase:'runtime',event:e})});check();
      if(!verified.application.bil.ir.ui?.screens?.length)throw fault('UI','Prijedlog nema stvarni aplikacijski ekran.');
      const impact=project?.bil?scope.CLEA7Intelligence.impact(await scope.CLEA7Intelligence.dependencyGraph(project),verified.graph):null;
      history.push({attempt,passed:true});

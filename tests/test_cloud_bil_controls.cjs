@@ -30,6 +30,13 @@ for(const file of ['../runtime.js','living.js','resources.js','resource-host.js'
  assert.equal(calls,2);
  assert.equal(result.receipt.results.s3.checks.length,3);
  assert.equal(result.modelProfile,'fixture');
+ assert.equal(result.agentTrace[0].attempt,2);
+ // Correctly predicting a no-op or changing an undisplayed counter isn't enough.
+ const inert={...valid,e:[['useItem',[['z','z']]],valid.e[1]],t:[['useItem',{},{z:19}],valid.t[1]]};
+ const hidden={...valid,v:[...valid.v,['other',100]],s:[['room','Radionica',[['o','other'],...valid.s[0][2].slice(1)]]]};
+ for(const invalid of [inert,hidden]){
+  assert.equal(await b.proposeCompact(q,null,signal,async()=>message(invalid),()=>{}),null);
+ }
  assert.equal(await b.proposeCompact(q,null,signal,async()=>null,()=>{}),null);
  assert.equal(await b.proposeCompact(q,null,signal,async()=>message({...valid,e:[]}),()=>{}),null);
  console.log('Real BIL control and retry verification passed with fixture proposals.');
