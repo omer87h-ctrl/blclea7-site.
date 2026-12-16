@@ -49,11 +49,14 @@ with sync_playwright() as pw:
     page.wait_for_function("()=>document.querySelector('#chat-ready').textContent.includes('lokalna pomoć')")
     assert page.locator('.clea-chat-heading h1').inner_text() == 'CLEA AI'
     assert page.locator('#clea-local-model-opt-in').is_hidden()
+    before_reconnect = service['health']
     service['ready'] = True
     page.locator('#chat-question').fill('Koliko je 44 + 19?')
     page.locator('#chat-send').click()
     page.get_by_text('Transport fixture: 63', exact=True).wait_for()
     assert len(service['questions']) == 1
+    assert service['health'] == before_reconnect + 1
+    assert not page.locator('#clea-cloud-plan').is_checked()
     assert not page.locator('#clea-offline-help').is_checked()
     # Manual offline choice remains under the user's control even if HP works.
     page.locator('#clea-ai-settings > summary').click()

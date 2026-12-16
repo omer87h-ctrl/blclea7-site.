@@ -46,5 +46,63 @@ function classify(question,hasProject,lastIntent){
 // question stays in memory, not the augmented prompt.
 function conversationContext(question,mem){return {question:chatQuestion(question,mem),history:mem.wire()};}
 const specialized=x=>/\b(3d|ocr|sense|cv|igr[auie]|game|fizik\w*|physics|vektor\w*|vector|objekt\w*|mesh|scen\w*)\b/i.test(x);
-s.CLEA7PublicBrain=Object.freeze({memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
+// Only new scalar BIL projects, never existing source, Draw or external effects.
+function compactIntent(text){
+ const q=text.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ return q.length<=480 && /\b(?:app|aplikacij\w*|program|alat|application|calculator|kalkulator\w*)\b/.test(q)
+  && /\b(?:dugm\w*|tipk\w*|gumb\w*|button\w*|izracun\w*|racuna\w*|calculate\w*|counter|broj\w*|kalkulator\w*|calculator)\b/.test(q)
+  && !/\b(?:[23]d|draw|nacrt\w*|crtanj\w*|game|igr\w*|anim\w*|map\w*|graf\w*|slik\w*|camera|vision|internet|web|api|http\w*|podaci|baz\w*|database|kolekc\w*|list\w*|tabel\w*|stor\w*|sprem\w*|sacuv\w*|save|sensor\w*|sense|ocr|cv|timer|clock|vrijeme|screen\w*|ekran\w*|file|datotek\w*|token|tajna|privat\w*|lozink\w*|password|secret)\b|@/.test(q);
+}
+function cloudPlanPrompt(intent,repair=''){
+ const text='Design a single-screen interactive app in the task language. Only a JSON object with four arrays named v,e,s,t. No markdown or code. '
+ +'v contains [asciiVariableName,initialNumberOrStringOrBoolean]. e contains [asciiEventName,[[variableName,expressionString],...]]. '
+ +'Expressions use declared variables, quoted string literals, arithmetic + - * / and parentheses. No JS. '
+ +'s contains one [asciiScreenId,title,items]. Items: ["i",variableName,label] input, ["b",label,eventName] button, ["o",expressionString] output or ["h",label] heading. '
+ +'t contains sequential tests [eventName,{inputVariable:value},{changedVariable:expectedValue}]. Test EVERY button using real expected values after its click, in order from the initial state. Empty input object if no inputs. Show changes in outputs. No other properties. Task: '+intent;
+ return text+(repair?'\nCorrect this invalid candidate: '+repair.slice(0,Math.max(0,2900-text.length)):'');
+}
+function checkedPlan(response){
+ const raw=response.reply.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,'');
+ const doc=JSON.parse(raw),bad=()=>{throw Error('Plan treba podatke, jedan ekran, dugmad i provjeru svake radnje.');};
+ if(!doc||Object.keys(doc).sort().join()!=='e,s,t,v'||!Array.isArray(doc.t)||!doc.t.length||doc.t.length>20)bad();
+ const {v,e,s:screens,t}=doc;
+ const plan=s.CLEA7PublicPlan.expand(JSON.stringify({v,e,s:screens}));
+ if(plan.screens.length!==1)bad();
+ const items=plan.screens[0].items,flows=new Set(items.filter(i=>i.kind==='button').map(i=>i.runs));
+ const values=new Map(v),handlers=new Map(e);
+ if(!flows.size||!items.some(i=>i.kind==='show')||flows.size!==e.length||handlers.size!==e.length||values.size!==v.length)bad();
+ const valid=obj=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.entries(obj).every(([k,val])=>values.has(k)&&typeof val===typeof values.get(k));
+ const remaining=new Set(flows);
+ const checks=t.map(row=>{
+  if(!Array.isArray(row)||row.length!==3)bad();
+  const [flow,inputs,expect]=row;
+  if(!flows.has(flow)||!handlers.has(flow)||!valid(inputs)||!valid(expect)||!Object.keys(expect).length||
+     !handlers.get(flow).some(([k])=>Object.hasOwn(expect,k)))bad();
+  remaining.delete(flow);
+  return {flow,inputs,expect};
+ });
+ if(remaining.size)bad();
+ return {reply:JSON.stringify(plan),checks,title:plan.screens[0].title.slice(0,80),modelProfile:response.model||response.source};
+}
+async function proposeCompact(intent,project,signal,ask,progress){
+ let repair='';
+ for(let attempt=0;attempt<2;attempt++){
+  if(signal.aborted)throw Error('Zaustavljeno.');
+  progress(attempt?'Ispravljam plan nakon provjere…':'Pripremam logiku i provjere aplikacije…');
+  const response=await ask(cloudPlanPrompt(intent,repair),[],signal);
+  if(!response||signal.aborted)return null;
+  try{
+   const candidate=checkedPlan(response);
+   const author=s.CLEA7AppAuthoring.create({generate:async()=>candidate,attempts:1});
+   progress('Pokrećem aplikaciju i provjeravam dugmad…');
+   return await author.propose(intent,{project,mode:'create',representation:'public-staged',signal});
+  }catch(error){
+   if(signal.aborted)throw error;
+   // Never send local exception details, project source or file paths.
+   repair=(error.code==='Verification'?'Event output did not match expected state. ':'Invalid plan, expression or test. ')+response.reply;
+  }
+ }
+ return null;
+}
+s.CLEA7PublicBrain=Object.freeze({compactIntent,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);
