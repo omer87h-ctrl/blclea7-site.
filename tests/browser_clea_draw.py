@@ -12,6 +12,23 @@ def main():
  try:
   with sync_playwright() as pw:
    browser=pw.chromium.launch(executable_path=os.environ.get('CLEA7_CHROME','/usr/bin/chromium'),headless=True,args=['--no-sandbox']);context=browser.new_context(viewport={'width':1440,'height':1000},accept_downloads=True);page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
+   mobile=context.new_page();mobile.set_viewport_size({'width':390,'height':844})
+   mobile.goto(base+prefix+'workbench/',wait_until='domcontentloaded')
+   mobile.wait_for_function('()=>globalThis.CLEA7StudioUiReady')
+   mobile.get_by_label('Naziv tvoje nove aplikacije',exact=True).fill('Bilješke')
+   mobile.get_by_role('button',name='Otvori praznu stranicu',exact=True).click()
+   switch=mobile.get_by_role('button',name='Novi Draw projekat za 2D i 3D',exact=True)
+   switch.wait_for()
+   original=mobile.evaluate('CLEA7Workbench.project.id')
+   mobile.once('dialog',lambda dialog:dialog.dismiss())
+   switch.click()
+   assert mobile.evaluate('CLEA7Workbench.project.id')==original
+   mobile.once('dialog',lambda dialog:dialog.accept())
+   switch.click()
+   mobile.locator('#draw-name').wait_for()
+   assert mobile.evaluate('CLEA7Workbench.project.id')!=original
+   mobile.close()
+   checks.append('Mobile grammar switch preserves project on cancel and opens a new Draw workspace on approval')
    page.goto(base+prefix+'workbench/',wait_until='networkidle');page.wait_for_function('()=>globalThis.CLEA7Workbench&&globalThis.CLEA7Draw');page.locator('[data-panel="draw"]').click();draw=page.locator('#draw-studio');draw.get_by_role('button',name='Novi Draw projekat',exact=True).click();page.wait_for_function('()=>document.querySelector("#draw-screen").options.length>0');identity=page.evaluate('CLEA7Workbench.project.id')
    def add(name,key,role,x,y):
     page.locator('#draw-name').fill(name);page.locator('#draw-id').fill(key);page.select_option('#draw-role',role);page.locator('#draw-x').fill(str(x));page.locator('#draw-y').fill(str(y));draw.get_by_role('button',name='Dodaj funkcionalni objekat',exact=True).click();page.wait_for_function('(key)=>CLEA7Draw.model(document.querySelector("#bil-source").value).objects.some(o=>o.key===key)',arg='draw7_'+key)

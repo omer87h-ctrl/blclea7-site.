@@ -533,8 +533,8 @@
     },
     {
       "path": "studio/workbench/ai-authoring.js",
-      "bytes": 23302,
-      "sha256": "caffafdf45e421f086a081c911948a607c463ae536a29de72e7046cc7a9e9cae"
+      "bytes": 23352,
+      "sha256": "d5a918317d89088aceaa3827bed246a527527577d7fb439b2bd00b1bf73e5635"
     },
     {
       "path": "studio/workbench/ai-controls.js",
@@ -663,8 +663,8 @@
     },
     {
       "path": "studio/workbench/clea-draw.js",
-      "bytes": 39821,
-      "sha256": "8631a721ca5ccf2d146ffc851beae6967dc0053583f964e15a4875cec7756d2f"
+      "bytes": 40036,
+      "sha256": "eb16d6d14432e0e85526fdaab763f79d7a4fb373bbbbe6f3d759d86ac5f9e10b"
     },
     {
       "path": "studio/workbench/clea-intent-model.js",
@@ -738,13 +738,13 @@
     },
     {
       "path": "studio/workbench/index.html",
-      "bytes": 18894,
-      "sha256": "3f6e787f34c5728f527e0985e5ff7ffcfcfa44b302ad87c03a8d7c1367f411e5"
+      "bytes": 18885,
+      "sha256": "5fcd3d62304cc6cd96ec30e42bd48b668145004a92af21306ca321414c9ebf60"
     },
     {
       "path": "studio/workbench/intelligence.js",
-      "bytes": 19080,
-      "sha256": "3b538b81fb4175692a31a9f9bcb77b34f8a441897656c7f03815319da6673ebb"
+      "bytes": 19845,
+      "sha256": "02f4fda3c21cb79f159af98c28471fc12bb9d5d90d9adaba0429b5e2c6c153e1"
     },
     {
       "path": "studio/workbench/living.js",
@@ -808,8 +808,8 @@
     },
     {
       "path": "studio/workbench/public-studio-brain.js",
-      "bytes": 11657,
-      "sha256": "6bb61986668377bf4564be44082c0464bcbab148ba7b0fb49e6aa9e02d018fb4"
+      "bytes": 11799,
+      "sha256": "faff021b7bc1e06630026c3b5970dfad3eb09df268ad4d9e34432a2a10cd4e94"
     },
     {
       "path": "studio/workbench/publisher.js",
@@ -928,8 +928,8 @@
     },
     {
       "path": "studio/workbench/studio.js",
-      "bytes": 63362,
-      "sha256": "2cba926cf5d6fbc830ad52dd37bd06b14ab33afb9d88291b89262038052156cc"
+      "bytes": 63350,
+      "sha256": "eb43972b9cf5b0f542aa617034e30db3de70c7a90b21b12907d09b218c65964f"
     },
     {
       "path": "studio/workbench/toolchain-ui.js",

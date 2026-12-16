@@ -93,9 +93,10 @@ async function proposeCompact(intent,project,signal,ask,progress){
   if(!response||signal.aborted)return null;
   try{
    const candidate=checkedPlan(response);
+   candidate.trace=[{phase:'plan',model:candidate.modelProfile,attempt:attempt+1,checks:candidate.checks.length}];
    const author=s.CLEA7AppAuthoring.create({generate:async()=>candidate,attempts:1});
    progress('Pokrećem aplikaciju i provjeravam dugmad…');
-   return await author.propose(intent,{project,mode:'create',representation:'public-staged',signal});
+   return await author.propose(intent,{project,mode:'create',representation:'public-staged',signal,requireVisibleChanges:true});
   }catch(error){
    if(signal.aborted)throw error;
    // Never send local exception details, project source or file paths.
