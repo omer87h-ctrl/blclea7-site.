@@ -383,6 +383,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    let proposal=null;
    if(mode==='create'&&!resumeDraft&&intent===question&&!webCheck.checked&&globalThis.CLEA7SynthesisStudent?.parse(intent)){
     proposal=await CLEA7SynthesisStudent.propose(intent,project,authorController.signal);
+    if(!proposal&&CLEA7SynthesisStudent.parse(intent).type==='tool')throw Error('Nisam potvrdila pravilo. Navedi različite ulaze i rezultate, uključujući jedan za provjeru.');
     if(authorController.signal.aborted||interrupting)throw Error('Izrada je zaustavljena.');
     if(!proposal&&(prefersOffline||!ownerPublicHost))throw Error('Za ovaj zahtjev je potrebna mrežna izrada.');
    }
@@ -417,6 +418,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    proposalUI(body,proposal);
    if(activeDraft&&!proposal.previewOnly){try{localStorage.removeItem(draftPrefix+activeDraft.client);}catch{}refreshBuildDrafts();}
    feedback.textContent=proposal.previewOnly?'Nacrt možeš otvoriti i uređivati. Izgled još nije potvrđen.':'Projekat je prošao lokalnu provjeru. Pregledaj ga prije primjene.';
+   if(proposal.toolSaved!==undefined)feedback.textContent+=proposal.toolSaved?' Alat je sačuvan u ovoj kartici.':' Alat nije sačuvan. Provjeri naziv i prostor za spremanje.';
    status.textContent=feedback.textContent;taskMode.value='auto';taskMode.onchange();
   }catch(error){body.textContent=error.name==='TypeError'&&/fetch|network/i.test(error.message)?'Veza s AI servisom je prekinuta.':error.message;if(error.trace||error.attempts){const detail=document.createElement('details'),title=document.createElement('summary'),pre=document.createElement('pre');title.textContent='Prikaži dijagnostiku izrade';pre.textContent=JSON.stringify(error.trace||error.attempts,null,2);detail.append(title,pre);body.append(detail);}if(!interrupting&&!input.value&&!queuedQuestion)input.value=question;feedback.textContent=activeDraft?.capsule?'Izradu možeš nastaviti iz sačuvane faze na ovom uređaju.':'Izrada nije završena. Opis je vraćen u polje za poruku.';betaMemory.add(question,'Izrada nije uspjela: '+String(error.message).slice(0,300),persistence.checked);status.textContent=feedback.textContent;body.parentElement.scrollIntoView({block:'nearest'});}
   finally{activeDraft=null;publicProgress=null;authorController=null;loading=false;submit.disabled=false;submit.textContent='Pošalji';document.getElementById('chat-stop').disabled=true;drainQueued();}
@@ -605,7 +607,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  controls.append(projects);
  function decorateReply(body,text){
   body.replaceChildren();let at=0;const pattern=/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
-  function prose(value){for(const piece of value.split(/(\*\*[^*]+\*\*)/g)){if(piece.startsWith('**')&&piece.endsWith('**')){const strong=document.createElement('strong');strong.textContent=piece.slice(2,-2);body.append(strong);}else body.append(document.createTextNode(piece));}}
+  function prose(value){if(globalThis.CLEA7SynthesisStudent?.prose)return CLEA7SynthesisStudent.prose(body,value);for(const piece of value.split(/(\*\*[^*]+\*\*)/g)){if(piece.startsWith('**')&&piece.endsWith('**')){const strong=document.createElement('strong');strong.textContent=piece.slice(2,-2);body.append(strong);}else body.append(document.createTextNode(piece));}}
   for(const match of text.matchAll(pattern)){
    prose(text.slice(at,match.index));const pre=document.createElement('pre'),code=document.createElement('code');code.textContent=match[2];pre.append(code);body.append(pre);at=match.index+match[0].length;
    if(match[1].toLowerCase()==='bil'&&globalThis.CLEA7Core){
@@ -809,7 +811,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
     message('Ti',studioQuestion);input.value='';
     const body=message('CLEA AI',answer.text);
     body.parentElement.dataset.mode=answer.modelFingerprint?'neural':'interface';if(answer.modelFingerprint)body.dataset.fingerprint=answer.modelFingerprint;
-    body.dataset.contextSpan=answer.kind;spokenReply=answer.text;readReply.disabled=false;
+    body.dataset.contextSpan=answer.kind;if(answer.sources)globalThis.CLEA7Sources?.render(body.parentElement,answer.sources);spokenReply=answer.text;readReply.disabled=false;
     feedback.textContent=status.textContent='';input.focus();return;
    }
   }
@@ -902,6 +904,6 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   finally{if(interrupting)body.textContent='Odgovor je zaustavljen.';submit.disabled=false;submit.textContent='Pošalji';loading=false;check.disabled=false;publicCheck.disabled=!publicAvailable;document.getElementById('chat-stop').disabled=true;drainQueued();}
  },true);
  document.getElementById('chat-stop').addEventListener('click',()=>{contextEpoch++;queuedQuestion=null;if(loading&&(authorController||client.busy))interrupt();else{stopReplySpeech();authorController?.abort();client.cancel();}});
- document.getElementById('chat-clear').addEventListener('click',()=>{contextEpoch++;queuedQuestion=null;if(loading&&(authorController||client.busy))interrupt();closeAIPreview();stopReplySpeech();spokenReply='';betaMemory.clear();lastAppIntent='';mobileDraft=null;mobileDraftApproval=false;readReply.disabled=true;authorController?.abort();client.reset();persist();});
+ document.getElementById('chat-clear').addEventListener('click',()=>{globalThis.CLEA7SynthesisStudent?.clearTools?.();contextEpoch++;queuedQuestion=null;if(loading&&(authorController||client.busy))interrupt();closeAIPreview();stopReplySpeech();spokenReply='';betaMemory.clear();lastAppIntent='';mobileDraft=null;mobileDraftApproval=false;readReply.disabled=true;authorController?.abort();client.reset();persist();});
  window.addEventListener('pagehide',()=>{stopReplySpeech();authorController?.abort();client.reset();});
 })();
