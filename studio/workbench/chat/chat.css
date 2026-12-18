@@ -114,3 +114,9 @@ body[data-clea-audience=public] #clea-chat #chat-form:has(.chat-compact-options[
 body[data-clea-audience=public] #clea-chat #chat-form #chat-stop:disabled{display:none}
 html[data-clea-client=android] body[data-clea-audience=public] #clea-chat #chat-ready{text-align:left;margin-right:auto}
 body[data-clea-audience=public] #clea-chat #chat-form>#chat-send{grid-area:1/2/2/3;align-self:start;justify-self:end}
+/* A 260px minimum stage height otherwise forces 416px width at 16:10. */
+@media(max-width:480px){
+ .ai-preview-surface .clea-depth{width:100%;min-width:0;max-width:100%}
+ .ai-preview-surface .clea-depth>div:first-child{aspect-ratio:auto!important;height:clamp(260px,70vw,330px)}
+ .ai-preview-surface .clea-depth canvas{max-width:100%}
+}
