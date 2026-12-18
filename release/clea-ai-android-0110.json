@@ -1,0 +1,11 @@
+{
+  "version": "0.1.10-test",
+  "versionCode": 11,
+  "artifact": "downloads/BL-CLEA-AI-0.1.10-preview.apk",
+  "package": "com.brzoilokalno.clea7500.preview",
+  "sha256": "378d10e36334fd794c25e99f1c273981c11ba8c1360eff6eac702c32738796bc",
+  "bytes": 264846,
+  "signerCertificateSHA256": "3ebb893a7904d20b549315e4314aa9a965fdaef7927cb743f4c6ff736ed1c6a0",
+  "ownerBootstrapIncluded": false,
+  "physicalDeviceVerified": false
+}

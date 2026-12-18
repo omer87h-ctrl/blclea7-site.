@@ -7,3 +7,110 @@
 .clea-chat-shell{grid-template-columns:minmax(0,1fr);max-width:1080px}.clea-chat-shell>details{border:1px solid #426763;border-radius:12px;padding:12px 16px;background:#173337}.clea-chat-shell>details>summary{cursor:pointer}.clea-chat-inspector{padding-top:14px}.chat-local-model-controls label{display:flex;align-items:center;gap:10px}.chat-local-model-controls input[type=checkbox]{width:20px!important;min-width:20px!important;max-width:20px!important;height:20px!important;min-height:20px!important;padding:0!important;flex:none}.clea-chat-heading{flex-wrap:wrap}.clea-chat-heading>div{flex:1 1 280px}.clea-chat-heading #clea-connect-model{min-height:44px}.studio-shell[data-workspace=clea-chat] #flow-dock,.studio-shell[data-workspace=clea-chat] #runtime-dock,.studio-shell[data-workspace=clea-chat] #business-start{display:none!important}@media(max-width:600px){.clea-chat-heading{padding:16px}#chat-log{height:26vh;min-height:165px}.chat-welcome{margin:0 auto 12px}.chat-welcome h2{font-size:1.1rem}.chat-welcome p{font-size:.9rem}.chat-examples button{padding:8px 12px;min-height:44px}.clea-chat-inspector{display:block}}
 
 .clea-sources{margin-top:12px;font-size:14px}.clea-sources summary{cursor:pointer;font-weight:650}.clea-sources ul{padding-left:20px}.clea-sources li{margin:8px 0}.clea-sources a{color:#9cebd6;text-decoration:underline;overflow-wrap:anywhere}
+
+/* Public conversation and the Android WebView share the same workspace. */
+body[data-clea-audience=public] #clea-chat{
+ --ink:#f3fbfa;--quiet:#a3c1c3;--mint:#92f1d1;--edge:#264249;--deep:#07171e;
+ --mark:url("../../../clea-mark.svg");
+ color:var(--ink);padding:0;background:var(--deep);border:none;
+}
+body[data-clea-audience=public] #clea-chat .clea-chat-shell{max-width:1120px;gap:8px}
+body[data-clea-audience=public] #clea-chat .clea-chat-room{
+ width:100%;border:0;box-shadow:none;background:radial-gradient(ellipse 68% 55% at 50% 35%,#0c2a31,transparent),var(--deep);
+ display:flex;flex-direction:column;min-height:360px;border-radius:0;overflow:hidden;
+}
+html[data-clea-area=chat] body[data-clea-audience=public]{background:#07171e}
+html[data-clea-area=chat] body[data-clea-audience=public] .page-header{padding:10px 16px;background:#07171e;border:0}
+html[data-clea-area=chat] body[data-clea-audience=public] .page-intro{display:flex;align-items:center;justify-content:center;gap:10px;background:#07171e;padding:0;margin:0 auto;font-size:12px}
+html[data-clea-area=chat] body[data-clea-audience=public] .page-intro :is(.local-note,.test-badge){display:none}
+html[data-clea-area=chat] body[data-clea-audience=public] #conversation-scope{margin:0;color:#9eb7b9;font-size:12px}
+html[data-clea-area=chat] body[data-clea-audience=public] #clea-chat .clea-chat-room{height:calc(100dvh - 138px)}
+body[data-clea-audience=public] #clea-chat .clea-chat-heading{
+ display:flex;align-items:center;justify-content:flex-start;flex-direction:row;flex-wrap:nowrap;gap:6px;
+ flex:none;padding:8px clamp(10px,2vw,24px);background:none;border:0;border-bottom:1px solid #9affde14
+}
+body[data-clea-audience=public] #clea-chat .clea-chat-heading p{display:none}
+body[data-clea-audience=public] #clea-chat .clea-chat-heading h1{font-size:19px;margin:0;letter-spacing:-.03em;white-space:nowrap}
+body[data-clea-audience=public] #clea-chat #chat-ready{margin:0 auto 0 4px;padding:0;font-size:12px;color:var(--quiet);background:none;border:0;line-height:1.25;max-width:36%}
+body[data-clea-audience=public] #clea-chat #chat-log{
+ display:flex;flex-direction:column;gap:20px;flex:1;min-height:0;height:auto;max-height:none;
+ padding:18px max(14px,calc((100% - 780px)/2));scroll-padding:18px;overflow:auto;border:0;background:none;
+}
+#clea-chat #chat-log>*{flex-shrink:0}
+#clea-chat #chat-log:has(.chat-message) .chat-welcome{display:none}
+body[data-clea-audience=public] #clea-chat #chat-log .chat-welcome{
+ text-align:center;align-self:center;background:transparent;padding:8px 0;border:none;margin:auto;box-shadow:none;
+}
+body[data-clea-audience=public] #clea-chat .chat-welcome:before{
+ content:'';display:block;width:clamp(66px,10vh,112px);aspect-ratio:1.32;margin:0 auto 16px;
+ background:var(--mark) center/100% no-repeat;filter:drop-shadow(0 0 26px #60ebb55e)
+}
+body[data-clea-audience=public] #clea-chat #chat-log .chat-welcome h2{font-size:clamp(25px,4vw,42px);letter-spacing:-.045em;line-height:1.17;color:var(--ink);margin:0 auto 12px}
+body[data-clea-audience=public] #clea-chat #chat-log .chat-welcome p{color:var(--quiet);font-size:15px;line-height:1.5;max-width:38ch;margin:0 auto 26px}
+body[data-clea-audience=public] #clea-chat .chat-examples{display:flex;flex-wrap:wrap;gap:9px;justify-content:center}
+body[data-clea-audience=public] #clea-chat .chat-examples button{
+ width:auto;padding:10px 17px;min-height:44px;font-size:14px;line-height:1.3;text-align:center;background:#112c33;
+ color:#d9f8ef;border:1px solid #31525a;border-radius:30px;box-shadow:none;
+}
+body[data-clea-audience=public] #clea-chat .chat-examples button:hover{border-color:var(--mint);background:#173c42}
+body[data-clea-audience=public] #clea-chat #chat-log .chat-message{
+ align-self:flex-start;box-sizing:border-box;line-height:1.6;margin:0;padding:0;width:100%;max-width:100%;border:0;
+ background:none;box-shadow:none;overflow-wrap:anywhere;font-size:clamp(16px,1.25vw,18px);color:var(--ink)
+}
+body[data-clea-audience=public] #clea-chat #chat-log .chat-message.user{
+ align-self:flex-end;padding:11px 19px;width:fit-content;max-width:85%;background:#183a41;border-radius:22px 22px 5px 22px
+}
+body[data-clea-audience=public] #clea-chat .chat-message.user>p:first-child{display:none}
+body[data-clea-audience=public] #clea-chat .chat-message.assistant>p:first-child{
+ display:flex;align-items:center;gap:8px;font-weight:700;text-transform:none;letter-spacing:.01em;font-size:14px;color:var(--mint);margin:0 0 8px;
+}
+body[data-clea-audience=public] #clea-chat .chat-message.assistant>p:first-child:before{content:'';background:var(--mark) center/contain no-repeat;width:34px;height:32px}
+body[data-clea-audience=public] #clea-chat #chat-form{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;flex:none;box-sizing:border-box;
+ width:min(808px,calc(100% - 24px));margin:6px auto max(12px,env(safe-area-inset-bottom));padding:8px;
+ gap:4px;background:#11262e;border:1px solid #38555c;border-radius:27px;box-shadow:0 10px 22px #0003;
+}
+body[data-clea-audience=public] #clea-chat #chat-form:focus-within{border-color:var(--mint)}
+body[data-clea-audience=public] #clea-chat #chat-form>label[for=chat-question]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+body[data-clea-audience=public] #clea-chat #chat-question{
+ grid-area:1/1/2/2;font-size:16px;padding:10px 12px;line-height:1.45;resize:vertical;field-sizing:content;
+ width:100%;height:auto;min-height:48px;max-height:130px;box-shadow:none;background:transparent;color:var(--ink);border:0;margin:0;
+}
+body[data-clea-audience=public] #clea-chat #chat-question::placeholder{color:#abc5ca}
+body[data-clea-audience=public] #clea-chat #chat-question:focus:not(:focus-visible){outline:none}
+body[data-clea-audience=public] #clea-chat #chat-form .chat-composer-actions{display:flex;grid-area:2/1/3/3;align-items:center;gap:6px;margin:0;padding:0;justify-content:flex-end}
+body[data-clea-audience=public] #clea-chat #chat-status{grid-area:3/1/4/3;margin:0 10px;min-height:0;color:var(--quiet);font-size:13px}
+body[data-clea-audience=public] #clea-chat #chat-status:empty{display:none}
+body[data-clea-audience=public] #clea-chat #clea-chat-read-reply{order:-1;margin-right:auto;color:var(--mint);border:0;background:none;font-size:13px;padding:6px 10px;min-height:44px;width:auto}
+body[data-clea-audience=public] #clea-chat :is(#chat-send,#chat-clear,#clea-connect-model,#chat-stop){
+ display:grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;margin:0;
+ border-radius:50%;font-size:0;line-height:0;background:#17343c;border:0;color:var(--mint);box-shadow:none
+}
+body[data-clea-audience=public] #clea-chat #chat-send{background:var(--mint);color:#092127;order:2}
+body[data-clea-audience=public] #clea-chat #chat-clear:after{content:none}
+body[data-clea-audience=public] #clea-chat :is(#chat-send,#chat-clear,#clea-connect-model,#chat-stop):before{
+ display:block;line-height:1;font:26px/1 system-ui;color:inherit;grid-row:1;grid-column:1
+}
+body[data-clea-audience=public] #clea-chat #chat-stop:before{content:'';background:currentColor;border-radius:3px;width:14px;height:14px}
+body[data-clea-audience=public] #clea-chat #chat-form #chat-send:before{content:'↑';font-weight:650}
+body[data-clea-audience=public] #clea-chat #chat-clear:before{content:'＋'}
+body[data-clea-audience=public] #clea-chat #clea-connect-model:before{content:'↻'}
+body[data-clea-audience=public] #clea-chat #chat-form :is(#chat-send,#chat-stop){flex:0 0 44px;max-width:44px;max-height:44px}
+body[data-clea-audience=public] #clea-chat #chat-form .chat-composer-actions{grid-template-columns:minmax(0,1fr) auto auto}
+body[data-clea-audience=public] #clea-chat #chat-ready{max-width:44%;flex:auto;text-align:right;letter-spacing:0}
+body[data-clea-audience=public] #clea-chat #chat-question:focus-visible{outline:2px solid var(--mint);outline-offset:0;border-radius:18px}
+html[data-clea-client=android] body[data-workspace=clea-chat] #clea-chat .clea-chat-heading h1{display:none}
+@media(max-width:600px){
+ body[data-clea-audience=public] #clea-chat .chat-examples{display:grid;grid-template-columns:1fr 1fr}
+ body[data-clea-audience=public] #clea-chat #chat-form{width:calc(100% - 16px)}
+ body[data-clea-audience=public] #clea-chat #chat-question{resize:none}
+}
+body[data-clea-audience=public] #clea-chat #chat-form:has(.chat-compact-options) .chat-composer-actions{grid-area:2/2/3/3}
+body[data-clea-audience=public] #clea-chat #chat-form .chat-compact-options{grid-area:2/1/3/2;padding-left:8px}
+body[data-clea-audience=public] #clea-chat #chat-form .chat-compact-options>summary{color:var(--mint);font-size:13px;text-align:left;min-height:44px;align-content:center}
+body[data-clea-audience=public] #clea-chat #chat-form .chat-compact-options[open]{grid-column:1/-1}
+body[data-clea-audience=public] #clea-chat #chat-form:has(.chat-compact-options[open]) .chat-composer-actions{grid-area:3/1/4/3}
+body[data-clea-audience=public] #clea-chat #chat-form:has(.chat-compact-options[open]) #chat-status{grid-row:4}
+body[data-clea-audience=public] #clea-chat #chat-form #chat-stop:disabled{display:none}
+html[data-clea-client=android] body[data-clea-audience=public] #clea-chat #chat-ready{text-align:left;margin-right:auto}
+body[data-clea-audience=public] #clea-chat #chat-form>#chat-send{grid-area:1/2/2/3;align-self:start;justify-self:end}
