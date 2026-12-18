@@ -73,7 +73,7 @@ body[data-clea-audience=public] #clea-chat #chat-form{
 body[data-clea-audience=public] #clea-chat #chat-form:focus-within{border-color:var(--mint)}
 body[data-clea-audience=public] #clea-chat #chat-form>label[for=chat-question]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 body[data-clea-audience=public] #clea-chat #chat-question{
- grid-area:1/1/2/3;font-size:16px;padding:10px 12px;line-height:1.45;resize:vertical;field-sizing:content;
+ grid-area:1/1/2/2;font-size:16px;padding:10px 12px;line-height:1.45;resize:vertical;field-sizing:content;
  width:100%;height:auto;min-height:48px;max-height:130px;box-shadow:none;background:transparent;color:var(--ink);border:0;margin:0;
 }
 body[data-clea-audience=public] #clea-chat #chat-question::placeholder{color:#abc5ca}
@@ -113,3 +113,4 @@ body[data-clea-audience=public] #clea-chat #chat-form:has(.chat-compact-options[
 body[data-clea-audience=public] #clea-chat #chat-form:has(.chat-compact-options[open]) #chat-status{grid-row:4}
 body[data-clea-audience=public] #clea-chat #chat-form #chat-stop:disabled{display:none}
 html[data-clea-client=android] body[data-clea-audience=public] #clea-chat #chat-ready{text-align:left;margin-right:auto}
+body[data-clea-audience=public] #clea-chat #chat-form>#chat-send{grid-area:1/2/2/3;align-self:start;justify-self:end}

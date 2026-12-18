@@ -249,6 +249,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   connectButton.title=connectButton.textContent;
   input.placeholder='Pitaj CLEA ili opiši šta želiš napraviti…';
   input.rows=1;
+  input.after(submit);
   for(const control of [clear,connectButton,submit,document.getElementById('chat-stop')]){
    control.setAttribute('aria-label',control.textContent);control.title=control.textContent;
   }
@@ -293,7 +294,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   clear.addEventListener('click',()=>setTimeout(()=>{
    if(!log.querySelector('.chat-welcome'))log.prepend(clean);
   }));
-  autoSpeech.checked=true;
+  autoSpeech.checked=false;
  }
  let approvedSource=null;sourceApproved.onchange=()=>{try{approvedSource=sourceApproved.checked&&globalThis.CLEA7Workbench?CLEA7.stable(CLEA7Workbench.snapshot()):null;}catch{approvedSource=null;sourceApproved.checked=false;}};
  const techMonitor=document.createElement('button');techMonitor.type='button';techMonitor.id='clea-tech-monitor';techMonitor.textContent='Provjeri službene TECH novosti';techMonitor.hidden=true;taskLabel.append(techMonitor);
