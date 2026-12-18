@@ -39,14 +39,14 @@
   e.preventDefault();const value=question.value.trim();if(!value||busy)return;if(value.length>1200)return;
   const turns=Array.from(log.querySelectorAll('.home-message.user>div'),el=>({role:'user',content:el.textContent}));
   const action=globalThis.CLEA7PublicBrain?.classify(value,false,'');
-  if(action==='create'&&!globalThis.CLEA7Chat?.lesson(value)&&!/^zapamti|^upamti/i.test(value)){handoff(value);return;}
+  if((action==='create'||globalThis.CLEA7SynthesisStudent?.parse(value)?.type==='tool')&&!globalThis.CLEA7Chat?.lesson(value)&&!/^zapamti|^upamti/i.test(value)){handoff(value);return;}
   const ticket=++generation;busy=true;send.disabled=true;$('clear-home-chat').disabled=false;controller=new AbortController();message('Ti',value);question.value='';const body=message('CLEA','Pripremam odgovor…');
   try{
    let reply;
    const answer=await globalThis.CLEA7SynthesisStudent?.context(value,turns).catch(()=>null);
    if(ticket!==generation||controller.signal.aborted)return;
    if(answer){
-    body.textContent=answer.text;body.dataset.contextSpan=answer.kind;
+    body.textContent=answer.text;body.dataset.contextSpan=answer.kind;if(answer.sources)globalThis.CLEA7Sources?.render(body.parentElement,answer.sources);
     if(answer.modelFingerprint)body.dataset.fingerprint=answer.modelFingerprint;body.parentElement.dataset.mode=answer.modelFingerprint?'neural':'interface';
     status.textContent='CLEA AI';log.scrollTop=log.scrollHeight;return;
    }
@@ -59,13 +59,13 @@
      status.textContent='CLEA AI';log.scrollTop=log.scrollHeight;return;
     }
    }
-   if(await healthCheck(!health)){reply=await remoteReply(value,body,controller.signal);body.parentElement.dataset.mode='hp';history.push({role:'user',content:value},{role:'assistant',content:reply});if(history.length>80)history.splice(0,history.length-80);status.textContent=capabilityLabel(health);}
+   if(await healthCheck(!health)){reply=await remoteReply(value,body,controller.signal);globalThis.CLEA7SynthesisStudent?.formatted?.(body,reply);body.parentElement.dataset.mode='hp';history.push({role:'user',content:value},{role:'assistant',content:reply});if(history.length>80)history.splice(0,history.length-80);status.textContent=capabilityLabel(health);}
    else if(/^(?:zdravo|ćao|cao|hej|hello|hi|šta ima|sta ima)[.!?\s]*$/i.test(value)){reply='Tu sam. Možemo raditi na tvojoj aplikaciji, crtežu ili BIL projektu.';body.textContent=reply;body.parentElement.dataset.mode='interface';status.textContent='CLEA · lokalna pomoć';}
    else{if(!local)throw Error('Razgovor otvori u Studiju.');if(!loaded){await local.initialize();loaded=true;}const r=await local.ask(value,{language:'bs',cacheEnabled:true});if(ticket!==generation)return;body.textContent=r.text;body.parentElement.dataset.mode=r.mode;const scope=text('small',r.mode==='bil'?'BIL provjera':'Provjereni izvori');body.prepend(scope);status.textContent=r.mode==='abstained'?'Za duži razgovor otvori CLEA u Studiju.':'CLEA · lokalna pomoć';}
-  }catch(error){if(ticket!==generation)return;body.textContent=controller?.signal.aborted?'Odgovor je zaustavljen.':error.message;question.value=value;status.textContent='Poruka ostaje sačuvana.';}
+  }catch(error){if(ticket!==generation)return;body.textContent=controller?.signal.aborted?'Odgovor je zaustavljen.':error.message;question.value=value;status.textContent='Pitanje je vraćeno u polje za unos.';}
   finally{if(ticket===generation){busy=false;send.disabled=false;controller=null;question.focus();}}
  };
- $('clear-home-chat').onclick=async()=>{generation++;controller?.abort();local?.cancel();busy=false;send.disabled=false;history.length=0;await local?.clear();log.replaceChildren(text('p','Šta želiš napraviti?'));question.value='';status.textContent=capabilityLabel(health);question.focus();};
+ $('clear-home-chat').onclick=async()=>{globalThis.CLEA7SynthesisStudent?.clearTools?.();generation++;controller?.abort();local?.cancel();busy=false;send.disabled=false;history.length=0;await local?.clear();log.replaceChildren(text('p','Šta želiš napraviti?'));question.value='';status.textContent=capabilityLabel(health);question.focus();};
  const settings=$('settings-dialog'),gallery=$('gallery-info');
  for(const b of document.querySelectorAll('[data-settings],#suite-settings'))b.onclick=()=>settings.showModal();
  for(const b of document.querySelectorAll('[data-gallery-info]'))b.onclick=()=>gallery.showModal();

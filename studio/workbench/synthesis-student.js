@@ -2,7 +2,7 @@
 // Same inference module for the owner SDK and the public browser. No teacher,
 // code evaluation, persistent memory or network authority beyond pinned assets.
 (function(s){
-const pin={bytes:225518,sha256:'d2aabd0a0cd8206c84de51a722035e50d1154bddb5d38b924e4eeabef8cd11e5'};
+const pin={bytes:232256,sha256:'4ea75fecb65d106fb3de93a70109f77e55e2f3fb3ce67e7802bc79758d6bb709'};
 const base=typeof document==='object'&&document.currentScript?new URL('.',document.currentScript.src).href:null;
 let pending;
 function load(){
@@ -42,9 +42,105 @@ function operation(term,m){
  const ranked=mathOps.map(op=>({op,error:Math.max(...m.probes.map(([a,b],i)=>Math.abs(pred[i]-op[1](a,b)/m.scale[i])))})).sort((a,b)=>a.error-b.error);
  return ranked[0].error<.015&&ranked[1].error-ranked[0].error>.002?ranked[0].op:null;
 }
+// Induce a numeric BIL program. No strings from the user enter the expression.
+// Registry entries are inert training pairs, scoped to this tab. Re-infer and
+// re-execute the checks before reuse. No JS evaluator or external dependencies.
+function toolSpec(text){
+ const m=normal(text).match(/^(?:(?:napravi|izradi|kreiraj|sacuvaj|zapamti|build|create) (?:mi )?)?(?:aplikaciju za |aplikaciju |app )?(?:alat|tool) ([a-z][a-z0-9_]{1,24})(?:\s*:\s*(.+))?$/);
+ if(!m)return null;
+ if(!m[2])return {type:'tool',name:m[1],reuse:true};
+ const pairs=m[2].split(/\s*[;]\s*|\s*,\s*(?=\()/);
+ if(pairs.length<4||pairs.length>12)return null;
+ const rows=[];
+ for(const pair of pairs){
+  const v=pair.match(/^\(?\s*(-?\d{1,3})(?:\s*,\s*(-?\d{1,3}))?\s*\)?\s*(?:->|→|=>|=)\s*(-?\d{1,7})$/);
+  if(!v)return null;
+  const row=v.slice(1).filter(x=>x!==undefined).map(Number);
+  if(rows.length&&rows[0].length!==row.length)return null;
+  rows.push(row);
+ }
+ return {type:'tool',name:m[1],rows,save:/^(sacuvaj|zapamti) /.test(normal(text))};
+}
+function induce(rows,m){
+ if(!Array.isArray(rows)||!rows.length)return null;
+ const univariate=rows[0].length===2;
+ const samples=new Map();
+ for(const r of rows){
+  const k=r.slice(0,-1).join(',');
+  if(samples.has(k))return null;
+  samples.set(k,r.at(-1));
+ }
+ if(rows.length<(univariate?4:5))return null;
+ // Shift to a unit grid, leaving at least one example outside the anchors.
+ // Try another origin if the neural prediction fails an execution check.
+ for(const r of rows){
+  const u=r[0],v=univariate?0:r[1],lookup=(x,y)=>samples.get(univariate?String(x+u):[x+u,y+v].join(','));
+  const features=[lookup(0,0),lookup(1,0),univariate?lookup(2,0):lookup(0,1),univariate?0:lookup(1,1),univariate?32:0];
+  if(!features.every(Number.isFinite))continue;
+  const raw=forward(features.map(x=>x/64),m.weights).map(x=>x*16);
+  const coeff=raw.map(round);
+  if(coeff.some(x=>!Number.isInteger(x)||Math.abs(x)>16))continue;
+  const verify=([a,b,c,d])=>rows.every(t=>{
+   const x=t[0]-u,y=univariate?x:t[1]-v;
+   return a+b*x+c*y+d*x*y===t.at(-1);
+  });
+  const candidates=[coeff];
+  for(let i=0;i<4;i++)for(const correction of [-1,1]){
+   const copy=coeff.slice();copy[i]+=correction;
+   if(Math.abs(copy[i])<=16)candidates.push(copy);
+  }
+  for(const candidate of candidates){
+   if((univariate&&candidate[2])||!verify(candidate))continue;
+   const [a,b,c,d]=candidate;
+   const x='(x - ('+u+'))',y=univariate?x:'(y - ('+v+'))';
+   const expression='('+a+') + ('+b+') * '+x+' + ('+c+') * '+y+' + ('+d+') * '+x+' * '+y;
+   return {expression,univariate,repaired:candidate!==coeff};
+  }
+ }
+ return null;
+}
+function toolProgram(task,m){
+ const learned=induce(task.rows,m);
+ if(!learned)return {plan:null};
+ const b=builder(task.name),keys=learned.univariate?['x']:['x','y'];
+ for(const key of keys){
+  b.declare('let '+key+' = 0');
+  b.nodes.push({kind:'input',id:key+'_field',bind:key,label:key.toUpperCase()});
+ }
+ for(const key of ['Rezultat','Mjerenja','Zbir']){
+  b.declare('let '+key+' = 0');
+  b.nodes.push({kind:'show',id:key+'_out',bind:key});
+ }
+ b.event('append_sample','Izračunaj i dodaj','Rezultat = '+learned.expression+'; Zbir = Zbir + Rezultat; Mjerenja = Mjerenja + 1');
+ b.event('clear_all','Očisti','Rezultat = 0; Zbir = 0; Mjerenja = 0; '+keys.map(k=>k+' = 0').join('; '));
+ let sum=0;
+ for(const [i,r] of task.rows.entries()){
+  const inputs=Object.fromEntries(keys.map((k,j)=>[k,r[j]]));
+  sum+=r.at(-1);
+  b.checks.push({flow:'append_sample',inputs,expect:{Rezultat:r.at(-1),Mjerenja:i+1,Zbir:sum}});
+ }
+ b.checks.push({flow:'clear_all',expect:{Rezultat:0,Mjerenja:0,Zbir:0}});
+ return {plan:b.finish(),repaired:learned.repaired};
+}
+const registry='clea7.verified-tools.v1';
+function stored(name){
+ try{
+  const entries=JSON.parse(s.sessionStorage.getItem(registry)||'{}');
+  if(!Object.hasOwn(entries,name)||typeof entries[name]!=='string'||entries[name].length>1200)return null;
+  const spec=toolSpec(entries[name]);
+  return spec?.name===name&&spec.rows?spec:null;
+ }catch{return null;}
+}
+function register(name,q){
+ let entries={};
+ try{entries=JSON.parse(s.sessionStorage.getItem(registry)||'{}');}catch{return false;}
+ if(!entries||Array.isArray(entries)||typeof entries!=='object'||Object.keys(entries).length>=16||Object.hasOwn(entries,name))return false;
+ try{s.sessionStorage.setItem(registry,JSON.stringify({...entries,[name]:q}));return true;}catch{return false;}
+}
 function parse(q){
  if(typeof q!=='string'||q.length>1200)return null;
  const text=normal(q);
+ const tool=toolSpec(text);if(tool)return tool;
  let r=text.match(/^(?:(?:nacrtaj|dopuni|napravi|izradi|modeliraj|draw|complete|create) )?([23])d (?:profil|profile)(?: (?:sirina|widths))?\s*:?\s*((?:\d{1,2}|\?)(?:(?:\s*[,;]\s*|\s+)(?:\d{1,2}|\?)){5})$/);
  if(r&&r[2].includes('?'))return {type:'profile',dimension:+r[1],row:r[2].split(/\s*[,;]\s*|\s+/).map(x=>x==='?'?null:+x)};
  const task=text.replace(/^(?:molim )?(?:napravi|kreiraj|izradi|build|create|make) (?:mi )?(?:a |an )?/,'');
@@ -129,14 +225,18 @@ function infer(q,weights){
  const task=parse(q);
  if(!task)return null;
  const m=weights[task.type];
- const out=task.type==='profile'?profile(task,m):{plan:task.type==='series'?series(task.row,m):calculator(task.terms,m)};
+ const out=task.type==='tool'?toolProgram(task.reuse?stored(task.name)||task:task,m):task.type==='profile'?profile(task,m):{plan:task.type==='series'?series(task.row,m):calculator(task.terms,m)};
  return out.plan?{...out,type:task.type,modelSHA256:m.sha256}:null;
 }
 async function propose(q,project,signal){
- if(!parse(q))return null;
+ const spec=parse(q);if(!spec)return null;
  const result=infer(q,await load());
  if(!result||signal?.aborted)return null;
  const proposal=await s.CLEA7AppAuthoring.operate(result.plan,{project,mode:'create',signal});
+ if(spec.save){
+  await s.CLEA7AppAuthoring.recheck(proposal,project);
+  if(!signal?.aborted)proposal.toolSaved=register(spec.name,q);
+ }
  proposal.sourceOrigin='clea-synthesis-student';
  proposal.modelInvoked=true;
  proposal.modelProfile='CLEA7500 '+result.type;
@@ -196,7 +296,123 @@ function recall(text,turns,m){
  }
  return null;
 }
+function clearTools(){try{s.sessionStorage.removeItem(registry);}catch{}}
+function prose(body,value){
+ // Format text only. Links in free text never become active elements.
+ const text=value.replace(/^#{1,6}[ \t]+(.+)$/gm,'**$1**').replace(/^[*-][ \t]+/gm,'• ');
+ const spans=/(\*\*[^*\n]+\*\*|__[^_\n]+__|`[^`\n]+`)/g;
+ for(const piece of text.split(spans)){
+  if(!piece)continue;
+  const code=piece.startsWith('`')&&piece.endsWith('`')&&piece.length>2;
+  if(code||/^(?:\*\*[^*\n]+\*\*|__[^_\n]+__)$/.test(piece)){
+   const el=document.createElement(code?'code':'strong');
+   el.textContent=code?piece.slice(1,-1):piece.slice(2,-2);body.append(el);
+  }else body.append(document.createTextNode(piece));
+ }
+}
+function formatted(body,text){
+ const fragment=document.createDocumentFragment();
+ let at=0;
+ for(const m of text.matchAll(/```[a-zA-Z0-9_-]*\n([\s\S]*?)```/g)){
+  prose(fragment,text.slice(at,m.index));
+  const block=document.createElement('pre');block.textContent=m[1];fragment.append(block);at=m.index+m[0].length;
+ }
+ prose(fragment,text.slice(at));body.replaceChildren(fragment);
+}
+const placePin={bytes:393498,sha256:'0835b3594b6a26ce8fda2b61af721caf68cd2d278389115a33a27a55f664e82e'};
+const key=q=>normal(q).replace(/đ/g,'dj').replace(/[?!.,]+$/g,'').trim();
+let places;
+async function unzipPlaces(data){
+ const bytes=Uint8Array.from(atob(data.compressed),ch=>ch.charCodeAt(0));
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+ return indexPlaces(await new Response(stream).json());
+}
+function indexPlaces(rows){
+ let id=0;
+ const map=new Map(),centres=[],aliases=new Map();
+ for(const [delta,name,country,lat,lon,rank,...alternateNames] of rows){
+  id+=delta;
+  const p=[id,name,country||'BA',lat/100000,lon/100000,rank];
+  const k=key(p[1]);
+  if(!map.has(k))map.set(k,[]);
+  map.get(k).push(p);
+  for(const alt of alternateNames){
+   const alias=key(alt);
+   if(!aliases.has(alias))aliases.set(alias,new Set());
+   aliases.get(alias).add(p);
+  }
+  if(p[2]==='BA'&&rank===2)centres.push(p);
+ }
+ for(const [name,rows] of aliases)if(!map.has(name))map.set(name,[...rows]);
+ return {map,centres};
+}
+function distance(a,b){
+ const rad=Math.PI/180;
+ return 12742*Math.asin(Math.min(1,Math.sqrt(Math.sin((a[3]-b[3])*rad/2)**2+
+  Math.cos(a[3]*rad)*Math.cos(b[3]*rad)*Math.sin((a[4]-b[4])*rad/2)**2)));
+}
+function locationTask(text,turns){
+ const q=key(text);
+ const pattern=/^(?:a |znas li |reci mi |mozes li mi reci )?(?:gdje|gdije|gdje?e|gde|dje|de|gdhe|where) (?:je |se nalazi |su |je mjesto |is )?(?:mjesto |naselje |grad )?([a-z -]{2,65})$/;
+ const direct=pattern.exec(q);
+ if(direct)return {name:direct[1]};
+ const follow=/^(?:(?:ne|nije tako|pogresno|nisam na to mislio)[, ]+)?(?:mislio sam na |mislim na |to je |onaj |ono |taj |blizu |kod |u )+(?:kod |blizu |u )?([a-z -]{2,50})$/.exec(q);
+ const other=/^a ([a-z -]{2,50})$/.exec(q);
+ if(!follow&&!other&&!/^(?:nije |pogresno|netacno|nisi u pravu|ne,)/.test(q))return null;
+ const prev=turns.slice(-6).reverse().find(t=>t.role==='user');
+ const prior=prev&&pattern.exec(key(prev.content));
+ if(!prior)return null;
+ if(other)return {name:other[1]};
+ return {name:prior[1],hint:follow?.[1],correction:true};
+}
+function findPlace(task,{map,centres}){
+ const parts=task.name.split(/ (?:kod|blizu) /);
+ const hint=task.hint||parts[1];
+ let matches=map.get(parts[0])||[];
+ if(!matches.length){
+  if(task.correction||task.name.startsWith('naselje '))return {kind:'clarify',text:'Tu lokaciju ne mogu potvrditi. Koja je općina u pitanju?'};
+  return null;
+ }
+ let anchor;
+ if(hint){
+  const stem=hint.replace(/(?:om|em|a|e|u|i)$/,'');
+  const variants=[hint,stem,stem+'o',stem+'a',stem+'e'];
+  if(/^(bih|bosni|bosni i hercegovini)$/.test(hint))matches=matches.filter(p=>p[2]==='BA');
+  else{
+   anchor=variants.flatMap(k=>map.get(k)||[]).find(p=>p[5]>=1);
+   if(!anchor)return {kind:'clarify',text:'Ne mogu potvrditi tu lokaciju. Koji je veći grad u blizini?'};
+   matches=matches.filter(p=>distance(p,anchor)<80).sort((a,b)=>distance(a,anchor)-distance(b,anchor));
+  }
+ }
+ if(!matches.length)return {kind:'clarify',text:'Ne nalazim potvrdu za tu kombinaciju mjesta. Možeš li navesti općinu?'};
+ const country=new Intl.DisplayNames(['bs','hr','sr-Latn'],{type:'region'});
+ const region={BA:'Bosna i Hercegovina',RS:'Srbija',HR:'Hrvatska',ME:'Crna Gora',SI:'Slovenija',MK:'Sjeverna Makedonija',XK:'Kosovo',AL:'Albanija'};
+ const sources=[],labels=[];
+ for(const p of matches.slice(0,4)){
+  const near=anchor||(p[2]==='BA'?centres.reduce((a,b)=>distance(p,a)<distance(p,b)?a:b):null);
+  const d=near&&Math.round(distance(p,near));
+  const label=p[1]+' ('+(region[p[2]]||country.of(p[2]))+')';
+  labels.push(label+(d?' — oko '+d+' km zračne linije do grada '+near[1]:'')+'. Koordinate su '+p[3]+', '+p[4]+'.');
+  sources.push({url:'https://www.geonames.org/'+p[0]+'/',title:label+' · GeoNames (CC BY 4.0)'});
+ }
+ if(anchor&&sources.length<5)sources.push({url:'https://www.geonames.org/'+anchor[0]+'/',title:anchor[1]+' · GeoNames'});
+ sources.push({url:'https://creativecommons.org/licenses/by/4.0/',title:'Licenca CC BY 4.0 · izbor podataka i izračun udaljenosti'});
+ return {kind:'geography',sources,text:(task.correction?'Provjerio sam ponovo. ':'')+
+  (matches.length>1?'Ima više mjesta s tim imenom. U izvodu iz GeoNames nalazim '+matches.length+'.\n':'')+
+  labels.join('\n')+(matches.length>1?'\nNa koje od njih misliš?':'')};
+}
+async function geography(task){
+ const a=s.CLEA7ChatAssets;
+ if(!places)places=a.read(a.local('places.json',base),1600000,placePin)
+  .then(r=>unzipPlaces(r.value)).catch(e=>{places=null;throw e;});
+ return findPlace(task,await places);
+}
 async function context(text,turns){
+ const task=locationTask(text,turns);
+ if(task){
+  const geo=await geography(task).catch(()=>null);
+  if(geo)return geo;
+ }
  const note=/^(?:zapamti|upamti)\b/.test(normal(text))&&own.test(normal(text));
  if(!note&&(!own.test(normal(text))||!turns.length))return null;
  const m=await load().catch(()=>null);
@@ -204,5 +420,5 @@ async function context(text,turns){
  if(!result&&note)return {kind:'unsupported',text:'Bilješka nije spremljena. Koristi kratak naziv bez osjetljivih podataka. Poruka ostaje na uređaju.'};
  return result;
 }
-s.CLEA7SynthesisStudent=Object.freeze({context,recall,spans,parse,infer,propose,pin:Object.freeze(pin),operation,predictProfile});
+s.CLEA7SynthesisStudent=Object.freeze({context,clearTools,formatted,prose,indexPlaces,locationTask,findPlace,placePin:Object.freeze(placePin),recall,spans,parse,infer,propose,pin:Object.freeze(pin),operation,predictProfile});
 })(globalThis);
