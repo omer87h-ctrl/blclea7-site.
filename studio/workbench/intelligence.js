@@ -107,6 +107,26 @@ function impact(before,after){
  while(more){more=false;for(const id of ids)if(!affected.has(id)&&[...(before.modules[id]?.dependencies||[]),...(after.modules[id]?.dependencies||[])].some(dep=>affected.has(dep))){affected.add(id);more=true;}}
  return {format:'clea7.project-impact/1',changed:[...changed].sort(),affected:[...affected].sort(),retained:[...ids].filter(id=>!affected.has(id)&&after.modules[id]).sort()};
 }
+// Use the same input handlers and navigation path in the SDK and Studio.
+async function dispatchInputs(application,engine,test,requireVisibleChanges=false,output=null,pendingEffects=null){
+ if(!test.inputs||typeof test.inputs!=='object'||Array.isArray(test.inputs)||Object.keys(test.inputs).length>16)throw fail('Test','Invalid input fixture.');
+ const ui=application.bil.ir.ui,walk=nodes=>nodes.flatMap(n=>[n,...walk(n.children||[])]);
+ if(!ui)throw fail('Test','Application has no interactive screen.');
+ const controls=Object.fromEntries(ui.screens.map(p=>[p.id,walk(p.children)]));
+ const fixtureNames=Object.keys(test.inputs);
+ const matching=nodes=>nodes.filter(n=>['button','clock'].includes(n.type)&&n.handler===test.flow);
+ const eligible=page=>matching(controls[page]).length&&fixtureNames.every(name=>controls[page].some(n=>['input','select','toggle'].includes(n.type)&&n.name===name));
+ const from=engine.state.bilScreen,paths=new Map([[from,[]]]),pending=[from];let selected=null;
+ while(pending.length){const page=pending.shift();if(eligible(page)){selected=page;break;}for(const nav of controls[page]||[]){if(nav.type==='button'&&nav.target&&controls[nav.target]&&!paths.has(nav.target)){paths.set(nav.target,[...paths.get(page),nav]);pending.push(nav.target);}}}
+ if(!selected)throw fail('Test','No reachable button/clock and visible inputs for '+test.flow);
+ for(const nav of paths.get(selected))await engine.dispatch('bil_'+nav.entry);
+ const nodes=controls[selected],button=matching(nodes)[0],fields=nodes.filter(n=>['input','select','toggle'].includes(n.type));const values={};
+ for(const [name,value]of Object.entries(test.inputs)){const field=fields.find(n=>n.name===name);await engine.dispatch('bil_'+field.entry,{value});}
+ for(const field of fields)values[field.id]=engine.state.bilValues[field.name];
+ const before=requireVisibleChanges?output(nodes):null;
+ await engine.dispatch('bil_'+button.entry,button.type==='clock'?{source:'clock'}:{values});
+ if(requireVisibleChanges&&before!==output(nodes))pendingEffects.delete(test.flow);
+}
 async function verifyBIL(source,{metadata={},checks=[],signal,onEvent,modelAvailable=false,requireVisibleChanges=false}={}){
  if(typeof source!=='string'||new TextEncoder().encode(source).length>131072||!Array.isArray(checks)||checks.length>20||typeof modelAvailable!=='boolean')throw fail('Input','Invalid BIL verification request.');
  const service=create({grants:['project.read','bil.compile','runtime.shadow','interface.describe','verification.read'],onEvent});
@@ -133,23 +153,7 @@ async function verifyBIL(source,{metadata={},checks=[],signal,onEvent,modelAvail
      if(test.independent===true){engine.close();engine=fresh();await engine.open();}
      if(test.restart===true){if(test.inputs!==undefined)throw fail('Test','Restart cannot accept inputs.');engine.close();engine=fresh();await engine.open();}
      else if(test.inputs!==undefined){
-      if(!object(test.inputs)||Object.keys(test.inputs).length>16)throw fail('Test','Invalid input fixture.');
-      const ui=application.bil.ir.ui,walk=nodes=>nodes.flatMap(n=>[n,...walk(n.children||[])]);
-      if(!ui)throw fail('Test','Application has no interactive screen.');
-      const controls=Object.fromEntries(ui.screens.map(p=>[p.id,walk(p.children)]));
-      const fixtureNames=Object.keys(test.inputs);
-      const matching=nodes=>nodes.filter(n=>['button','clock'].includes(n.type)&&n.handler===test.flow);
-      const eligible=page=>matching(controls[page]).length&&fixtureNames.every(name=>controls[page].some(n=>['input','select','toggle'].includes(n.type)&&n.name===name));
-      const from=engine.state.bilScreen,paths=new Map([[from,[]]]),pending=[from];let selected=null;
-      while(pending.length){const page=pending.shift();if(eligible(page)){selected=page;break;}for(const nav of controls[page]||[]){if(nav.type==='button'&&nav.target&&controls[nav.target]&&!paths.has(nav.target)){paths.set(nav.target,[...paths.get(page),nav]);pending.push(nav.target);}}}
-      if(!selected)throw fail('Test','No reachable button/clock and visible inputs for '+test.flow);
-      for(const nav of paths.get(selected))await engine.dispatch('bil_'+nav.entry);
-      const nodes=controls[selected],button=matching(nodes)[0],fields=nodes.filter(n=>['input','select','toggle'].includes(n.type));const values={};
-      for(const [name,value]of Object.entries(test.inputs)){const field=fields.find(n=>n.name===name);await engine.dispatch('bil_'+field.entry,{value});}
-      for(const field of fields)values[field.id]=engine.state.bilValues[field.name];
-      const before=requireVisibleChanges?output(nodes):null;
-      await engine.dispatch('bil_'+button.entry,button.type==='clock'?{source:'clock'}:{values});
-      if(requireVisibleChanges&&before!==output(nodes))pendingEffects.delete(test.flow);
+      await dispatchInputs(application,engine,test,requireVisibleChanges,output,pendingEffects);
      }else await engine.dispatch('bil_'+test.flow);
     }catch(error){actualError=error;}
     if(test.error!==undefined){if(!actualError||!actualError.message.includes(test.error))throw fail('Verification','Runtime error expectation failed.');}else if(actualError)throw actualError;
@@ -193,5 +197,5 @@ function createMemory({vault,scopeId,approved=false}={}){
   async clear(){await vault.remove(key);return {cleared:true};}
  });
 }
-scope.CLEA7Intelligence=Object.freeze({FORMAT,VERSION,PILLARS,create,verifyBIL,dependencyGraph,impact,createMemory});
+scope.CLEA7Intelligence=Object.freeze({FORMAT,VERSION,PILLARS,create,verifyBIL,dispatchInputs,dependencyGraph,impact,createMemory});
 })(globalThis);
