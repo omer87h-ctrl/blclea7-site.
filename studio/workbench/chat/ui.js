@@ -366,7 +366,12 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   try{
    const project=globalThis.CLEA7Workbench?.snapshot?.()||null,selected=mode==='change'?globalThis.CLEA7StudioTests?.activeChecks():null,continuing=mode==='change'&&!project&&mobileDraft;
    let proposal=null;
-   if(mode==='create'&&!resumeDraft&&intent===question&&canPlanOnline(intent)){
+   if(mode==='create'&&!resumeDraft&&intent===question&&!webCheck.checked&&globalThis.CLEA7SynthesisStudent?.parse(intent)){
+    proposal=await CLEA7SynthesisStudent.propose(intent,project,authorController.signal);
+    if(authorController.signal.aborted||interrupting)throw Error('Izrada je zaustavljena.');
+    if(!proposal&&prefersOffline)throw Error('Za ovaj zahtjev je potrebna mrežna izrada.');
+   }
+   if(!proposal&&mode==='create'&&!resumeDraft&&intent===question&&canPlanOnline(intent)){
     proposal=await CLEA7PublicBrain.proposeCompact(intent,project,authorController.signal,(q,h,signal)=>hybridAnswer(q,h,signal,planConsent),
      text=>{feedback.textContent=text;status.textContent=text;progress.textContent=text;});
     if(authorController.signal.aborted||interrupting)throw Error('Izrada je zaustavljena.');
@@ -670,6 +675,16 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   const showPhase=(value)=>{phase=value;feedback.textContent=value;status.textContent=value;if(!reply)body.textContent=value;};
   try{
    const context=CLEA7PublicBrain.conversationContext(question,betaMemory),history=context.history,modelQuestion=webSearch?question:context.question;
+   if(!webSearch&&!webCheck.checked&&document.getElementById('chat-language').value==='bs'&&globalThis.CLEA7Chat?.lesson(question)){
+    const local=await globalThis.CLEA7ChatWorkspace.ask(question,{language:'bs',cacheEnabled:false}).catch(()=>null);
+    if(controller.signal.aborted||interrupting)return;
+    if(local?.validation?.neuralAnswerAccepted&&local.traceReason.startsWith('verified-transfer-')){
+     reply=local.text;body.dataset.mode='neural';body.dataset.fingerprint=local.modelFingerprint;
+     update(()=>decorateReply(body,reply));betaMemory.add(question,reply,persistence.checked);
+     spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();
+     feedback.textContent='';document.getElementById('chat-ready').textContent='CLEA AI';return;
+    }
+   }
    if(!webSearch&&hybridEligible(question)){
     showPhase('CLEA obrađuje zahtjev…');
     const candidate=await hybridAnswer(modelQuestion,history,controller.signal);
@@ -763,6 +778,10 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   const studioQuestion=input.value.trim();if(!studioQuestion)return;stopReplySpeech();
   if(loading){if(authorController||client.busy){queuedQuestion=studioQuestion;input.value='';interrupt();feedback.textContent=status.textContent='Prekidam prethodni odgovor. Novo pitanje je primljeno.';}else{feedback.textContent='Druga radnja još traje. Poruka je sačuvana.';}return;}
   if(publicRouting)return;
+  if(!active&&!webCheck.checked&&!keepDraft.checked&&!lastAppIntent&&['auto','create'].includes(taskMode.value)&&globalThis.CLEA7SynthesisStudent?.parse(studioQuestion)){
+   message('Ti',studioQuestion);return publicCreate(studioQuestion);
+  }
+  if(ownerPublicHost&&!active&&!prefersOffline&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&document.getElementById('chat-language').value==='bs'&&globalThis.CLEA7Chat?.lesson(studioQuestion))return betaChat(studioQuestion);
   if(ownerPublicHost&&studioQuestion&&!globalThis.CLEA7Workbench&&location.pathname.includes('/razgovor/')){
    const task=requestedTask(studioQuestion);
    if((task==='change'||task==='tools')&&!mobileDraft){

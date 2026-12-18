@@ -19,12 +19,12 @@ const base=process.env.CLEA7_WEB_BASE||'http://127.0.0.1:4173',out='test-evidenc
   await page.goto(base+'/razgovor/');
   await check('automatic owned local readiness verifies the original Worker without booting Studio',async()=>{
    await page.locator('#clea-connect-model').waitFor();
-   await page.waitForFunction(()=>CLEA7ChatWorkspace.description?.parameterCount===135349);
+   await page.waitForFunction(()=>CLEA7ChatWorkspace.description?.parameterCount===224430);
    assert.equal(await page.locator('#chat-send').isDisabled(),false);
    assert.equal(await page.locator('#clea-offline-help').isChecked(),true);
    assert.equal(await page.evaluate(()=>typeof CLEA7Workbench),'undefined');
    const description=await page.evaluate(()=>CLEA7ChatWorkspace.description);
-   assert.equal(description.parameterCount,135349);assert.equal(description.privacy.externalWeights,false);assert.equal(description.privacy.network,false);
+   assert.equal(description.parameterCount,224430);assert.equal(description.privacy.externalWeights,false);assert.equal(description.privacy.network,false);
    const bytes=await (await context.request.get(base+'/studio/workbench/chat/model.json')).body();
    assert.equal(createHash('sha256').update(bytes).digest('hex'),'e5f7c43f824d692af2b55f525ba4264c5ebec676d257885b275112781609401a');
    assert(workers.some(u=>u.endsWith('/chat/worker.js')));assert(await page.locator('#conversation-scope').isVisible());

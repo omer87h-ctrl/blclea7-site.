@@ -83,7 +83,7 @@ assert ai['modelFingerprint']=='4a2ecae4216ae50ccbf0d2280331ea1f59bfe2a691aa22bc
 ai_drift=historical_source_drift(ai)
 print('PUBLIC_LEGACY_AI020 immutable historical receipt retained; current source drift:',ai_drift)
 model=json.loads((ROOT/'studio/workbench/chat/model.json').read_text())
-assert model['training']['externalWeights'] is False and model['training']['parameterCount']==135349
+assert model['training']['externalWeights'] is False and model['training']['parameterCount']==224430 and model['training']['parentFingerprint']==ai['modelFingerprint']
 assert 'workspace=clea-chat' in (ROOT/'ai.html').read_text()
 standalone=(ROOT/'razgovor/index.html').read_text()
 assert 'https://clea7.brzoilokalno.com/razgovor/' in standalone

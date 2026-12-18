@@ -37,10 +37,19 @@
  }
  $('home-chat-form').onsubmit=async e=>{
   e.preventDefault();const value=question.value.trim();if(!value||busy)return;if(value.length>1200)return;
-  const action=globalThis.CLEA7PublicBrain?.classify(value,false,'');if(action==='create'){handoff(value);return;}
+  const action=globalThis.CLEA7PublicBrain?.classify(value,false,'');if(action==='create'&&!globalThis.CLEA7Chat?.lesson(value)){handoff(value);return;}
   const ticket=++generation;busy=true;send.disabled=true;$('clear-home-chat').disabled=false;controller=new AbortController();message('Ti',value);question.value='';const body=message('CLEA','Pripremam odgovor…');
   try{
    let reply;
+   if(local&&globalThis.CLEA7Chat?.lesson(value)){
+    const result=await local.ask(value,{language:'bs',cacheEnabled:false}).catch(()=>null);
+    if(ticket!==generation||controller.signal.aborted)return;
+    if(result?.validation?.neuralAnswerAccepted&&result.traceReason.startsWith('verified-transfer-')){
+     body.textContent=result.text;body.parentElement.dataset.mode='neural';body.dataset.fingerprint=result.modelFingerprint;
+     history.push({role:'user',content:value},{role:'assistant',content:result.text});if(history.length>80)history.splice(0,history.length-80);
+     status.textContent='CLEA AI';log.scrollTop=log.scrollHeight;return;
+    }
+   }
    if(await healthCheck(!health)){reply=await remoteReply(value,body,controller.signal);body.parentElement.dataset.mode='hp';history.push({role:'user',content:value},{role:'assistant',content:reply});if(history.length>80)history.splice(0,history.length-80);status.textContent=capabilityLabel(health);}
    else if(/^(?:zdravo|ćao|cao|hej|hello|hi|šta ima|sta ima)[.!?\s]*$/i.test(value)){reply='Tu sam. Možemo raditi na tvojoj aplikaciji, crtežu ili BIL projektu.';body.textContent=reply;body.parentElement.dataset.mode='interface';status.textContent='CLEA · lokalna pomoć';}
    else{if(!local)throw Error('Razgovor otvori u Studiju.');if(!loaded){await local.initialize();loaded=true;}const r=await local.ask(value,{language:'bs',cacheEnabled:true});if(ticket!==generation)return;body.textContent=r.text;body.parentElement.dataset.mode=r.mode;const scope=text('small',r.mode==='bil'?'BIL provjera':'Provjereni izvori');body.prepend(scope);status.textContent=r.mode==='abstained'?'Za duži razgovor otvori CLEA u Studiju.':'CLEA · lokalna pomoć';}
