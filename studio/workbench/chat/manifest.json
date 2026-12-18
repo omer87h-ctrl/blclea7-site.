@@ -3,11 +3,11 @@
   "version": "0.20.0-test",
   "modelVersion": "0.1.0",
   "architecture": "conditional-tanh-rnn/1",
-  "modelFingerprint": "4a2ecae4216ae50ccbf0d2280331ea1f59bfe2a691aa22bcddd2bfa211e15e76",
+  "modelFingerprint": "8ad13ae058d37d3e1adadeb9d2f8b7a8a3fc0700f3e058150463a9cf34340b2a",
   "model": {
     "path": "model.json",
-    "bytes": 732175,
-    "sha256": "e5f7c43f824d692af2b55f525ba4264c5ebec676d257885b275112781609401a"
+    "bytes": 1208255,
+    "sha256": "6543ea19460c42e8e9b1dff83e5e46634b36926108302f707274166546386d64"
   },
   "knowledge": {
     "path": "knowledge.json",
@@ -19,15 +19,25 @@
   "externalWeights": false,
   "inferenceServer": false,
   "training": {
-    "examples": 300,
-    "heldoutExamples": 60,
-    "heldoutExact": 51,
-    "parameterCount": 135349,
+    "examples": 366,
+    "heldoutExamples": 75,
+    "heldoutExact": 63,
+    "parameterCount": 224430,
     "scope": "Fixed known CLEA facts and unseen question paraphrases; not general intelligence"
   },
   "limits": {
     "maxInputCharacters": 1200,
     "maxOutputTokens": 48,
     "maxHistoryTurns": 12
+  },
+  "transfer": {
+    "status": "a0d709afb0e8e2cd2d01fedc8364de7c73de7b6565484587b4f29118a3e8bdf2",
+    "welcome": "56383791f37b4df2d6e0a2af3dba7492df1235e971e5d67c4c60f4cf54a5031e",
+    "thanks": "119db6dfcac8dbdc501e484efe1d497e2b36bdebbfa8c98654d23fbcf55af77f",
+    "creator": "f891491a942217fd12e96c566c72e018c496617a61e3f3fb1fa380a3cb6cb63e",
+    "draw": "b29c9171dd3d4fdaf01239b2a88c3e85b09393c68904d648a37cec93d65766dd",
+    "depth": "11e9f5e4a6f9b86d7b8a6946cd1744b9314dd076be4ba0d7fe0460740e6644fd",
+    "sense": "4325246919b6232a480a5afb15a8c39d9c8555c1c54d05c60d05297164210a8d",
+    "workflow": "bf7584ba32a90017cbd779361f3cf8811270567299c0bf51891d4cf673263f9f"
   }
 }

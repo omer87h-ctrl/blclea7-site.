@@ -47,6 +47,8 @@ function create(source){
   weights[name]=value;raw.push(bytes);digests.push(entry.sha256);parameterCount+=count;weightBytes+=bytes.length;
  }
  if(parameterCount>500000||source.training?.parameterCount!==parameterCount||source.training?.externalWeights!==false||source.training?.network!==false||source.training?.vocabularyUsesHeldout!==false||source.training?.weightUpdatesUseHeldout!==false)fail('ModelProvenance','Invalid declared original-training contract.');
+ const preserved=source.training.preservedDimensions;
+ if(preserved&&(!Number.isInteger(preserved.hidden)||preserved.hidden<1||preserved.hidden>H||!Number.isInteger(preserved.vocabulary)||preserved.vocabulary<6||preserved.vocabulary>V))fail('ModelContract','Invalid preserved dimensions.');
  const fingerprint=source.modelFingerprint,index=new Map(vocabulary.map((w,i)=>[w,i]));
  let canonical=stable(Object.fromEntries(Object.entries(source).filter(([key])=>key!=='modelFingerprint')));
  if(canonical.length>4*1048576)fail('ModelLimit','Model exceeds its metadata/weight budget.');
@@ -60,16 +62,20 @@ function create(source){
   if(typeof question!=='string'||!question.trim()||question.length>1200)fail('Input','Question requires 1–1200 characters.');
   if(!['bs','en'].includes(language))fail('InputLanguage','Choose supported explicit output language.');
   const words=tokenize(question);if(words.length>47)fail('InputLimit','Question exceeds 47 content tokens.');
-  const ids=[language==='bs'?4:5,...words.map(word=>index.get(word)??3)],context=new Float64Array(D);
+  const prior=words[0]==='sinteza'?null:preserved;
+  const ids=[language==='bs'?4:5,...words.map(word=>{const n=index.get(word);return n<(prior?.vocabulary??V)?n:3;})],context=new Float64Array(D);
   let unknown=0;for(const id of ids){if(id===3)unknown++;for(let d=0;d<D;d++)context[d]+=weights.Q[id*D+d]/ids.length;}
   const hidden=new Float64Array(H);for(let h=0;h<H;h++){let value=weights.bq[h];for(let d=0;d<D;d++)value+=context[d]*weights.Wq[d*H+h];hidden[h]=Math.tanh(value);}
-  return {ids,context,hidden,unknown};
+  if(prior)hidden.fill(0,prior.hidden);
+  return {ids,context,hidden,unknown,prior};
  }
- function step(context,hidden,previous){
+ function step(context,hidden,previous,prior){
   if(!Number.isInteger(previous)||previous<0||previous>=V||context.length!==D||hidden.length!==H)fail('ModelState','Invalid bounded decoder state.');
   const next=new Float64Array(H),logits=new Float64Array(V);
   for(let h=0;h<H;h++){let value=weights.bh[h];for(let d=0;d<D;d++)value+=weights.E[previous*D+d]*weights.Wx[d*H+h]+context[d]*weights.Wc[d*H+h];for(let j=0;j<H;j++)value+=hidden[j]*weights.Wh[j*H+h];next[h]=Math.tanh(value);}
+  if(prior)next.fill(0,prior.hidden);
   for(let v=0;v<V;v++){let value=weights.bo[v];for(let h=0;h<H;h++)value+=next[h]*weights.Wo[h*V+v];logits[v]=value;}
+  if(prior)logits.fill(-1e9,prior.vocabulary);
   return {hidden:next,logits};
  }
  async function generate(question,options={}){
@@ -78,7 +84,7 @@ function create(source){
   if(!Number.isInteger(maximum)||maximum<1||maximum>48)fail('OutputLimit','Output requires 1–48 tokens.');
   const initial=prepare(question,options.language||'bs'),result=[];let hidden=initial.hidden,previous=1,finished=false,logp=0;
   for(let t=0;t<maximum;t++){
-   stopped(options.signal);const state=step(initial.context,hidden,previous);hidden=state.hidden;
+   stopped(options.signal);const state=step(initial.context,hidden,previous,initial.prior);hidden=state.hidden;
    for(const id of [0,1,3,4,5])state.logits[id]=-1e9;
    let best=0;for(let v=1;v<V;v++)if(state.logits[v]>state.logits[best])best=v;
    let total=0;for(let v=0;v<V;v++)total+=Math.exp(state.logits[v]-state.logits[best]);logp-=Math.log(total);
@@ -94,7 +100,7 @@ function create(source){
     elapsedMs:Math.max(0,clock()-started),meanLogProbability:logp/Math.max(1,count)}};
  }
  // These bounded numeric snapshots support independent forward parity tests.
- function inspect(question,{language='bs',previous=1}={}){const initial=prepare(question,language),next=step(initial.context,initial.hidden,previous);return {questionIds:initial.ids,context:Array.from(initial.context),initialHidden:Array.from(initial.hidden),nextHidden:Array.from(next.hidden),logits:Array.from(next.logits)};}
+ function inspect(question,{language='bs',previous=1}={}){const initial=prepare(question,language),next=step(initial.context,initial.hidden,previous,initial.prior);return {questionIds:initial.ids,context:Array.from(initial.context),initialHidden:Array.from(initial.hidden),nextHidden:Array.from(next.hidden),logits:Array.from(next.logits)};}
  return Object.freeze({generate,verify,describe:()=>description,inspect});
 }
 scope.CLEA7NeuralChat=Object.freeze({FORMAT,ARCH,create,tokenize,detokenize});

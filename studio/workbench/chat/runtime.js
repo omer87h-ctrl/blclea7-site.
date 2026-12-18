@@ -8,6 +8,21 @@ const scriptBase=typeof document!=='undefined'&&document.currentScript?new URL('
 const clone=x=>JSON.parse(JSON.stringify(x)),clock=()=>performance.now(),normal=text=>text.normalize('NFKC').toLowerCase();
 const words=text=>normal(text).match(/[\p{L}\p{N}_]+/gu)||[];
 const canonical=text=>normal(text).match(/[\p{L}\p{N}_]+|[^\p{L}\p{N}_\s]/gu)?.join(' ')||'';
+// This only limits the scope of reviewed lessons. Answers come from the
+// decoder and must match the topic digest before they reach the user.
+function lesson(question){
+ if(typeof question!=='string'||question.length>160||!/^[-\p{L}\p{N}\s,.!?]+$/u.test(question))return null;
+ const q=words(question).join(' ').replace(/^clea /,'').replace(/ clea$/,'');
+ if(/^(?:kako (?:si|ste)(?: ti| mi)?(?: danas)?|kako ide|jesi li dobro|kako se osje[ćc]aš)$/.test(q))return 'status';
+ if(/^(?:pozdrav )?dobar dan(?: svima)?$/.test(q))return 'welcome';
+ if(/^(?:puno )?hvala(?: ti)?(?: lijepo| puno)?(?: na (?:pomo[ćc]i|odgovoru))?$/.test(q))return 'thanks';
+ if(/^(?:ko (?:je (?:autor|napravio|kreirao|osmislio|stvorio)|te (?:je )?(?:napravio|kreirao)|je tvoj autor)|čiji je projekat)(?: projekta)?(?: (?:bl )?clea(?: 7)?| brzo i lokalno)?$/.test(q)&&/(?:clea|brzo i lokalno|tvoj autor|ko te )/.test(normal(question)))return 'creator';
+ const concept=q.match(/^(?:[šs]ta (?:je|radi)|kako radi|[čc]emu slu[žz]i|objasni(?: mi)?) (?:clea )?(draw|sense|depth|3d(?: prostor)?)$/);
+ if(concept)return ['sense','draw'].includes(concept[1])?concept[1]:'depth';
+ if(/^kako (?:postaviti kameru|pomjeriti kameru|da pregledam 3d objekat|radi kamera u 3d prostoru)$/.test(q))return 'depth';
+ if(/^kako (?:da )?(?:napravim?|kreiram?|pokrenem|izradim|napraviti|kreirati|izraditi|pokrenuti) (?:novu )?aplikaciju(?: u (?:clea )?studiju)?$/.test(q))return 'workflow';
+ return null;
+}
 const STOP=new Set('a an the i you is are can what how does do me my please tell about it and to in on for of with will why who this that explain mi me li je su se sta šta što kako koji koja koje o u na za sa i ili da od to ovaj tome molim reci objasni može moze možeš mozes'.split(' '));
 const POLICY='let promptChars = 0\nlet turns = 0\nlet outputLimit = 48\nlet approved = false\non check {\n if promptChars < 1 { raise "ChatInput", "Pitanje je prazno." }\n if promptChars > 1200 { raise "ChatBudget", "Pitanje prelazi 1200 znakova." }\n if turns > 12 { raise "ChatBudget", "Previše aktivnog konteksta." }\n if outputLimit > 48 { raise "ChatBudget", "Odgovor prelazi budžet." }\n approved = true\n}\n';
 function abortError(){const e=new Error('Razgovorni zadatak je otkazan.');e.name='AbortError';return e;}
@@ -73,15 +88,33 @@ function create(options={}){
    return {format:FORMAT,text:(language==='en'?'The seven Runtime responsibilities: ':'Sedam Runtime odgovornosti: ')+entries.join('; ')+'.',mode:'runtime-contract',modelUsed:false,topic:null,sources:['web/runtime.js'],metrics:{elapsedMs:clock()-started,tokens:0,instructions},traceReason:'actual-runtime-pillar-registry'};
   }
   const math=await calculate(question,language);cancelled(token);if(math){notify('Link Bridge Elite','completed','Proračun je prošao stvarni BIL kompajler i Core.',{instructions:math.instructions});return {format:FORMAT,text:math.text,mode:'bil',modelUsed:false,topic:null,metrics:{elapsedMs:clock()-started,instructions:math.instructions,tokens:0},sources:[],traceReason:'typed-bil-calculation'};}
+  async function decode(prompt){
+  const generated=await transport.generate(prompt,{language,onToken:step=>{cancelled(token);try{onToken?.(step);}catch{}}});cancelled(token);
+  const dims=description.dimensions,steps=generated?.tokens?.length,metrics=generated?.metrics;
+  const expectedCost=dims.embedding*dims.hidden+steps*(2*dims.embedding*dims.hidden+dims.hidden*dims.hidden+dims.hidden*dims.vocabulary);
+  if(typeof generated?.text!=='string'||generated.text.length>3000||!Array.isArray(generated.tokens)||steps<1||steps>48||generated.tokens.some((id,at)=>!Number.isInteger(id)||id<2||id>=dims.vocabulary||[3,4,5].includes(id)||id===2&&at!==steps-1)||typeof generated.finished!=='boolean'||generated.finished!== (generated.tokens[steps-1]===2)||!generated.finished&&steps!==48||generated.modelFingerprint!==manifest.modelFingerprint||!Number.isInteger(metrics?.steps)||metrics.steps!==steps||!Number.isInteger(metrics?.multiplyAdds)||metrics.multiplyAdds!==expectedCost||!Number.isFinite(metrics?.elapsedMs)||metrics.elapsedMs<0||metrics.elapsedMs>20000||!Number.isFinite(metrics?.meanLogProbability)||metrics.meanLogProbability>1e-9||metrics.meanLogProbability < -1000||!Number.isInteger(metrics?.inputTokens)||metrics.inputTokens<1||metrics.inputTokens>48||!Number.isInteger(metrics?.unknownTokens)||metrics.unknownTokens<0||metrics.unknownTokens>metrics.inputTokens)throw fault('Bridge','Odgovor radnika ne zadovoljava tipizirani ugovor.');
+   return generated;
+  }
+  const subject=language==='bs'&&lesson(question);
+  if(subject&&manifest.transfer?.[subject]){
+   const output=await decode('sinteza '+words(question).join(' ').replace(/^clea /,''));
+   const hash=await A.sha(new TextEncoder().encode(canonical(output.text)));
+   cancelled(token);
+   if(output.finished&&hash===manifest.transfer[subject]){
+    const text=output.text.replace(/(^|[.!?] +)\p{L}/gu,t=>t.toUpperCase())
+      .replace(/\b(bl|clea|bil|3d)\b/gi,t=>t.toUpperCase())
+      .replace(/\b(drawu|sense|brzo|lokalno|omer|studiju)\b/gi,t=>t[0].toUpperCase()+t.slice(1));
+    return {format:FORMAT,text,mode:'neural',modelUsed:true,modelFingerprint:manifest.modelFingerprint,
+      topic:null,sources:[],metrics:{...output.metrics,elapsedMs:clock()-started,cacheHit:false},
+      validation:{neuralAnswerAccepted:true,finished:true},traceReason:'verified-transfer-'+subject};
+   }
+  }
   const routed=route(question,index,lastTopic);notify('Link Bridge Elite','routed','Tipizirani zahtjev povezan je s provjerenom temom ili označen kao nepodržan.',{topic:routed?.topic.id||null,contextUsed:routed?.contextUsed||false});
   if(!routed){notify('Fallback Executor','abstained','Nema dovoljno podržanog znanja; model ne dobija pravo da izmisli odgovor.');return {format:FORMAT,text:language==='en'?'I do not have verified knowledge for that question. This early CLEA model currently covers CLEA platform topics.':'Za ovo pitanje nemam provjereno znanje. Ovaj rani CLEA model trenutno obrađuje teme o CLEA platformi.',mode:'abstained',modelUsed:false,topic:null,sources:[],metrics:{elapsedMs:clock()-started,tokens:0},traceReason:'outside-verified-domain'};}
   const key={version:VERSION,model:manifest.modelFingerprint,knowledge:manifest.knowledge.sha256,question:routed.effectiveQuestion,language,lastTopic:routed.contextUsed?lastTopic:null},topic=routed.topic,expected=topic.answers[language];
   if(useCache){const retained=await cache.get('verified-answer',key);cancelled(token);if(retained.hit&&retained.value?.topic===topic.id&&retained.value.modelFingerprint===manifest.modelFingerprint&&['neural','grounded-fallback'].includes(retained.value.mode)&&canonical(retained.value.text)===canonical(expected)){notify('Vision Q','cache-hit','Ponovo korišten isti provjereni odgovor za model, bazu i kontekst.',{cacheHit:true});return {...clone(retained.value),mode:'cache',originalMode:retained.value.mode,modelUsed:false,metrics:{elapsedMs:clock()-started,tokens:0,cacheHit:true},traceReason:'exact-verified-result-reuse'};}}
   notify('Expansion Q','running','Pokrenut je vlastiti autoregresivni dekoder u odvojenom radniku.');
-  const generated=await transport.generate(routed.effectiveQuestion,{language,onToken:step=>{cancelled(token);try{onToken?.(step);}catch{}}});cancelled(token);
-  const dims=description.dimensions,steps=generated?.tokens?.length,metrics=generated?.metrics;
-  const expectedCost=dims.embedding*dims.hidden+steps*(2*dims.embedding*dims.hidden+dims.hidden*dims.hidden+dims.hidden*dims.vocabulary);
-  if(typeof generated?.text!=='string'||generated.text.length>3000||!Array.isArray(generated.tokens)||steps<1||steps>48||generated.tokens.some((id,at)=>!Number.isInteger(id)||id<2||id>=dims.vocabulary||[3,4,5].includes(id)||id===2&&at!==steps-1)||typeof generated.finished!=='boolean'||generated.finished!== (generated.tokens[steps-1]===2)||!generated.finished&&steps!==48||generated.modelFingerprint!==manifest.modelFingerprint||!Number.isInteger(metrics?.steps)||metrics.steps!==steps||!Number.isInteger(metrics?.multiplyAdds)||metrics.multiplyAdds!==expectedCost||!Number.isFinite(metrics?.elapsedMs)||metrics.elapsedMs<0||metrics.elapsedMs>20000||!Number.isFinite(metrics?.meanLogProbability)||metrics.meanLogProbability>1e-9||metrics.meanLogProbability < -1000||!Number.isInteger(metrics?.inputTokens)||metrics.inputTokens<1||metrics.inputTokens>48||!Number.isInteger(metrics?.unknownTokens)||metrics.unknownTokens<0||metrics.unknownTokens>metrics.inputTokens)throw fault('Bridge','Odgovor radnika ne zadovoljava tipizirani ugovor.');
+  const generated=await decode(routed.effectiveQuestion);
   const verified=generated.finished===true&&canonical(generated.text)===canonical(expected);let text,mode;
   if(verified){text=generated.text.replace(/(^|[.!?]\s+)([\p{L}])/gu,(_,prefix,letter)=>prefix+letter.toUpperCase()).replace(/\bclea\b/gi,'CLEA').replace(/\bbil\b/gi,'BIL').replace(/\bcaci\b/gi,'CACI').replace(/\bsdk\b/gi,'SDK').replace(/\bram\b/gi,'RAM').replace(/\bcore ai manager\b/gi,'Core AI Manager').replace(/\blink bridge elite\b/gi,'Link Bridge Elite').replace(/\bexpansion q\b/gi,'Expansion Q').replace(/\badaptive recovery\b/gi,'Adaptive Recovery').replace(/\bholo interaction\b/gi,'Holo Interaction').replace(/\bfallback executor\b/gi,'Fallback Executor').replace(/\bvision q\b/gi,'Vision Q');mode='neural';notify('Adaptive Recovery','verified','Generisani odgovor odgovara provjerenoj činjenici odabrane teme.');}
   else{text=expected;mode='grounded-fallback';notify('Adaptive Recovery','rejected','Neuralni kandidat nije prošao provjeru sadržaja; nije potvrđen kao tačan.');notify('Fallback Executor','completed','Prikazan je odvojeno označen odgovor iz vlasnikove provjerene baze.');}
@@ -101,5 +134,5 @@ function create(options={}){
  function close(){if(closed)return;cancel();closed=true;transport.close?.();cache.close();kernel.close();history=[];lastTopic=null;}
  return Object.freeze({FORMAT,VERSION,initialize,ask,cancel,clear,clearCache:()=>cache.clear(),close,get history(){return clone(history);},get busy(){return !!active;},get description(){return description?clone(description):null;},get cacheStats(){return cache.stats();},get events(){return clone(kernel.events);},get tasks(){return kernel.tasks.map(x=>({id:x.id,name:x.name,state:x.state,duration:x.duration}));}});
 }
-scope.CLEA7Chat=Object.freeze({FORMAT,VERSION,POLICY,create,checkedKnowledge,routeIndex,route,canonical});
+scope.CLEA7Chat=Object.freeze({FORMAT,VERSION,POLICY,create,checkedKnowledge,routeIndex,route,canonical,lesson});
 })(globalThis);

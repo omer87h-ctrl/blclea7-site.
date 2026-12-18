@@ -13,7 +13,7 @@ const {chromium}=createRequire('/tmp/clea7-qa/package.json')('playwright');
   assert.equal(await page.locator('[data-panel="clea-ai"]').count(),0);
   assert.equal(await page.locator('[data-panel="assistant"]').count(),0);
   await clickStudioPanel(page,'[data-panel="clea-chat"]');
-  await page.waitForFunction(()=>CLEA7ChatWorkspace.description?.parameterCount===135349);assert(await page.locator('#chat-send').isEnabled());
+  await page.waitForFunction(()=>CLEA7ChatWorkspace.description?.parameterCount===224430);assert(await page.locator('#chat-send').isEnabled());
   assert(await page.locator('#clea-offline-help').isChecked());
   console.log('PASS ONE CLEA AI NAV: one AI entry and dispatcher; owned local help prepares automatically');
 
