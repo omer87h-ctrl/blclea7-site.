@@ -2,7 +2,7 @@
 // Same inference module for the owner SDK and the public browser. No teacher,
 // code evaluation, persistent memory or network authority beyond pinned assets.
 (function(s){
-const pin={bytes:142039,sha256:'97c7b5d809402c3957f684f296ea755605fc5d901e3cbc3317578a017eea6c62'};
+const pin={bytes:225445,sha256:'702850d0d28dbaa6bcfef2e8b0d5246dba66fac770be591bd289038da29d95e5'};
 const base=typeof document==='object'&&document.currentScript?new URL('.',document.currentScript.src).href:null;
 let pending;
 function load(){
@@ -145,5 +145,64 @@ async function propose(q,project,signal){
  if(proposal.previewOnly)proposal.estimatedWidth=result.predicted;
  return proposal;
 }
-s.CLEA7SynthesisStudent=Object.freeze({parse,infer,propose,pin:Object.freeze(pin),operation,predictProfile});
+// Predict token roles. The student only selects literal spans from user turns.
+// No inferred value can become a tool instruction, link or generated markup.
+function spans(text,m){
+ if(typeof text!=='string'||text.length>180||!/^[\p{L} ,.!?\-]+$/u.test(text))return null;
+ const tokens=text.match(/[\p{L}]+(?:-[\p{L}]+)*/gu)||[];
+ if(tokens.length<2||tokens.length>12||/[.!?].+\p{L}/u.test(text))return null;
+ const words=tokens.map(normal),n=words.length,v=m.words.length;
+ const ids=words.map(w=>{
+  const id=m.words.indexOf(w);
+  return id<0?Math.max(1,m.words.indexOf(w.replace(/(.)\1+/g,'$1'))):id;
+ });
+ const labels=[];
+ for(let i=0;i<n;i++){
+  const x=Array(8*v).fill(0);
+  [0,1,i-2,i-1,i,i+1,i+2,n-1].forEach((j,k)=>{x[k*v+(ids[j]||0)]=1;});
+  x.push(i/12,(n-i)/12,Number(text.includes('?')),...m.words.map((_,j)=>Number(ids.includes(j))));
+  const scores=forward(x,m.weights),top=Math.max(...scores),tag=scores.indexOf(top);
+  if(!tag||top<.64||scores.some((a,k)=>k!==tag&&a>top-.4))return null;
+  labels.push(tag);
+ }
+ const key=labels.map((tag,i)=>[2,4].includes(tag)?words[i]:'').filter(Boolean);
+ if(!key.length||key.length>2||key.some(w=>w.length<2))return null;
+ const start=labels.indexOf(3);
+ if(start<0)return labels.includes(4)&&!labels.includes(2)&&labels.at(-1)===4?{key:key.join(' ')}:null;
+ if(text.includes('?')||labels.includes(4)||labels.slice(start).some(t=>t!==3)||n-start>5)return null;
+ return {key:key.join(' '),value:tokens.slice(start).join(' ')};
+}
+const sensitive=/\b(?:sifr\w*|lozink\w*|password|tajna|token|pin|kljuc\w*|identitet|adresa|broj|kod|kartic\w*)\b/;
+const own=/\b(?:moj[ae]?|nas[ae]?)\b/;
+function recall(text,turns,m){
+ const q=normal(text);
+ if(!own.test(q)||sensitive.test(q)||/\b(?:nije|ne|ako|ili|zaboravi|izbrisi|obrisi|opisi|objasni|kako da|zasto)\b/.test(q))return null;
+ const request=spans(text,m);
+ if(!request)return null;
+ const output=(value,kind)=>({text:value,kind,modelFingerprint:m.sha256});
+ if(request.value){
+  if(!/^(?:zapamti|upamti)\b/.test(q))return null;
+  return output('Za ovaj razgovor pamtim „'+request.value+'“.','noted');
+ }
+ for(const row of turns.slice(-24).reverse()){
+  if(row.role!=='user'||typeof row.content!=='string')continue;
+  const prev=normal(row.content);
+  if(/\b(?:zaboravi|izbrisi|obrisi)\b/.test(prev))return null;
+  if(!own.test(prev)||!request.key.split(' ').some(w=>prev.split(' ').includes(w)))continue;
+  if(sensitive.test(prev)||/\b(?:nije|ne|ako|ili|mozda)\b/.test(prev))return null;
+  const fact=spans(row.content,m);
+  if(!fact)return null;
+  if(fact.key===request.key&&fact.value)return output(fact.value,'recall');
+ }
+ return null;
+}
+async function context(text,turns){
+ const note=/^(?:zapamti|upamti)\b/.test(normal(text))&&own.test(normal(text));
+ if(!note&&(!own.test(normal(text))||!turns.length))return null;
+ const m=await load().catch(()=>null);
+ const result=m&&recall(text,turns,m.context);
+ if(!result&&note)return {kind:'unsupported',text:'Bilješka nije spremljena. Koristi kratak naziv bez osjetljivih podataka. Poruka ostaje na uređaju.'};
+ return result;
+}
+s.CLEA7SynthesisStudent=Object.freeze({context,recall,spans,parse,infer,propose,pin:Object.freeze(pin),operation,predictProfile});
 })(globalThis);

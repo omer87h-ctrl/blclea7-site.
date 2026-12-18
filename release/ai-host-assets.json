@@ -638,8 +638,8 @@
     },
     {
       "path": "studio/workbench/chat/ui.js",
-      "bytes": 108592,
-      "sha256": "8476d7622d8d1c84b9fd89eb4109e94da47187d0a6321c6944e6da7c6fee0344"
+      "bytes": 109725,
+      "sha256": "e9cb62d9c8d8599d67cde9fcaa4e125a2447b237be6d0936086797520b83bd52"
     },
     {
       "path": "studio/workbench/chat/worker.js",
@@ -739,7 +739,7 @@
     {
       "path": "studio/workbench/index.html",
       "bytes": 18950,
-      "sha256": "e36803c79d180df491a9d214764434518cae87765273a2dfde7b43285e6b5532"
+      "sha256": "59f64681b0f1fc1a29e7db1ee3307d83b34609bb3bfc058284d5f0828da1c588"
     },
     {
       "path": "studio/workbench/intelligence.js",
@@ -948,13 +948,13 @@
     },
     {
       "path": "studio/workbench/student-weights.json",
-      "bytes": 142039,
-      "sha256": "97c7b5d809402c3957f684f296ea755605fc5d901e3cbc3317578a017eea6c62"
+      "bytes": 225445,
+      "sha256": "702850d0d28dbaa6bcfef2e8b0d5246dba66fac770be591bd289038da29d95e5"
     },
     {
       "path": "studio/workbench/synthesis-student.js",
-      "bytes": 8780,
-      "sha256": "b3c1a5f0a4ea8fda7cd0848cedb4caa01cb6589cc534a766811d737a17aa4f65"
+      "bytes": 11890,
+      "sha256": "f81b71bd507be6de4a1839ca7ac628623619d2440e250e315383d22545d22312"
     }
   ]
 }
