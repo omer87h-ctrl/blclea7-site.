@@ -37,10 +37,19 @@
  }
  $('home-chat-form').onsubmit=async e=>{
   e.preventDefault();const value=question.value.trim();if(!value||busy)return;if(value.length>1200)return;
-  const action=globalThis.CLEA7PublicBrain?.classify(value,false,'');if(action==='create'&&!globalThis.CLEA7Chat?.lesson(value)){handoff(value);return;}
+  const turns=Array.from(log.querySelectorAll('.home-message.user>div'),el=>({role:'user',content:el.textContent}));
+  const action=globalThis.CLEA7PublicBrain?.classify(value,false,'');
+  if(action==='create'&&!globalThis.CLEA7Chat?.lesson(value)&&!/^zapamti|^upamti/i.test(value)){handoff(value);return;}
   const ticket=++generation;busy=true;send.disabled=true;$('clear-home-chat').disabled=false;controller=new AbortController();message('Ti',value);question.value='';const body=message('CLEA','Pripremam odgovor…');
   try{
    let reply;
+   const answer=await globalThis.CLEA7SynthesisStudent?.context(value,turns).catch(()=>null);
+   if(ticket!==generation||controller.signal.aborted)return;
+   if(answer){
+    body.textContent=answer.text;body.dataset.contextSpan=answer.kind;
+    if(answer.modelFingerprint)body.dataset.fingerprint=answer.modelFingerprint;body.parentElement.dataset.mode=answer.modelFingerprint?'neural':'interface';
+    status.textContent='CLEA AI';log.scrollTop=log.scrollHeight;return;
+   }
    if(local&&globalThis.CLEA7Chat?.lesson(value)){
     const result=await local.ask(value,{language:'bs',cacheEnabled:false}).catch(()=>null);
     if(ticket!==generation||controller.signal.aborted)return;
