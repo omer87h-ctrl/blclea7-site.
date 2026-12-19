@@ -16,3 +16,10 @@ body>[data-sense-touch-launch]{display:none}
 
 /* One visible settings action per layout. */
 #suite-settings{display:none}
+:is(#chat-log,#home-chat-log) :is(article,article>div,.clea-table,pre){min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+:is(#chat-log,#home-chat-log) :is(.clea-table,pre){display:block;overflow-x:auto;overscroll-behavior-x:contain;margin:.55em 0}
+:is(#chat-log,#home-chat-log) pre,:is(#chat-log,#home-chat-log) pre code{white-space:pre;overflow-wrap:normal;word-break:normal}
+:is(#chat-log,#home-chat-log) table{border-collapse:collapse;white-space:normal;width:100%}
+:is(#chat-log,#home-chat-log) :is(th,td){padding:.5em .7em;border:1px solid #38555c;min-width:6em;text-align:left;vertical-align:top}
+:is(#chat-log,#home-chat-log) th{color:#9af0d4;background:#132f37}
+:is(#chat-log,#home-chat-log) :is(ol,ul){margin:.35em 0;padding-inline-start:1.45em}
