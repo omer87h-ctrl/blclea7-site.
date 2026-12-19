@@ -62,18 +62,61 @@ function dialogueHistory(question,rows){
  for(let i=turns.length-1;i>=0&&chosen.size<3;i--)chosen.add(turns[i]);
  return turns.filter(t=>chosen.has(t)).flat().map(x=>({role:x.role,content:fit(x.content,800)}));
 }
-// Only read-only chat, once before any stream content. No replay on 429 or cancel.
-async function chatRequest(url,options){
- for(let attempt=0;;attempt++){
+// Only the read-only conversation endpoint may replay. Never append two
+// generations to each other or retry a quota, model error, timeout or stop.
+async function readChat(url,options,{streaming,onFrame,onReconnect,limit=12000}){
+ if(!/\/chat(?:\/stream)?$/.test(url))throw Error('Nepoznat servis za razgovor.');
+ class Disconnected extends Error{}
+ const closed=()=>new Disconnected('Veza je prekinuta prije završetka odgovora.');
+ for(let attempt=0;attempt<2;attempt++){
   options.signal.throwIfAborted();
   try{
-   const response=await fetch(url,options);
-   if(attempt||![502,503,504].includes(response.status))return response;
-   await response.body?.cancel().catch(()=>{});
+   let res;
+   try{res=await fetch(url,options);}catch(e){if(e instanceof TypeError)throw closed();throw e;}
+   if(!res.ok){
+    if([502,503,504].includes(res.status)){await res.body?.cancel().catch(()=>{});throw closed();}
+    const err=await res.json().catch(()=>({}));
+    throw Error(err.error||(res.status===429?'Previše zahtjeva. Pokušaj ponovo za minutu.':'Odgovor nije stigao.'));
+   }
+   if(!streaming){
+    const data=await res.json();
+    if(typeof data.reply!=='string'||!data.reply.trim()||data.reply.length>limit)throw Error('Neispravan odgovor.');
+    return {reply:data.reply,source:data.model||'',sources:data.sources||[]};
+   }
+   const reader=res.body.getReader(),decoder=new TextDecoder();
+   let carry='',reply='',sources=[];
+   try{
+    for(;;){
+     let part;
+     try{part=await reader.read();}catch(error){if(error instanceof TypeError)throw closed();throw error;}
+     options.signal.throwIfAborted();
+     carry+=decoder.decode(part.value,{stream:!part.done});
+     if(carry.length>131072)throw Error('Odgovor je prevelik.');
+     const lines=carry.split('\n');
+     carry=part.done?'':lines.pop();
+     for(const line of lines){
+      if(!line.trim())continue;
+      const frame=JSON.parse(line);
+      if(frame.type==='error')throw Error(String(frame.message||'Odgovor nije završen.'));
+      if(frame.type==='delta'){
+       if(typeof frame.text!=='string'||reply.length+frame.text.length>limit)throw Error('Neispravan odgovor.');
+       reply+=frame.text;
+      }
+      if(frame.type==='sources')sources=Array.isArray(frame.sources)?frame.sources:[];
+      if(frame.type==='done'){
+       if(!reply.trim())throw Error('Nema odgovora.');
+       return {reply,source:frame.source||'',sources};
+      }
+      onFrame(frame,reply,sources);
+     }
+     if(part.done)throw closed();
+    }
+   }finally{await reader.cancel().catch(()=>{});}
   }catch(error){
-   if(attempt||options.signal.aborted||!(error instanceof TypeError))throw error;
+   if(attempt||options.signal.aborted||!(error instanceof Disconnected))throw error;
+   onReconnect();
+   await new Promise(resolve=>setTimeout(resolve,650));
   }
-  await new Promise(resolve=>setTimeout(resolve,450));
  }
 }
 function prose(body,value){
@@ -181,5 +224,5 @@ async function proposeCompact(intent,project,signal,ask,progress){
  }
  return null;
 }
-s.CLEA7PublicBrain=Object.freeze({dialogueHistory,chatRequest,prose,formatted,compactIntent,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
+s.CLEA7PublicBrain=Object.freeze({dialogueHistory,readChat,prose,formatted,compactIntent,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);
