@@ -15,7 +15,17 @@ const store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,
  for(let i=0;i<4;i++)mem.add('Druga tema '+i,'Drugi odgovor',true);
  assert.match(mem.recall('zuti semafor'),/Aurora/);
  const context=brain.conversationContext('zuti semafor',mem);
- assert.match(context.question,/Aurora/);
+ // Retrieved facts remain in their own role, never injected into the newest user turn.
+ assert.equal(context.question,'zuti semafor');
+ assert.deepEqual(context.history.slice(0,2),[{role:'user',content:'Žuti semafor'},{role:'assistant',content:'Naziv Aurora'}]);
+ const follow=brain.memory(store(),store());
+ follow.add('Po čemu se razlikuju jela i bor?', 'Oblik iglica.',false);
+ for(const turn of ['Zašto mi odgovaraš na engleskom?', 'Na bosanskom.', 'Nisi razumjela šta sam pitao.'])follow.add(turn,'...',false);
+ const resumed=brain.conversationContext('Vrati se na prethodnu temu.',follow);
+ assert.equal(resumed.history[0].content,'Po čemu se razlikuju jela i bor?');
+ assert.equal(resumed.history.at(-2).content,'Nisi razumjela šta sam pitao.');
+ assert.equal(resumed.history.length,6);
+ follow.clear();assert.deepEqual(brain.conversationContext('Nastavi',follow).history,[]);
  assert.equal(context.history.length,6);
  assert.equal(mem.all().some(row=>row.content.includes('Previous context:')),false);
  context.history[0].content='mutated';
