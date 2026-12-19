@@ -29,7 +29,15 @@
  async function remoteReply(value,body,signal){
   const h=await healthCheck();if(!h)throw Error('Javni CLEA AI servis trenutno nije dostupan.');
   const webSearch=/^(?:pretraži|pretrazi|potraži|potrazi|search|look up)\b/i.test(value);
-  const r=await CLEA7PublicBrain.chatRequest(endpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',body:JSON.stringify({question:value,...(webSearch?{webSearch:true}:{}),history:CLEA7PublicBrain.dialogueHistory(value,history)}),signal:AbortSignal.any([signal,AbortSignal.timeout(300000)])});
+  let location=null;
+  const placeQuestion=/\b(?:bus\w*|autobus\w*|tramvaj\w*|trolejbus\w*)\b/i.test(value)&&/\b(?:kad\w*|kada|polazi|kreće|krece|when|next)\b/i.test(value)&&!/\b(?:sarajevo|sarajevu|tuzla|tuzli|mostar|mostaru|banja luka|banjoj luci)\b/i.test(value);
+  const weatherHere=/^(?:kakvo je (?:(?:trenutno|sada|sad) )?vrijeme|koliko je stepeni|trenutna temperatura|vrijeme|vremenska prognoza|weather|current weather)\s*\??$/i.test(value.trim());
+  if(h.transitLookup==='clea7.gtfs-timetable/1'&&(placeQuestion||weatherHere)&&navigator.geolocation){
+   status.textContent='Tražim dozvolu za lokaciju…';
+   location=await new Promise(resolve=>{navigator.geolocation.getCurrentPosition(pos=>resolve({lat:pos.coords.latitude,lon:pos.coords.longitude}),()=>resolve(null),{enableHighAccuracy:false,timeout:8000,maximumAge:120000});});
+   if(signal.aborted)throw Error('Odgovor je zaustavljen.');
+  }
+  const r=await CLEA7PublicBrain.chatRequest(endpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',body:JSON.stringify({question:value,...(webSearch?{webSearch:true}:{}),...(location?{location}:{}),history:CLEA7PublicBrain.dialogueHistory(value,history)}),signal:AbortSignal.any([signal,AbortSignal.timeout(300000)])});
   if(!r.ok)throw Error(r.status===429?'CLEA trenutno odgovara drugom razgovoru. Pokušaj ponovo.':'Odgovor nije stigao.');
   if(!h.streaming){const d=await r.json();if(typeof d.reply!=='string'||!d.reply.trim()||d.reply.length>40000)throw Error('Odgovor nije stigao cijel.');body.textContent=d.reply;return d.reply;}
   const reader=r.body.getReader(),decoder=new TextDecoder();let reply='',pending='',done=false,sources=[];

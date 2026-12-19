@@ -598,7 +598,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   }catch{if(!signal.aborted)cloudRetryAt=Date.now()+15000;return null;}
  }
  function hybridEligible(question){
-  return hybridConsent.checked&&!prefersOffline&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&requestedTask(question)==='chat'&&!/\b(?:danas|jučer|sutra|trenutno|latest|today|current|weather|vrijeme|kurs|cijena|pretraži|search|internet|izvor|source|clea|bil|studio|sense|runtime|sdk|najnovij\w*|aktueln\w*|npm|pypi|github|provjeri|izračunaj|izracunaj|izvod|derivative|calculate|dokumentacij\w*|documentation|codata)\b/i.test(question)&&!/^\s*[\d().+*/%=-]+\s*$/.test(question);
+  return hybridConsent.checked&&!prefersOffline&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&requestedTask(question)==='chat'&&!/\b(?:danas|jučer|sutra|trenutno|latest|today|current|weather|vrijeme|kurs|cijena|pretraži|search|internet|izvor|source|clea|bil|studio|sense|runtime|sdk|najnovij\w*|aktueln\w*|npm|pypi|github|provjeri|izračunaj|izracunaj|izvod|derivative|calculate|dokumentacij\w*|documentation|codata|autobus\w*|bus\w*|tramvaj\w*|trolejbus\w*)\b/i.test(question)&&!/^\s*[\d().+*/%=-]+\s*$/.test(question);
  }
  const projects=document.createElement('nav');projects.setAttribute('aria-label','CLEA projekti na istom servisu');
  for(const [href,title] of [['/studio/workbench/?workspace=clea-chat','Studio'],['/sense/','Sense'],['/studio/launcher/','Runtime']]){
@@ -732,8 +732,16 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    }
    const h=await betaHealth(!betaState.ready);
    if(controller.signal.aborted)return;
+   let location=null;
+   const placeQuestion=/\b(?:bus\w*|autobus\w*|tramvaj\w*|trolejbus\w*)\b/i.test(question)&&/\b(?:kad\w*|kada|polazi|kreće|krece|when|next)\b/i.test(question)&&!/\b(?:sarajevo|sarajevu|tuzla|tuzli|mostar|mostaru|banja luka|banjoj luci)\b/i.test(question);
+   const weatherHere=/^(?:kakvo je (?:(?:trenutno|sada|sad) )?vrijeme|koliko je stepeni|trenutna temperatura|vrijeme|vremenska prognoza|weather|current weather)\s*\??$/i.test(question.trim());
+   if(h.transitLookup==='clea7.gtfs-timetable/1'&&(placeQuestion||weatherHere)&&navigator.geolocation){
+    showPhase('Tražim dozvolu za lokaciju…');
+    location=await new Promise(resolve=>{navigator.geolocation.getCurrentPosition(pos=>resolve({lat:pos.coords.latitude,lon:pos.coords.longitude}),()=>resolve(null),{enableHighAccuracy:false,timeout:8000,maximumAge:120000});});
+    if(controller.signal.aborted)return;
+   }
    showPhase('Pripremam odgovor…');
-   const res=await CLEA7PublicBrain.chatRequest(publicBetaEndpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},body:JSON.stringify({question:modelQuestion,history,...(locale?{locale}:{}),...(webSearch?{webSearch:true}:{})}),credentials:'omit',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300000)])});
+   const res=await CLEA7PublicBrain.chatRequest(publicBetaEndpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},body:JSON.stringify({question:modelQuestion,history,...(locale?{locale}:{}),...(webSearch?{webSearch:true}:{}),...(location?{location}:{})}),credentials:'omit',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300000)])});
    if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(err.error||'HP servis: '+res.status);}
    if(h.streaming){const reader=res.body.getReader(),decoder=new TextDecoder();let carry='',done=false,source='';try{while(!done){const part=await reader.read();if(part.done)break;carry+=decoder.decode(part.value,{stream:true});if(carry.length>65536)throw Error('Neispravan odgovor.');const lines=carry.split('\n');carry=lines.pop()||'';for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.type==='status'){showPhase(webSearch?'Provjeravam izvore…':'Pripremam odgovor…');}else if(e.type==='heartbeat'){if(!reply)body.textContent=phase+' ('+Math.floor((Date.now()-started)/1000)+' s)';}else if(e.type==='sources'){sources=Array.isArray(e.sources)?e.sources:[];globalThis.CLEA7Sources?.render(body.parentElement,sources);}else if(e.type==='delta'){if(typeof e.text!=='string'||reply.length+e.text.length>12000)throw Error('Neispravan odgovor.');reply+=e.text;update(()=>body.textContent=reply);}else if(e.type==='error')throw Error(e.message);else if(e.type==='done'){done=true;source=e.source;body.dataset.engine=source||'';break;}}}}finally{await reader.cancel().catch(()=>{});}if(!done||!reply.trim())throw Error('Odgovor nije završen.');if(source==='CLEA opis mogućnosti')body.previousElementSibling.textContent='CLEA · opis mogućnosti';}
    else{const data=await res.json();if(typeof data.reply!=='string'||!data.reply.trim())throw Error('Nema odgovora.');reply=data.reply;}
