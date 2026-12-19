@@ -29,11 +29,20 @@
  async function remoteReply(value,body,signal){
   const h=await healthCheck();if(!h)throw Error('Javni CLEA AI servis trenutno nije dostupan.');
   const webSearch=/^(?:pretraži|pretrazi|potraži|potrazi|search|look up)\b/i.test(value);
-  const r=await CLEA7PublicBrain.chatRequest(endpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',body:JSON.stringify({question:value,...(webSearch?{webSearch:true}:{}),history:CLEA7PublicBrain.dialogueHistory(value,history)}),signal:AbortSignal.any([signal,AbortSignal.timeout(300000)])});
-  if(!r.ok)throw Error(r.status===429?'CLEA trenutno odgovara drugom razgovoru. Pokušaj ponovo.':'Odgovor nije stigao.');
-  if(!h.streaming){const d=await r.json();if(typeof d.reply!=='string'||!d.reply.trim()||d.reply.length>40000)throw Error('Odgovor nije stigao cijel.');body.textContent=d.reply;return d.reply;}
-  const reader=r.body.getReader(),decoder=new TextDecoder();let reply='',pending='',done=false,sources=[];
-  try{while(!done){const item=await reader.read();if(item.done)break;pending+=decoder.decode(item.value,{stream:true});if(pending.length>131072)throw Error('Odgovor je prevelik.');const lines=pending.split('\n');pending=lines.pop()||'';for(const line of lines){if(!line.trim())continue;const d=JSON.parse(line);if(d.type==='delta'){if(typeof d.text!=='string'||reply.length+d.text.length>40000)throw Error('Odgovor je prevelik.');const follow=log.scrollHeight-log.scrollTop-log.clientHeight<64;reply+=d.text;body.textContent=reply;if(follow)log.scrollTop=log.scrollHeight;}else if(d.type==='sources'){sources=Array.isArray(d.sources)?d.sources:[];globalThis.CLEA7Sources?.render(body.parentElement,sources);}else if(d.type==='status')status.textContent=webSearch?'Provjeravam izvore…':'CLEA AI';else if(d.type==='error')throw Error(String(d.message||'Odgovor je prekinut.'));else if(d.type==='done'){body.dataset.engine=d.source||'';done=true;break;}}}if(!done||!reply.trim())throw Error('Odgovor je prekinut prije završetka.');globalThis.CLEA7Sources?.render(body.parentElement,sources);return reply;}finally{await reader.cancel().catch(()=>{});}
+  const result=await CLEA7PublicBrain.readChat(endpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',body:JSON.stringify({question:value,...(webSearch?{webSearch:true}:{}),history:CLEA7PublicBrain.dialogueHistory(value,history)}),signal:AbortSignal.any([signal,AbortSignal.timeout(300000)])},{
+   streaming:h.streaming,limit:40000,
+   onReconnect(){if(!signal.aborted)status.textContent='Obnavljam vezu…';},
+   onFrame(frame,reply,sources){
+    if(signal.aborted)return;
+    if(frame.type==='delta'){
+     const follow=log.scrollHeight-log.scrollTop-log.clientHeight<64;
+     body.textContent=reply;if(follow)log.scrollTop=log.scrollHeight;
+    }else if(frame.type==='sources')globalThis.CLEA7Sources?.render(body.parentElement,sources);
+    else if(frame.type==='status')status.textContent=webSearch?'Provjeravam izvore…':'CLEA AI';
+   }
+  });
+  if(!signal.aborted){body.dataset.engine=result.source;globalThis.CLEA7Sources?.render(body.parentElement,result.sources);}
+  return result.reply;
  }
  $('home-chat-form').onsubmit=async e=>{
   e.preventDefault();const value=question.value.trim();if(!value||busy)return;if(value.length>1200)return;
