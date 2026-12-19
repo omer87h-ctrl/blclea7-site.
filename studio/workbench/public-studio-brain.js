@@ -42,9 +42,85 @@ function classify(question,hasProject,lastIntent){
  if(lastIntent&&/^(?:\d+|jedan|dva|tri|cetiri|pet|sest|sedam|osam|devet|deset)\s+ekran/.test(w))return 'create';
  return null;
 }
-// One shared context for approved cloud and HP requests. The original
-// question stays in memory, not the augmented prompt.
-function conversationContext(question,mem){return {question:chatQuestion(question,mem),history:mem.wire()};}
+// Preserve whole exchanges, never concatenate assistant text into a user request.
+const normalized=t=>t.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const adjustment=t=>t.length<=150&&/^(?:(?:molim te |samo |ipak )?(?:na |in )?(?:bosan(?:sk|ks)|englesk|english|bosnian)|(?:zasto|sto|otkud|nemoj|ne pisi).*engles|(?:ne[, ]+)?(?:nisi (?:me |to )?(?:razum|shvat|skont)|pogresno si|promasi|nisam to pita|nije to)|(?:vrati|nazad|nastavi|back to|return to).*(?:tem|ranij|preth|prv|topic|earlier))/i.test(normalized(t));
+function dialogueHistory(question,rows){
+ const turns=[];
+ for(let i=0;i+1<rows.length;i+=2){
+  const u=rows[i],a=rows[i+1];
+  if(u.role==='user'&&a.role==='assistant'&&u.content.trim()&&a.content.trim())turns.push([u,a]);
+ }
+ const chosen=new Set(turns.slice(-1));
+ const topics=turns.filter(([u])=>!adjustment(u.content));
+ if(topics.length)chosen.add(topics.at(-1));
+ const terms=new Set(normalized(question).match(/[a-z0-9]{5,}/g)||[]);
+ const related=topics.slice(0,-1).reverse().find(([u])=>(normalized(u.content).match(/[a-z0-9]{5,}/g)||[]).some(w=>terms.has(w)));
+ const language=turns.slice().reverse().find(([u])=>adjustment(u.content)&&/bosan|engles|english|bosnian/.test(normalized(u.content)));
+ const extra=language||related;
+ if(extra)chosen.add(extra);
+ for(let i=turns.length-1;i>=0&&chosen.size<3;i--)chosen.add(turns[i]);
+ return turns.filter(t=>chosen.has(t)).flat().map(x=>({role:x.role,content:fit(x.content,800)}));
+}
+// Only read-only chat, once before any stream content. No replay on 429 or cancel.
+async function chatRequest(url,options){
+ for(let attempt=0;;attempt++){
+  options.signal.throwIfAborted();
+  try{
+   const response=await fetch(url,options);
+   if(attempt||![502,503,504].includes(response.status))return response;
+   await response.body?.cancel().catch(()=>{});
+  }catch(error){
+   if(attempt||options.signal.aborted||!(error instanceof TypeError))throw error;
+  }
+  await new Promise(resolve=>setTimeout(resolve,450));
+ }
+}
+function prose(body,value){
+ const lines=value.replace(/\r\n?/g,'\n').split('\n');
+ function inline(parent,line){
+  for(const span of line.split(/(\*\*[^*\n]+\*\*|__[^_\n]+__|`[^`\n]+`|\*[^*\n]+\*)/g)){
+   const tag=span.startsWith('`')?'code':/^(\*\*|__)/.test(span)?'strong':span.startsWith('*')?'em':'';
+   const n=tag==='strong'?2:1;
+   if(!tag||span.length<=2*n||!span.endsWith(span.slice(0,n))){parent.append(document.createTextNode(span));continue;}
+   const el=document.createElement(tag);el.textContent=span.slice(n,-n);parent.append(el);
+  }
+ }
+ const cells=line=>line.trim().replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(v=>v.trim().replace(/\\\|/g,'|'));
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i],next=lines[i+1]||'';
+  if(line.includes('|')&&next.includes('|')){
+   const fields=cells(line),sep=cells(next);
+   if(fields.length>1&&fields.length<=32&&fields.length===sep.length&&sep.every(v=>/^:?-{3,}:?$/.test(v))){
+    const box=document.createElement('div'),table=document.createElement('table');
+    box.className='clea-table';box.tabIndex=0;box.setAttribute('role','region');box.setAttribute('aria-label','Tabela');
+    const add=(parent,row,tag)=>{const tr=document.createElement('tr');for(const v of row){const c=document.createElement(tag);if(tag==='th')c.scope='col';inline(c,v);tr.append(c);}parent.append(tr);};
+    add(table.createTHead(),fields,'th');const rows=table.createTBody();i++;
+    while(lines[i+1]?.includes('|')&&cells(lines[i+1]).length===fields.length)add(rows,cells(lines[++i]),'td');
+    box.append(table);body.append(box);continue;
+   }
+  }
+  const list=line.match(/^\s*(?:([-*+])|\d+\.)\s+(.+)/);
+  if(list){
+   const tag=list[1]?'ul':'ol';
+   let block=body.lastChild;
+   if(block?.localName!==tag){block=document.createElement(tag);body.append(block);}
+   const li=document.createElement('li');inline(li,list[2]);block.append(li);continue;
+  }
+  const title=line.match(/^(#{1,6})\s+(.+)/);
+  if(title){const h=document.createElement('h'+Math.min(6,title[1].length+2));inline(h,title[2]);body.append(h);continue;}
+  inline(body,line);if(i<lines.length-1)body.append(document.createTextNode('\n'));
+ }
+}
+function formatted(body,text){
+ const fragment=document.createDocumentFragment();let i=0;
+ for(const m of text.matchAll(/```[\w+#.-]*[ \t]*\r?\n([\s\S]*?)```/g)){
+  prose(fragment,text.slice(i,m.index));const block=document.createElement('pre'),code=document.createElement('code');
+  code.textContent=m[1];block.append(code);fragment.append(block);i=m.index+m[0].length;
+ }
+ prose(fragment,text.slice(i));body.replaceChildren(fragment);
+}
+function conversationContext(question,mem){return {question,history:dialogueHistory(question,mem.all())};}
 const specialized=x=>/\b(3d|ocr|sense|cv|igr[auie]|game|fizik\w*|physics|vektor\w*|vector|objekt\w*|mesh|scen\w*)\b/i.test(x);
 // Only new scalar BIL projects, never existing source, Draw or external effects.
 function compactIntent(text){
@@ -105,5 +181,5 @@ async function proposeCompact(intent,project,signal,ask,progress){
  }
  return null;
 }
-s.CLEA7PublicBrain=Object.freeze({compactIntent,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
+s.CLEA7PublicBrain=Object.freeze({dialogueHistory,chatRequest,prose,formatted,compactIntent,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);
