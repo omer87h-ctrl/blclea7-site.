@@ -57,23 +57,74 @@ function dialogueHistory(question,rows){
  const terms=new Set(normalized(question).match(/[a-z0-9]{5,}/g)||[]);
  const related=topics.slice(0,-1).reverse().find(([u])=>(normalized(u.content).match(/[a-z0-9]{5,}/g)||[]).some(w=>terms.has(w)));
  const language=turns.slice().reverse().find(([u])=>adjustment(u.content)&&/bosan|engles|english|bosnian/.test(normalized(u.content)));
+ const resume=/^(vrati|nazad|nastavi|back to|return to).*(tem|ranij|preth|prv|topic|earlier)/.test(normalized(question));
+ if(resume&&topics.length>1&&topics.at(-1)===turns.at(-1)){
+  chosen.add(/prv|first/.test(normalized(question))?topics[0]:topics.at(-2));
+ }
  const extra=language||related;
- if(extra)chosen.add(extra);
+ if(extra&&chosen.size<3)chosen.add(extra);
  for(let i=turns.length-1;i>=0&&chosen.size<3;i--)chosen.add(turns[i]);
  return turns.filter(t=>chosen.has(t)).flat().map(x=>({role:x.role,content:fit(x.content,800)}));
 }
-// Only read-only chat, once before any stream content. No replay on 429 or cancel.
-async function chatRequest(url,options){
- for(let attempt=0;;attempt++){
+// Only the read-only conversation endpoint may replay. Never append two
+// generations to each other or retry a quota, model error, timeout or stop.
+async function readChat(url,options,{streaming,onFrame,onReconnect,limit=12000}){
+ if(!/\/chat(?:\/stream)?$/.test(url))throw Error('Nepoznat servis za razgovor.');
+ class Disconnected extends Error{code='CLEA_DISCONNECTED'}
+ const closed=()=>new Disconnected('Veza je prekinuta prije završetka odgovora.');
+ for(let attempt=0;attempt<2;attempt++){
   options.signal.throwIfAborted();
   try{
-   const response=await fetch(url,options);
-   if(attempt||![502,503,504].includes(response.status))return response;
-   await response.body?.cancel().catch(()=>{});
+   let res;
+   try{res=await fetch(url,options);}catch(e){if(e instanceof TypeError)throw closed();throw e;}
+   if(!res.ok){
+    if([502,503,504].includes(res.status)){await res.body?.cancel().catch(()=>{});throw closed();}
+    const err=await res.json().catch(()=>({}));
+    throw Error(err.error||(res.status===429?'Previše zahtjeva. Pokušaj ponovo za minutu.':'Odgovor nije stigao.'));
+   }
+   if(!streaming){
+    const data=await res.json();
+    if(typeof data.reply!=='string'||!data.reply.trim()||data.reply.length>limit)throw Error('Neispravan odgovor.');
+    return {reply:data.reply,source:data.model||'',sources:data.sources||[]};
+   }
+   const reader=res.body.getReader(),decoder=new TextDecoder();
+   let carry='',reply='',sources=[];
+   try{
+    for(;;){
+     let part;
+     try{part=await reader.read();}catch(error){if(error instanceof TypeError)throw closed();throw error;}
+     options.signal.throwIfAborted();
+     carry+=decoder.decode(part.value,{stream:!part.done});
+     if(carry.length>131072)throw Error('Odgovor je prevelik.');
+     const lines=carry.split('\n');
+     if(!part.done)carry=lines.pop();
+     for(const line of lines){
+      if(!line.trim())continue;
+      let frame;
+      try{frame=JSON.parse(line);}catch(error){
+       if(part.done&&!carry.endsWith('\n')&&line===lines.at(-1))throw closed();
+       throw error;
+      }
+      if(frame.type==='error')throw Error(String(frame.message||'Odgovor nije završen.'));
+      if(frame.type==='delta'){
+       if(typeof frame.text!=='string'||reply.length+frame.text.length>limit)throw Error('Neispravan odgovor.');
+       reply+=frame.text;
+      }
+      if(frame.type==='sources')sources=Array.isArray(frame.sources)?frame.sources:[];
+      if(frame.type==='done'){
+       if(!reply.trim())throw Error('Nema odgovora.');
+       return {reply,source:frame.source||'',sources};
+      }
+      onFrame(frame,reply,sources);
+     }
+     if(part.done)throw closed();
+    }
+   }finally{await reader.cancel().catch(()=>{});}
   }catch(error){
-   if(attempt||options.signal.aborted||!(error instanceof TypeError))throw error;
+   if(attempt||options.signal.aborted||!(error instanceof Disconnected))throw error;
+   onReconnect();
+   await new Promise(resolve=>setTimeout(resolve,650));
   }
-  await new Promise(resolve=>setTimeout(resolve,450));
  }
 }
 function prose(body,value){
@@ -130,13 +181,24 @@ function compactIntent(text){
  return q.length<=480 && app && interactive
   && !/\b(?:[23]d|draw|nacrt\w*|crtanj\w*|game|igr\w*|anim\w*|map\w*|graf\w*|slik\w*|camera|vision|internet|web|api|http\w*|podaci|baz\w*|database|kolekc\w*|list\w*|tabel\w*|stor\w*|sprem\w*|sacuv\w*|save|sensor\w*|sense|ocr|cv|timer|clock|vrijeme|screen\w*|ekran\w*|file|datotek\w*|token|tajna|privat\w*|lozink\w*|password|secret)\b|@/.test(q);
 }
+// Send whole turns only. Never silently remove a sensitive turn and
+// answer a follow-up against a different conversation.
+const sensitive=/(?:sk-(?:proj-)?[a-z0-9_-]{16,}|gsk_[a-z0-9]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|password|lozinka|token)\s*[:=]\s*\S+|[\w.+-]+@[\w.-]+\.\w+)/i;
+function cloudConversation(question,rows,consent){
+ if(!consent||!cloudChatAllowed(question))return null;
+ const history=dialogueHistory(question,rows);
+ if(history.some(m=>sensitive.test(m.content)))return null;
+ const prompt=chatQuestion(question,null);
+ return {question:prompt,history,cloudConsent:true};
+}
 function cloudChatAllowed(question){
  if(typeof question!=='string')return false;
  const q=question.trim();
  if(!q||q.length>1200)return false;
- if(/(?:sk-(?:proj-)?[a-z0-9_-]{16,}|gsk_[a-z0-9]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|password|lozinka|token)\s*[:=]\s*\S+)/i.test(q))return false;
+ if(sensitive.test(q))return false;
  const n=q.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  if(/\b(?:danas|jucer|sutra|trenutno|latest|today|current|weather|prognoza|kurs|cijena|pretrazi|potrazi|search|internet|najnovij\w*|aktueln\w*|npm|pypi|github)\b/.test(n))return false;
+ if(/\b(?:bus\w*|autobus\w*|tramvaj\w*|trolejbus\w*|polazak|polasci|vozni red|vrijeme|temperatura)\b/.test(n))return false;
  if(/^\s*[\d().+*/%=-]+\s*$/.test(q))return false;
  return true;
 }
@@ -207,5 +269,5 @@ async function proposeCompact(intent,project,signal,ask,progress){
  }
  return null;
 }
-s.CLEA7PublicBrain=Object.freeze({dialogueHistory,chatRequest,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
+s.CLEA7PublicBrain=Object.freeze({dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);

@@ -1,0 +1,45 @@
+'use strict';
+// Protocol regression only. An HTTP fixture exercises disconnects and status codes,
+// not a language model. Never use its text as evidence of inference.
+const assert=require('node:assert/strict');
+const http=require('node:http');
+require('../studio/workbench/public-studio-brain.js');
+const {readChat}=globalThis.CLEA7PublicBrain;
+let hits=0,scenario;
+const server=http.createServer((req,res)=>{
+ const n=++hits;
+ if(scenario==='quota'){res.writeHead(429);res.end('{}');return;}
+ res.writeHead(200,{'Content-Type':'application/x-ndjson'});
+ const emit=event=>res.write(JSON.stringify(event)+'\n');
+ if(scenario==='reject'){emit({type:'error',message:'rejected'});return res.end();}
+ emit({type:'delta',text:n===1?'partial':'čćš'});
+ if(n===1||scenario==='twice')return res.end();
+ res.end(JSON.stringify({type:'done',source:'test'}));
+});
+server.listen(0,'127.0.0.1',async()=>{
+ try{
+  const origin='http://127.0.0.1:'+server.address().port;
+  async function run(name,path='/chat/stream'){
+   scenario=name;hits=0;
+   const controller=new AbortController();
+   return readChat(origin+path,{method:'POST',signal:controller.signal},{
+    streaming:true,onFrame(){if(name==='stop')controller.abort();},onReconnect(){}
+   });
+  }
+  assert.equal((await run('retry')).reply,'čćš');assert.equal(hits,2);
+  await assert.rejects(run('twice'),/prekinuta/);assert.equal(hits,2);
+  await assert.rejects(run('stop'),{name:'AbortError'});assert.equal(hits,1);
+  await assert.rejects(run('quota'),/zahtjeva/);assert.equal(hits,1);
+  await assert.rejects(run('reject'),/rejected/);assert.equal(hits,1);
+  await assert.rejects(run('create','/author/stream'),/Nepoznat/);assert.equal(hits,0);
+  console.log('HTTP interruption, UTF-8, retry ceiling, explicit stop, quota, errors and authoring isolation passed.');
+ }catch(error){console.error(error);process.exitCode=1;}finally{server.close();}
+});
+const {cloudConversation,dialogueHistory}=globalThis.CLEA7PublicBrain;
+const pair=(content)=>[{role:'user',content},{role:'assistant',content:'Odgovor'}];
+const rows=['Izračunaj nagib krova','Na bosanskom','Objasni riječne delte','Kako nastaje rosa'].flatMap(pair);
+assert.deepEqual(dialogueHistory('Nazad na prvu temu',rows).map(m=>m.content).filter((_,i)=>i%2===0),[rows[0].content,rows[2].content,rows[6].content]);
+assert.equal(cloudConversation('Nastavi',rows,false),null);
+assert.equal(cloudConversation('Nastavi',pair('kontakt@example.org'),true),null);
+assert.equal(cloudConversation('Kada polazi tramvaj?',[],true),null);
+assert.equal(cloudConversation('Nastavi',rows,true).history.length,6);
