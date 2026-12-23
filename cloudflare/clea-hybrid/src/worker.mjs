@@ -292,6 +292,9 @@ export default {
  async fetch(request,env){
   const url=new URL(request.url);
   const direct=url.origin==='https://'+DIRECT_HOST&&url.pathname===PREFIX+'chat';
+  if(url.origin==='https://'+DIRECT_HOST&&url.pathname===PREFIX+'health'&&request.method==='GET'&&request.headers.get('Origin')===ORIGIN){
+   return cors(await handleRequest(request,env));
+  }
   if(!direct)return handleRequest(request,env);
   if(request.headers.get('Origin')!==ORIGIN)return reply({fallback:true},403);
   if(request.method==='OPTIONS'){

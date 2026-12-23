@@ -143,3 +143,11 @@ test('per-network cap resets and prevents repeated inference reservations',()=>{
  assert.equal(networkAllowance({day:1,minute:2,dailyCalls:12,minuteCalls:1},1,3),false);
  assert.equal(networkAllowance({day:1,minute:2,dailyCalls:12,minuteCalls:1},2,1441),true);
 });
+test('direct health CORS is scoped to CLEA and never consumes a model call',async()=>{
+ const f=fixture();
+ for(const site of [origin,'https://example.org']){
+  const response=await worker.fetch(new Request('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/health',{headers:{Origin:site}}),f.env);
+  assert.equal(response.headers.get('access-control-allow-origin'),site===origin?origin:null);
+ }
+ assert.equal(f.calls.length,0);
+});
