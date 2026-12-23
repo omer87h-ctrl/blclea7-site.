@@ -68,11 +68,13 @@ with sync_playwright() as pw:
     page.locator('#chat-send').click()
     page.locator('[data-ai-app-proposal=true]').wait_for(timeout=30000)
     preview = page.locator('[data-ai-app-preview=true]')
+    page.get_by_role('button',name='Prikaži interaktivnu aplikaciju').click()
     preview.wait_for()
     preview.get_by_role('button', name='Advance', exact=True).click()
     preview.get_by_text('11', exact=True).wait_for()
     assert page.evaluate('()=>CLEA7.stable(CLEA7Workbench.snapshot())') == original
     checks.append('Actual engine-result transport, source hash, independent compiler, Runtime and interactive mobile preview')
+    preview.get_by_role('button',name='Zatvori pregled').click()
     with page.expect_download() as event:
         page.locator('[data-ai-project-download=true]').click()
     package = out / 'downloaded-studio-project.zip'

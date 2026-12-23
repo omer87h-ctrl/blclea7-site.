@@ -393,7 +393,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
     if(authorController.signal.aborted||interrupting)throw Error('Izrada je zaustavljena.');
    }
    if(!proposal){
-    const health=await betaHealth();
+    const health=await betaHealth(!betaState.ready);
     document.getElementById('chat-ready').textContent=betaCapabilityLabel(health);
     if(health.streaming!==true)throw Error('Prijenos odgovora trenutno nije dostupan.');
     publicNativeTools=health.studioTools==='clea7.studio-tools/1';
@@ -751,7 +751,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
     if(candidate){body.dataset.engine=candidate.source;body.dataset.model=candidate.model||'';body.parentElement.dataset.mode='hybrid';reply=candidate.reply;update(()=>decorateReply(body,reply));betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='CLEA je završila odgovor. Provjeri važne tvrdnje.';document.getElementById('chat-ready').textContent='CLEA AI je spreman';return;}
    }
    let h;
-   try{h=await betaHealth();}
+   try{h=await betaHealth(!betaState.ready);}
    catch(error){
     const cloud=await hybridHealth().catch(()=>null);
     const route=CLEA7PublicBrain.publicTransport(null,cloud,{consent:hybridConsent.checked,cloudChatAllowed:CLEA7PublicBrain.cloudChatAllowed(question)});
@@ -913,7 +913,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   // the actual public service on the next request after a failed initial probe.
   if(ownerPublicHost&&(!active||!globalThis.CLEA7Workbench)&&studioQuestion&&!prefersOffline){
    const probeEpoch=contextEpoch;publicRouting=true;submit.disabled=true;
-   try{const h=await betaHealth();offlineHelp.checked=false;document.getElementById('chat-ready').textContent=betaCapabilityLabel(h);}
+   try{const h=await betaHealth(!betaState.ready);offlineHelp.checked=false;document.getElementById('chat-ready').textContent=betaCapabilityLabel(h);}
    catch{offlineHelp.checked=true;}
    finally{publicRouting=false;submit.disabled=false;}
    if(loading||probeEpoch!==contextEpoch||input.value.trim()!==studioQuestion)return;
