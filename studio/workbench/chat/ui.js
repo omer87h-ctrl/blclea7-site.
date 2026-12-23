@@ -688,6 +688,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  let betaState={ready:false,checkedAt:0},betaChecking=null,hybridState={ready:false,checkedAt:0};
  const hybridEndpoint='https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid';
  async function hybridHealth(force=false){
+  if(!hybridConsent.checked&&!planConsent.checked){hybridState={ready:false,checkedAt:0};return null;}
   if(!force&&Date.now()-hybridState.checkedAt<15000)return hybridState.ready?hybridState:null;
   try{const res=await fetch(hybridEndpoint+'/health',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(3000)});const h=await res.json();hybridState={...h,ready:res.ok&&h.ready===true&&h.service==='CLEA Synthesis Hybrid'&&h.inferenceEnabled===true,checkedAt:Date.now()};}
   catch{hybridState={ready:false,checkedAt:Date.now()};}
@@ -812,6 +813,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  }
  window.addEventListener('online',()=>{if(ownerPublicHost&&!prefersOffline&&!active&&!loading&&!betaState.ready){betaState.checkedAt=0;betaStatus();}});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ownerPublicHost&&!active&&!loading)betaStatus();});
+ hybridConsent.addEventListener('change',()=>{hybridState.checkedAt=0;betaStatus();});planConsent.addEventListener('change',()=>{hybridState.checkedAt=0;betaStatus();});
  check.addEventListener('change',()=>activate(check));publicCheck.addEventListener('change',()=>activate(publicCheck));
  connectButton.onclick=()=>{prefersOffline=false;if(ownerPublicHost&&!nativeOwner&&!publicAvailable){betaStatus();return;}const selected=nativeOwner?check:publicAvailable?publicCheck:check;selected.checked=true;activate(selected);};
  offlineHelp.onchange=()=>{prefersOffline=offlineHelp.checked;if(offlineHelp.checked){client.reset();active=false;check.checked=false;publicCheck.checked=false;document.getElementById('chat-retry').disabled=false;document.getElementById('chat-retry').click();helpDetails.open=true;submit.disabled=false;feedback.textContent='Offline pomoć ima 20 CLEA tema i postojeće lokalne alate. Opći razgovor i slobodna izrada aplikacija traže povezani model.';}else{globalThis.CLEA7ChatWorkspace?.cancel();submit.disabled=!active&&!globalThis.CLEA7Workbench;document.getElementById('chat-ready').textContent=active?'CLEA AI je povezan':'Model nije povezan';}};

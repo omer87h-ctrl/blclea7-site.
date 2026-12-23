@@ -8,7 +8,7 @@
  const consentLabel=document.createElement('label'),consent=document.createElement('input');
  consent.type='checkbox';consent.id='home-cloud-consent';
  consentLabel.append(consent,document.createTextNode(' Dozvoli cloud razgovor kad HP nije dostupan. Poruka ide na Cloudflare CLEA. Bez povjerljivih podataka. Ovo nije izrada aplikacije.'));
- $('home-chat-form').append(consentLabel);
+ $('home-chat-form').append(consentLabel);consent.addEventListener('change',()=>readiness(true));
  function text(tag,value){const n=document.createElement(tag);n.textContent=value;return n;}
  function selectView(name){if(!['studio','ai','sense'].includes(name))return;suite.dataset.view=name;for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===name));}
  for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>selectView(button.dataset.view);
@@ -20,6 +20,7 @@
   })();return checking;
  }
  async function hybridHealth(force=false){
+  if(!consent.checked){hybrid=null;hybridAt=0;return null;}
   if(!force&&Date.now()-hybridAt<15000)return hybrid;
   try{const r=await fetch(hybridEndpoint+'/health',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(3000)});const data=await r.json();hybrid=r.ok&&data.ready===true&&data.service==='CLEA Synthesis Hybrid'&&data.inferenceEnabled===true?data:null;}
   catch{hybrid=null;}finally{hybridAt=Date.now();}return hybrid;
