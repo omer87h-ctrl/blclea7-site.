@@ -39,5 +39,18 @@ for(const file of ['../runtime.js','living.js','resources.js','resource-host.js'
  }
  assert.equal(await b.proposeCompact(q,null,signal,async()=>null,()=>{}),null);
  assert.equal(await b.proposeCompact(q,null,signal,async()=>message({...valid,e:[]}),()=>{}),null);
+ assert.equal(b.compactIntent('Napravi aplikaciju sa poljem za ime i prikazom duzine.'),true);
+ assert.equal(b.compactIntent('Napravi aplikaciju za 3D scenu.'),false);
+ assert.equal(b.cloudChatAllowed('Objasni kako BIL radi u Studiju.'),true);
+ assert.equal(b.cloudChatAllowed('Koji je kurs danas?'),false);
+ assert.equal(b.cloudChatAllowed('token: abcdefghijklmnop'),false);
+ const hp={ready:true,service:'CLEA public beta',executionEngine:'clea7.executed-creation/1',streaming:true};
+ const cloud={ready:true,service:'CLEA Synthesis Hybrid',inferenceEnabled:true};
+ assert.equal(b.publicTransport(hp,cloud,{consent:true}).route,'hp');
+ assert.equal(b.publicTransport(null,cloud,{consent:false}).route,'consent');
+ assert.equal(b.publicTransport(null,cloud,{consent:true,cloudChatAllowed:true}).route,'hybrid');
+ assert.equal(b.publicTransport(null,cloud,{consent:true,creation:true}).execution,false);
+ assert.equal(b.publicTransport({ready:true,service:'other'},cloud,{consent:true}).route,'hybrid');
+ assert.equal(b.publicTransport(null,null,{consent:true}).route,'local');
  console.log('Real BIL control and retry verification passed with fixture proposals.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

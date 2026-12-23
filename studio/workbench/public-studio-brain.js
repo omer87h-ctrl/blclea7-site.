@@ -125,9 +125,35 @@ const specialized=x=>/\b(3d|ocr|sense|cv|igr[auie]|game|fizik\w*|physics|vektor\
 // Only new scalar BIL projects, never existing source, Draw or external effects.
 function compactIntent(text){
  const q=text.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
- return q.length<=480 && /\b(?:app|aplikacij\w*|program|alat|application|calculator|kalkulator\w*)\b/.test(q)
-  && /\b(?:dugm\w*|tipk\w*|gumb\w*|button\w*|izracun\w*|racuna\w*|calculate\w*|counter|broj\w*|kalkulator\w*|calculator)\b/.test(q)
+ const app=/\b(?:app|aplikacij\w*|program|alat|application|calculator|kalkulator\w*)\b/.test(q);
+ const interactive=/\b(?:dugm\w*|tipk\w*|gumb\w*|button\w*|izracun\w*|racuna\w*|calculate\w*|counter|broj\w*|kalkulator\w*|calculator|unos\w*|polj\w*|input\w*|prikaz\w*)\b/.test(q);
+ return q.length<=480 && app && interactive
   && !/\b(?:[23]d|draw|nacrt\w*|crtanj\w*|game|igr\w*|anim\w*|map\w*|graf\w*|slik\w*|camera|vision|internet|web|api|http\w*|podaci|baz\w*|database|kolekc\w*|list\w*|tabel\w*|stor\w*|sprem\w*|sacuv\w*|save|sensor\w*|sense|ocr|cv|timer|clock|vrijeme|screen\w*|ekran\w*|file|datotek\w*|token|tajna|privat\w*|lozink\w*|password|secret)\b|@/.test(q);
+}
+function cloudChatAllowed(question){
+ if(typeof question!=='string')return false;
+ const q=question.trim();
+ if(!q||q.length>1200)return false;
+ if(/(?:sk-(?:proj-)?[a-z0-9_-]{16,}|gsk_[a-z0-9]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|password|lozinka|token)\s*[:=]\s*\S+)/i.test(q))return false;
+ const n=q.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ if(/\b(?:danas|jucer|sutra|trenutno|latest|today|current|weather|prognoza|kurs|cijena|pretrazi|potrazi|search|internet|najnovij\w*|aktueln\w*|npm|pypi|github)\b/.test(n))return false;
+ if(/^\s*[\d().+*/%=-]+\s*$/.test(q))return false;
+ return true;
+}
+function publicTransport(hp,hybrid,options={}){
+ const hpReady=!!(hp&&hp.ready===true&&hp.service==='CLEA public beta');
+ const hybridReady=!!(hybrid&&hybrid.ready===true&&hybrid.inferenceEnabled===true&&hybrid.service==='CLEA Synthesis Hybrid');
+ if(options.webSearch)return hpReady&&hp.executionResearch==='clea7.public-research/1'?{route:'hp',execution:true,reason:'hp-research'}:{route:'local',execution:false,reason:'no-live-research'};
+ if(options.creation){
+  if(hpReady&&hp.executionEngine==='clea7.executed-creation/1')return {route:'hp',execution:true,reason:'hp-execution'};
+  if(hybridReady&&options.consent)return {route:'hybrid-plan',execution:false,reason:'checked-cloud-plan'};
+  if(hybridReady)return {route:'consent',execution:false,reason:'cloud-consent-required'};
+  return {route:'local',execution:false,reason:'no-execution-service'};
+ }
+ if(hpReady)return {route:'hp',execution:hp.executionEngine==='clea7.executed-creation/1',reason:'hp-chat'};
+ if(hybridReady&&options.consent&&options.cloudChatAllowed!==false)return {route:'hybrid',execution:false,reason:'hybrid-text'};
+ if(hybridReady)return {route:'consent',execution:false,reason:'cloud-consent-required'};
+ return {route:'local',execution:false,reason:'offline-tools'};
 }
 function cloudPlanPrompt(intent,repair=''){
  const text='Design a single-screen interactive app in the task language. Only a JSON object with four arrays named v,e,s,t. No markdown or code. '
@@ -181,5 +207,5 @@ async function proposeCompact(intent,project,signal,ask,progress){
  }
  return null;
 }
-s.CLEA7PublicBrain=Object.freeze({dialogueHistory,chatRequest,prose,formatted,compactIntent,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
+s.CLEA7PublicBrain=Object.freeze({dialogueHistory,chatRequest,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);

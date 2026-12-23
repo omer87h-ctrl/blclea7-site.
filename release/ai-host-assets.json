@@ -638,8 +638,8 @@
     },
     {
       "path": "studio/workbench/chat/ui.js",
-      "bytes": 111561,
-      "sha256": "5e7dc13fa818aeb0b632a8c2fca544a3dd54a0997809493fe2cc58c39e95ef0c"
+      "bytes": 113382,
+      "sha256": "556d74a7b7039235ee73ca6f19344a70f2be9701b202c1ac1ad8643debbc6514"
     },
     {
       "path": "studio/workbench/chat/worker.js",
@@ -739,7 +739,7 @@
     {
       "path": "studio/workbench/index.html",
       "bytes": 18989,
-      "sha256": "3dbe232d60fc712e750c60037d8db6d7111e59d673972cdbc18a181914b9b749"
+      "sha256": "1a5ceb531d46125a508364a8c948bbe872182d5de2961f18a8daaac95f9c9622"
     },
     {
       "path": "studio/workbench/intelligence.js",
@@ -808,8 +808,8 @@
     },
     {
       "path": "studio/workbench/public-studio-brain.js",
-      "bytes": 16323,
-      "sha256": "97d8c7aa8e801716e417d53a82ed225deaa2ce046219bf6579eaed3b18ce308e"
+      "bytes": 18330,
+      "sha256": "a341a0b86d38b471a4d677bca69335500983548bea9e71fcf5c19734cdc35896"
     },
     {
       "path": "studio/workbench/publisher.js",
