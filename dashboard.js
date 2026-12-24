@@ -99,7 +99,7 @@
    else if(payload&&Date.now()>=cloudRetryAt){
     if(ticket!==generation||signal.aborted)return;
     if(!consent.checked)throw Error('Cloud razgovor je isključen.');
-    const r=await fetch(hybridEndpoint+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]),body:JSON.stringify(payload)});
+    const r=await fetch(hybridEndpoint+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)]),body:JSON.stringify(payload)});
     if(r.status===429||r.status>=500)cloudRetryAt=Date.now()+(r.status===429?60000:15000);
     const data=await r.json().catch(()=>null);
     if(ticket!==generation||signal.aborted)return;
@@ -109,7 +109,8 @@
     if(ticket!==generation)return;reply=data.reply;CLEA7PublicBrain.formatted(body,reply);body.parentElement.dataset.mode='hybrid';body.dataset.engine=data.source;history.push({role:'user',content:value},{role:'assistant',content:reply});if(history.length>80)history.splice(0,history.length-80);status.textContent='CLEA · cloud razgovor';
    }
    else{if(ticket!==generation||signal.aborted)return;if(!local)throw Error('Razgovor otvori u Studiju.');if(!loaded){await local.initialize();loaded=true;}const r=await local.ask(value,{language:'bs',cacheEnabled:true});if(ticket!==generation)return;body.textContent=r.text;body.parentElement.dataset.mode=r.mode;const scope=text('small',r.mode==='bil'?'BIL provjera':'Provjereni izvori');body.prepend(scope);status.textContent=r.mode==='abstained'?'Za duži razgovor otvori CLEA u Studiju.':'CLEA · lokalna pomoć';}
-  }catch(error){if(ticket!==generation)return;if(body.textContent==='Pripremam odgovor…')body.textContent='';body.append(document.createTextNode('\n'+error.message));if(!question.value)question.value=value;status.textContent='Odgovor nije završen.';}
+  }catch(error){if(ticket!==generation)return;if(body.textContent==='Pripremam odgovor…')body.textContent='';const note=error.name==='TimeoutError'?'Vrijeme za odgovor je isteklo. Pokušaj ponovo.':error instanceof TypeError?'Veza je prekinuta. Provjeri mrežu i pošalji ponovo.':error.message;
+   body.append(document.createTextNode('\n'+note));if(!question.value)question.value=value;status.textContent='Odgovor nije završen.';}
   finally{if(ticket===generation){busy=false;send.disabled=false;controller=null;question.focus();}}
  };
  $('clear-home-chat').onclick=async()=>{globalThis.CLEA7SynthesisStudent?.clearTools?.();generation++;controller?.abort();local?.cancel();busy=false;send.disabled=false;history.length=0;await local?.clear();log.replaceChildren(text('p','Šta želiš napraviti?'));question.value='';status.textContent=capabilityLabel(health,hybrid);question.focus();};
