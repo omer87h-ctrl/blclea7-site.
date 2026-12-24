@@ -224,6 +224,14 @@ function cloudConversation(question,rows,consent){
  }
  const prompt=chatQuestion(question,null);
  const direction=lang==='bs'?'Odgovori na bosanskom jeziku.':'Respond in English.';
+ // A short language preference applies to the original task. Avoid
+ // endorsing an unsupported claim about the previous response's language.
+ const languageOnly=/^(?:zasto|sto|otkud) (?:mi )?(?:odgovaras|pises|pricas|govoris) (?:na )?englesk\w*[?!. ]*$/.test(normalized(question));
+ if(current&&topic&&(languageOnly||/^(?:na |in )?(bosansk\w*|bosnian|english|englesk\w*)[.!? ]*$/.test(normalized(question)))){
+  const query=direction+'\n'+topic.content;
+  if(!cloudChatAllowed(topic.content)||!cloudChatAllowed(query))return null;
+  return {question:query,history:substantive.slice(0,-2),cloudConsent:true};
+ }
  const instruction=repair?' '+(lang==='bs'?'Nastavi posljednji sadržajni zahtjev korisnika. Ne prevodi ispravku.':'Resume the last substantive request. Do not translate the correction.'):'';
  return {question:lang?direction+instruction+'\n'+prompt:prompt,history:context,cloudConsent:true};
 }

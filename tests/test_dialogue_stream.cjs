@@ -60,3 +60,10 @@ assert.equal(cloudConversation('Explain the greenhouse effect.',corrected,true).
  assert.match(retry.question,/izlet za školski razred/);
  assert.equal(cloudConversation(rejected,pair('kontakt@example.org'),true),null);
 }
+
+for(const pref of ['Zašto mi odgovaraš na engleskom?', 'Na bosanskom.']){
+ const replay=cloudConversation(pref,corrected,true);
+ assert.deepEqual(replay.history,[]);
+ assert.equal(replay.question,'Odgovori na bosanskom jeziku.\n'+topic[0].content);
+ assert.equal(cloudConversation(pref,pair('Kakvo je vrijeme danas?'),true),null);
+}
