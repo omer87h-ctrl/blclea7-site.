@@ -508,6 +508,38 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   }
   if(proposal.revision)body.insertBefore(node('p','Revizija '+proposal.revision+' · isti identitet aplikacije'),details);
   if(globalThis.CLEA7Standalone&&!proposal.application.remote&&!proposal.previewOnly){
+   // Package only the checked application. No transcript or device storage.
+   const htmlDownload=node('button','Preuzmi HTML aplikaciju');
+   htmlDownload.type='button';htmlDownload.dataset.aiHtmlDownload='true';
+   const share=node('button','Podijeli aplikaciju');
+   share.type='button';share.hidden=true;
+   let file;
+   htmlDownload.onclick=async()=>{
+    htmlDownload.disabled=true;
+    try{
+     const html=await CLEA7Standalone.build(proposal.application,{load:async name=>{
+      const url=new URL(name,applicationWindowURL);
+      if(url.origin!==location.origin)throw Error('Neispravan izvor Runtimea.');
+      const r=await fetch(url,{cache:'no-cache',redirect:'error',signal:AbortSignal.timeout(15000)});
+      if(!r.ok||/text\/html/i.test(r.headers.get('Content-Type')||''))throw Error('Nedostaje Runtime datoteka.');
+      return r.text();
+     }});
+     file=new File([html],'CLEA-aplikacija.html',{type:'text/html'});
+     const a=document.createElement('a'),url=URL.createObjectURL(file);
+     a.download=file.name;a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+     result.textContent='Otvori preuzetu HTML datoteku u pregledniku.';
+     share.hidden=!(navigator.share&&navigator.canShare?.({files:[file]}));
+    }catch(error){result.textContent='Izvoz nije završen. '+error.message;}
+    finally{htmlDownload.disabled=false;}
+   };
+   share.onclick=async()=>{
+    if(!file||share.disabled)return;
+    share.disabled=true;
+    try{await navigator.share({files:[file],title:proposal.application.name});}
+    catch(error){if(error.name!=='AbortError')result.textContent='Datoteku možeš poslati iz mape Preuzimanja.';}
+    finally{share.disabled=false;}
+   };
+   body.append(htmlDownload,share);
    const openWindow=document.createElement('button');openWindow.type='button';openWindow.textContent='Otvori aplikaciju u zasebnom prozoru';openWindow.dataset.aiAppWindow='true';
    openWindow.onclick=()=>{
     const id=CLEA7Format.newId('view'),key='clea.app-window.'+id;
