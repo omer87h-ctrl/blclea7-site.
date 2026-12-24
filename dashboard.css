@@ -16,6 +16,10 @@ body>[data-sense-touch-launch]{display:none}
 
 /* One visible settings action per layout. */
 #suite-settings{display:none}
+@media(max-width:850px){
+ .studio-navigation button[data-settings]{display:none}
+ #suite-settings{display:inline-grid;place-items:center;min-width:38px;min-height:38px}
+}
 :is(#chat-log,#home-chat-log) :is(article,article>div,.clea-table,pre){min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
 :is(#chat-log,#home-chat-log) :is(.clea-table,pre){display:block;overflow-x:auto;overscroll-behavior-x:contain;margin:.55em 0}
 :is(#chat-log,#home-chat-log) pre,:is(#chat-log,#home-chat-log) pre code{white-space:pre;overflow-wrap:normal;word-break:normal}
