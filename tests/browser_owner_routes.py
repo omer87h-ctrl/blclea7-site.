@@ -31,6 +31,16 @@ with sync_playwright() as pw:
     for width in (1440,390):
         page.set_viewport_size({'width':width,'height':1000})
         assert page.locator('#suite-settings:visible,[data-settings]:visible').count()==1,{'width':width,'buttons':page.locator('#suite-settings,[data-settings]').evaluate_all('(nodes)=>nodes.map(n=>({id:n.id,text:n.textContent,display:getComputedStyle(n).display,rect:!!n.getClientRects().length}))')}
+    for width in (320,375,768,850):
+        page.set_viewport_size({'width':width,'height':780})
+        for view in ('ai','sense','studio'):
+            page.locator(f'button[data-view="{view}"]').click()
+            settings=page.locator('#suite-settings:visible,[data-settings]:visible')
+            assert settings.count()==1,(width,view)
+            settings.click(timeout=3500)
+            assert page.locator('#home-cloud-consent').is_visible()
+            page.locator('#settings-dialog .dialog-close').click()
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(width,view)
     page.set_viewport_size({'width':1440,'height':1000})
     checks.append('One visible settings action on desktop and mobile')
     page.locator('#home-sense-toggle').click()
