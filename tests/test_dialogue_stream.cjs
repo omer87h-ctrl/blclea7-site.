@@ -11,6 +11,7 @@ const server=http.createServer((req,res)=>{
  if(scenario==='quota'){res.writeHead(429);res.end('{}');return;}
  res.writeHead(200,{'Content-Type':'application/x-ndjson'});
  const emit=event=>res.write(JSON.stringify(event)+'\n');
+ if(scenario==='truncated'){emit({type:'delta',text:'partial'});emit({type:'error',message:'Model je dostigao granicu odgovora. Nepotpun rezultat nije završen plan.'});return res.end();}
  if(scenario==='reject'){emit({type:'error',message:'rejected'});return res.end();}
  emit({type:'delta',text:n===1?'partial':'čćš'});
  if(n===1||scenario==='twice')return res.end();
@@ -30,6 +31,7 @@ server.listen(0,'127.0.0.1',async()=>{
   await assert.rejects(run('twice'),/prekinuta/);assert.equal(hits,2);
   await assert.rejects(run('stop'),{name:'AbortError'});assert.equal(hits,1);
   await assert.rejects(run('quota'),/zahtjeva/);assert.equal(hits,1);
+  await assert.rejects(run('truncated'),{code:'CLEA_TRUNCATED'});assert.equal(hits,1);
   await assert.rejects(run('reject'),/rejected/);assert.equal(hits,1);
   await assert.rejects(run('create','/author/stream'),/Nepoznat/);assert.equal(hits,0);
   console.log('HTTP interruption, UTF-8, retry ceiling, explicit stop, quota, errors and authoring isolation passed.');

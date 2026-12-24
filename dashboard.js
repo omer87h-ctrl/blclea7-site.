@@ -84,9 +84,10 @@
    if(hp){
     try{reply=await remoteReply(value,body,signal);}
     catch(error){
-     if(signal.aborted||error.code!=='CLEA_DISCONNECTED')throw error;
-     health=null;healthAt=Date.now();body.replaceChildren();
-     if(!consent.checked)throw error;
+     if(signal.aborted||!['CLEA_DISCONNECTED','CLEA_TRUNCATED'].includes(error.code))throw error;
+     if(error.code==='CLEA_DISCONNECTED'){health=null;healthAt=Date.now();}
+     body.replaceChildren();
+     if(!CLEA7PublicBrain.cloudConversation(value,history,consent.checked))throw error;
     }
    }
    if(ticket!==generation)return;

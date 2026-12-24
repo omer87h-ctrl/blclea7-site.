@@ -105,6 +105,9 @@ async function readChat(url,options,{streaming,onFrame,onReconnect,limit=12000})
        if(part.done&&!carry.endsWith('\n')&&line===lines.at(-1))throw closed();
        throw error;
       }
+      if(frame.type==='error'&&frame.message==='Model je dostigao granicu odgovora. Nepotpun rezultat nije završen plan.'){
+       throw Object.assign(Error('Odgovor je premašio ograničenje dužine. Pokušaj s kraćim upitom.'),{code:'CLEA_TRUNCATED'});
+      }
       if(frame.type==='error')throw Error(String(frame.message||'Odgovor nije završen.'));
       if(frame.type==='delta'){
        if(typeof frame.text!=='string'||reply.length+frame.text.length>limit)throw Error('Neispravan odgovor.');

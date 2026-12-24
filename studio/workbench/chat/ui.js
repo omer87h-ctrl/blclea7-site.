@@ -815,6 +815,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   }catch(error){
    if(!body.isConnected)return;
    const note=controller.signal.aborted?'Odgovor je zaustavljen.':error.name==='TimeoutError'?'Vrijeme za odgovor je isteklo.':error instanceof TypeError||error instanceof SyntaxError?'Veza je prekinuta. Pokušaj ponovo.':error.message;
+   if(error.code==='CLEA_TRUNCATED')reply='';
    body.textContent=(reply?reply+'\n\n':'')+note;feedback.textContent=note;
    if(!interrupting&&!input.value&&!queuedQuestion)input.value=question;
    if(!controller.signal.aborted){betaState.ready=false;queuedQuestion=null;}
