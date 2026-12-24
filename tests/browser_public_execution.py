@@ -75,6 +75,16 @@ with sync_playwright() as pw:
     assert page.evaluate('()=>CLEA7.stable(CLEA7Workbench.snapshot())') == original
     checks.append('Actual engine-result transport, source hash, independent compiler, Runtime and interactive mobile preview')
     preview.get_by_role('button',name='Zatvori pregled').click()
+    with page.expect_download() as export:
+        page.locator('[data-ai-html-download=true]').click()
+    exported=export.value.path().read_bytes()
+    standalone=context.new_page()
+    standalone.route(origin+'/export.html',lambda route:route.fulfill(body=exported,content_type='text/html'))
+    standalone.goto(origin+'/export.html')
+    standalone.get_by_role('button',name='Advance',exact=True).click(timeout=5000)
+    standalone.get_by_text('11',exact=True).wait_for(timeout=5000)
+    standalone.close()
+    checks.append('Downloaded HTML executes the generated event without Studio')
     with page.expect_download() as event:
         page.locator('[data-ai-project-download=true]').click()
     package = out / 'downloaded-studio-project.zip'
