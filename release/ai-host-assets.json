@@ -739,7 +739,7 @@
     {
       "path": "studio/workbench/index.html",
       "bytes": 18989,
-      "sha256": "5d9c049c8fa83ba9f6fb1c881e1ded89c67508b70796f45c886bd22f62234e16"
+      "sha256": "0a35b925340f8c2cf294f549aa8745e4a2fb07e1436e6eda0c6e71a6f84ca693"
     },
     {
       "path": "studio/workbench/intelligence.js",
@@ -808,8 +808,8 @@
     },
     {
       "path": "studio/workbench/public-studio-brain.js",
-      "bytes": 22688,
-      "sha256": "818afd71cefea600c62c7594dd3970766ec1b8bd7c60cac8350f17e4c56f120a"
+      "bytes": 24042,
+      "sha256": "c784118ebfd38ee0035c3d639e2b48a7df2f32b001f54fafcbc4154686c0c4ad"
     },
     {
       "path": "studio/workbench/publisher.js",
