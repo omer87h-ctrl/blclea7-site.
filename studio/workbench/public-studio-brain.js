@@ -188,8 +188,25 @@ function cloudConversation(question,rows,consent){
  if(!consent||!cloudChatAllowed(question))return null;
  const history=dialogueHistory(question,rows);
  if(history.some(m=>sensitive.test(m.content)))return null;
+ // Language corrections belong to the user. Do not teach the next
+ // inference a mistaken language choice from the assistant's acknowledgement.
+ const choice=text=>{
+  const t=normalized(text);
+  if(/^(zasto|sto|otkud|nemoj|ne pisi).*engles/.test(t))return 'bs';
+  const explicit=t.match(/^(?:(?:molim te|samo|ipak|odgovori|pisi|please|reply) )*(?:na |in )?(bosansk\w*|bosnian|english|englesk\w*)[.!? ]*$/);
+  if(explicit)return explicit[1].startsWith('bos')?'bs':'en';
+  return '';
+ };
+ const current=choice(question);
+ const preferred=current||(adjustment(question)?history.slice().reverse().find(m=>m.role==='user'&&choice(m.content))?.content:'');
+ const lang=current||(preferred?choice(preferred):'');
+ const topic=history.filter(m=>m.role==='user'&&!adjustment(m.content)).at(-1);
+ const repair=!!(lang&&topic&&adjustment(question));
+ const context=repair?history.filter((m,i)=>!choice(history[i-i%2].content)):history;
  const prompt=chatQuestion(question,null);
- return {question:prompt,history,cloudConsent:true};
+ const direction=lang==='bs'?'Odgovori na bosanskom jeziku.':'Respond in English.';
+ const instruction=repair?' '+(lang==='bs'?'Nastavi posljednji sadržajni zahtjev korisnika. Ne prevodi ispravku.':'Resume the last substantive request. Do not translate the correction.'):'';
+ return {question:lang?direction+instruction+'\n'+prompt:prompt,history:context,cloudConsent:true};
 }
 function cloudChatAllowed(question){
  if(typeof question!=='string')return false;
