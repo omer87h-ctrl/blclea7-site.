@@ -65,6 +65,7 @@
    const answer=await globalThis.CLEA7SynthesisStudent?.context(value,turns).catch(()=>null);
    if(ticket!==generation||controller.signal.aborted)return;
    if(answer){
+    if(answer.kind==="bil-quantity"){history.push({role:"user",content:value},{role:"assistant",content:answer.text});if(history.length>80)history.splice(0,history.length-80);}
     body.textContent=answer.text;body.dataset.contextSpan=answer.kind;if(answer.sources)globalThis.CLEA7Sources?.render(body.parentElement,answer.sources);
     if(answer.modelFingerprint)body.dataset.fingerprint=answer.modelFingerprint;body.parentElement.dataset.mode=answer.modelFingerprint?'neural':'interface';
     status.textContent='CLEA AI';log.scrollTop=log.scrollHeight;return;
