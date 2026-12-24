@@ -407,7 +407,64 @@ async function geography(task){
   .then(r=>unzipPlaces(r.value)).catch(e=>{places=null;throw e;});
  return findPlace(task,await places);
 }
+// Recover a uniform allocation and sparse overrides from the visible user turns.
+// The compiler receives only bounded integers and operators, never prompt text.
+const quantityWords='nula jedan dva tri cetiri pet sest sedam osam devet deset jedanaest dvanaest'.split(' ');
+const numberWord=w=>/^(0|[1-9]\d{0,5})$/.test(w)?Number(w):['jedna','jedno'].includes(w)?1: w==='dvije'?2:quantityWords.indexOf(w);
+const ordinalRoots=['prv','drug','trec','cetvrt','pet','sest','sedm','osm','devet','deset'];
+function allocation(value){
+ const text=normal(value);
+ if(text.length>400||!/\b(ukupno|koliko|zbir|suma)\b/.test(text))return null;
+ const parts=text.split(/[.?!]+\s*/).filter(Boolean);
+ if(parts.length>3||parts.slice(1).some(x=>!/^(koliko |koliki |izracunaj |odgovori (kratko|samo))/.test(x)))return null;
+ const m=parts[0].match(/^(?:(?:u [a-z]+ )?(?:imam|imamo|ima|nalazi se|su|stoje) )?([a-z0-9]+) ([a-z]+) (?:(?:imaju|ima|sadrze|nose|drze|sa|s) )?po ([a-z0-9]+) ([a-z]+)$/);
+ if(!m||!/[?]|ukupno|zbir|suma/.test(text)||parts.length<2||!/(?:ukupno|koliko|zbir|suma)/.test(parts[1]))return null;
+ if(!/\b(ukupno|zbir|suma|koliko (?:ih |je |ima |imam |imamo ))/.test(parts[1]))return null;
+ if(/\b(vise|manje|ispraz|izgub|proda|dodaj|uklon|pove|smanj|nedost|ostat|potros|izvad|poklon|trecinu|pola|svak|pojedin|razda|odlaz|ostan|ostane|preost|svak|prosjek|razlik|puta|fali|jos|ako|treba|nedost|viska|dodam|oduzmem|ostaje|kosta|pojedin)\w*/.test(parts.slice(1).join(' ')))return null;
+ const size=numberWord(m[1]),unit=numberWord(m[3]);
+ if(size<2||size>1000||unit<0||parts.slice(1).join(' ').split(' ').some(w=>numberWord(w)>=0))return null;
+ return {size,unit};
+}
+function override(value){
+ if(value.length>240)return null;
+ const m=normal(value).match(/^(?:ispravka|ispravak|zapravo|pogrijesila sam|pogrijesio sam)[,:. ]+(?:u |na |za )?([a-z0-9]+)\.? (?:(?:je|su|ima|imaju|sadrzi|samo|ipak) )*([a-z0-9]+)(?:[.?!]+ *(?:koliko (?:[a-z]+ ){0,5}[a-z]+\??)?)?$/);
+ if(!m)return null;
+ if(!/^(?:[1-9][0-9]{0,2}|(?:prv|drug|trec|cetvrt|pet|sest|sedm|osm|devet|deset|zadnj|posljednj)(?:ome|oj|om|em|a|i|e|u|o))$/.test(m[1]))return null;
+ const at=m[1].replace(/(?:ome|oj|om|em|a|i|e|u|o)$/,'');
+ const index=/^\d+$/.test(m[1])?Number(m[1]):['zadnj','posljednj'].includes(at)?-1:ordinalRoots.indexOf(at)+1;
+ const amount=numberWord(m[2]);
+ if(!index||amount<0||/\b(vise|manje|ispraz|izgub|proda|dodaj|uklon|pove|smanj|nedost|ostat|potros|izvad|poklon|trecinu|pola|svak|pojedin|razda|odlaz|ostan|jos|svak|prosjek|razlik|preost|ostaje|kosta|puta|treba)\w*/.test(normal(value)))return null;
+ return {index,amount};
+}
+async function quantityContext(text,turns){
+ if(!s.CLEA7Core||typeof text!=='string')return null;
+ let row=normal(text),base=allocation(row),changes=[];
+ if(!base&&!override(row))return null;
+ for(let i=turns.length-1;!base&&i>=0&&changes.length<12;i--){
+  const op=override(row);
+  if(!op||turns[i].role!=='user'||typeof turns[i].content!=='string')return null;
+  changes.unshift(op);
+  row=turns[i].content;
+  base=allocation(row);
+ }
+ if(!base)return null;
+ const changed=new Map();
+ for(const {index,amount} of changes){
+  if(index>base.size)return null;
+  changed.set(index<0?base.size:index,amount);
+ }
+ const terms=[...changed.values()];
+ if(changed.size<base.size)terms.unshift((base.size-changed.size)+' * '+base.unit);
+ const expression=terms.join(' + ');
+ const program=s.CLEA7Core.compile('let total = '+expression+'\nshow total\n',{id:'allocation_sum',name:'Zbir'});
+ const run=await s.CLEA7Core.execute(program.ir,'main',program.application.state);
+ const result=run.state.bilValues.total;
+ if(!Number.isSafeInteger(result))return null;
+ return {kind:'bil-quantity',text:expression.replaceAll('*','×')+' = '+result, instructions:run.instructions};
+}
 async function context(text,turns){
+ const sum=await quantityContext(text,turns);
+ if(sum)return sum;
  const task=locationTask(text,turns);
  if(task){
   const geo=await geography(task).catch(()=>null);
