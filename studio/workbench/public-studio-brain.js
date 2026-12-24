@@ -197,12 +197,31 @@ function cloudConversation(question,rows,consent){
   if(explicit)return explicit[1].startsWith('bos')?'bs':'en';
   return '';
  };
+ // A rejected answer must not become evidence for the next inference.
+ const rejected=t=>/^(?:ne[, ]+)?(?:nisi (?:me |to )?(?:razum|shvat|skont)|pogresno si|promasi|nisam to pita|nije to)/.test(normalized(t));
+ const substantive=history.filter((m,i)=>!adjustment(history[i-i%2].content));
+ const lastUser=history.at(-2)?.content||'';
+ if(rejected(question)&&substantive.length){
+  const target=substantive.at(-2);
+  const lang=history.slice().reverse().find(m=>m.role==='user'&&choice(m.content));
+  const direction=lang&&choice(lang.content)==='en'
+   ?'Reconsider the original request. Ask one specific clarifying question if unclear. Do not repeat the rejected answer.'
+   :'Ponovo razmotri prvobitni zahtjev. Ako nije jasno šta treba promijeniti, postavi jedno konkretno pitanje. Nemoj ponavljati odbačeni odgovor.';
+  const query=direction+'\n'+target.content+'\n'+question;
+  if(!cloudChatAllowed(query))return null;
+  return {question:query,history:substantive.slice(0,-2),cloudConsent:true};
+ }
  const current=choice(question);
  const preferred=current||(adjustment(question)?history.slice().reverse().find(m=>m.role==='user'&&choice(m.content))?.content:'');
  const lang=current||(preferred?choice(preferred):'');
  const topic=history.filter(m=>m.role==='user'&&!adjustment(m.content)).at(-1);
  const repair=!!(lang&&topic&&adjustment(question));
- const context=repair?history.filter((m,i)=>!choice(history[i-i%2].content)):history;
+ const context=repair?substantive:history;
+ if(rejected(lastUser)&&/^(vrati|nazad|nastavi|back to|return to)/.test(normalized(question))&&topic){
+  const query=(lang==='en'?'Try a different approach to the original request.':'Razradi prvobitni zahtjev drugačijim pristupom.')+'\n'+topic.content+'\n'+question;
+  if(!cloudChatAllowed(query))return null;
+  return {question:query,history:substantive.slice(0,-2),cloudConsent:true};
+ }
  const prompt=chatQuestion(question,null);
  const direction=lang==='bs'?'Odgovori na bosanskom jeziku.':'Respond in English.';
  const instruction=repair?' '+(lang==='bs'?'Nastavi posljednji sadržajni zahtjev korisnika. Ne prevodi ispravku.':'Resume the last substantive request. Do not translate the correction.'):'';

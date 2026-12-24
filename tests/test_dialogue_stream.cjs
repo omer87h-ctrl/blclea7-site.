@@ -50,3 +50,13 @@ assert.deepEqual(resumed.history,topic);
 assert.match(resumed.question,/^Odgovori na bosanskom/);
 assert.match(cloudConversation('In English.',corrected,true).question,/^Respond in English/);
 assert.equal(cloudConversation('Explain the greenhouse effect.',corrected,true).question,'Explain the greenhouse effect.');
+{
+ const rejected='Nisi me razumjela.';
+ const reconsider=cloudConversation(rejected,corrected,true);
+ assert.match(reconsider.question,/izlet za školski razred/);
+ assert.deepEqual(reconsider.history,[]);
+ const retry=cloudConversation('Vrati se na prethodnu temu.',[...corrected,...pair(rejected)],true);
+ assert.deepEqual(retry.history,[]);
+ assert.match(retry.question,/izlet za školski razred/);
+ assert.equal(cloudConversation(rejected,pair('kontakt@example.org'),true),null);
+}
