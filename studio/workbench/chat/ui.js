@@ -623,7 +623,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   if(!consent.checked||signal.aborted||Date.now()<cloudRetryAt)return null;
   if(/(?:sk-(?:proj-)?[a-z0-9_-]{16,}|gsk_[a-z0-9]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|password|lozinka|token)\s*[:=]\s*\S+|[\w.+-]+@[\w.-]+\.\w+)/i.test([question,...history.map(m=>m.content)].join('\n')))return null;
   try{
-   const res=await fetch('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(consent===planConsent?45000:9500)]),body:JSON.stringify({question,history,cloudConsent:true})});
+   const res=await fetch('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(consent===planConsent?45000:betaState.ready?9500:35000)]),body:JSON.stringify({question,history,cloudConsent:true})});
    if(!res.ok){if(res.status===429||res.status>=500)cloudRetryAt=Date.now()+(res.status===429?60000:15000);return null;}
    const data=await res.json();
    if(signal.aborted||!consent.checked)return null;

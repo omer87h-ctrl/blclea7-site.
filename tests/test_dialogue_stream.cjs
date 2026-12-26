@@ -92,3 +92,12 @@ for(const pref of ['Zašto mi odgovaraš na engleskom?', 'Na bosanskom.']){
  assert.equal(cloudConversation('Ispravka: za jučer.',pair('Kakav je danas kurs?'),true),null);
  assert.deepEqual(cloudConversation('Ponavljaš se.',h,true).history,[]);
 }
+{
+ const h=pair('Predloži duhovit naziv za izložbu starih kofera.');
+ const q='A da umjesto kofera izlažemo bicikle?';
+ assert.equal(cloudConversation("Kada polazi tramvaj?",h,true),null); // transit stays on HP
+ const result=globalThis.CLEA7PublicBrain.conversationContext(q,{all:()=>h});
+ assert.ok(result.question.length<=180);
+ assert.match(result.question,/Samo novi naziv na bosanskom\.$/);
+ assert.doesNotMatch(cloudConversation(q,pair('Predloži tri slogana i naziv za izložbu.'),true).question,/Samo novi naziv/);
+}
