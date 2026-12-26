@@ -310,6 +310,31 @@ function visibleLayers(children){
  }
  return {areas,buffer};
 }
+// Detect a fragmented silhouette from the actual paint order, not layer boxes.
+// Ignore isolated pixels, wide scenery, separate subjects of comparable size
+// and unrelated detail colors. Request a repair rather than inventing joins.
+function fragmented(buffer,children,foreground,palette){
+ const visited=new Uint8Array(buffer.length),parts=[];
+ for(let start=0;start<buffer.length;start++){
+  if(visited[start]||!foreground[buffer[start]])continue;
+  const queue=[start],colors=new Map();
+  visited[start]=1;
+  for(let at=0;at<queue.length;at++){
+   const pixel=queue[at],x=pixel%160,color=children[buffer[pixel]].fill.toUpperCase();
+   colors.set(color,(colors.get(color)||0)+1);
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const j=pixel+dy*160+dx;
+    if(x+dx<0||x+dx>=160||j<0||j>=buffer.length||visited[j]||!foreground[buffer[j]])continue;
+    visited[j]=1;queue.push(j);
+   }
+  }
+  if(queue.length>=8)parts.push({size:queue.length,colors});
+ }
+ parts.sort((a,b)=>b.size-a.size);
+ if(parts.length<3||parts[0].size<200)return false;
+ return palette.some(c=>(parts[0].colors.get(c)||0)>100&&
+  parts.slice(1).filter(p=>p.size<parts[0].size*.18&&(p.colors.get(c)||0)>p.size*.7).length>=2);
+}
 // Reframe a single connected foreground only. Preserve the baseline and
 // relative part geometry. Leave edge-to-edge scenery and multi-object scenes alone.
 function reframe(children,palette){
@@ -375,6 +400,7 @@ function vectorPlan(raw,palette=[]){
  // cannot inflate the subject score. A portrait need not fill a landscape.
  const foreground=children.map((node,i)=>areas[i]>=10&&
   !(node.style.width>=790&&node.style.height>=160));
+ if(fragmented(buffer,children,foreground,palette))throw Error('Detached contours');
  let left=160,right=-1,top=100,bottom=-1,count=0;
  for(let i=0;i<buffer.length;i++){
   if(!foreground[buffer[i]])continue;
@@ -411,7 +437,7 @@ async function proposeVector(intent,project,signal,ask,progress){
    return proposal;
   }catch(e){
    signal.throwIfAborted();
-   correction=(e.message==='Subject too small'?' Enlarge subject.':'')+(/^Missing visible material @[0-9]$/.test(e.message)?' '+e.message+'.':'')+'\nRegenerate compact valid JSON. Use 7 layers. Keep all coordinates in bounds, at least three distinct noncollinear vertices per shape. No nested coordinate arrays.';
+   correction=(e.message==='Detached contours'?' Join disconnected color fragments into the main silhouette with overlapping contours.':'')+(e.message==='Subject too small'?' Enlarge subject.':'')+(/^Missing visible material @[0-9]$/.test(e.message)?' '+e.message+'.':'')+'\nRegenerate compact valid JSON. Use 7 layers. Keep all coordinates in bounds, at least three distinct noncollinear vertices per shape. No nested coordinate arrays.';
    if(response.reply.length<1500)correction+=' Previous invalid geometry: '+response.reply;
   }
  }
