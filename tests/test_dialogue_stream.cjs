@@ -69,3 +69,26 @@ for(const pref of ['Zašto mi odgovaraš na engleskom?', 'Na bosanskom.']){
  assert.equal(replay.question,'Odgovori na bosanskom jeziku.\n'+topic[0].content);
  assert.equal(cloudConversation(pref,pair('Kakvo je vrijeme danas?'),true),null);
 }
+{
+ const {conversationContext,reviewRevision}=globalThis.CLEA7PublicBrain;
+ const old='Putuju bez karte i nikad se ne vrate kući';
+ const h=pair('Predloži naslov za priču o vozovima.');
+ h[1].content=old;
+ const next='A da umjesto vozova budu brodovi?';
+ const turn=conversationContext(next,{all:()=>h});
+ assert.deepEqual(turn.history,[]);
+ assert.ok(turn.question.includes(h[0].content)&&turn.question.includes(next)&&!turn.question.includes(old));
+ assert.equal(cloudConversation(next,h,true).question,turn.question);
+ assert.equal(reviewRevision(next,h,'Plove bez karte i nikad se ne vrate kući'),true);
+ assert.equal(reviewRevision(next,h,'Posljednje sidro'),false);
+ assert.equal(reviewRevision(next,h,'Priče sa stanice vozova'),true);
+ assert.deepEqual(conversationContext('Zamijeni samo zadnju riječ',{all:()=>h}).history,h);
+ assert.equal(cloudConversation(next,h,false),null);
+ const changes=[...pair('Imam 6 polica.'),...pair('Zapravo, imam 7.')];
+ const fresh=cloudConversation('Ispravka: osam. Koliko knjiga ako na svaku stanu tri?',changes,true);
+ assert.deepEqual(fresh.history,[]);
+ assert.match(fresh.question,/6 polica[\s\S]*7[\s\S]*osam/);
+ assert.ok(!fresh.question.includes('Odgovor'));
+ assert.equal(cloudConversation('Ispravka: za jučer.',pair('Kakav je danas kurs?'),true),null);
+ assert.deepEqual(cloudConversation('Ponavljaš se.',h,true).history,[]);
+}
