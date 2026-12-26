@@ -778,10 +778,10 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    }
    if(!webSearch&&!locale&&hybridEligible(question)){
     showPhase('CLEA obrađuje zahtjev…');
-    const payload=CLEA7PublicBrain.cloudConversation(modelQuestion,betaMemory.all(),hybridConsent.checked);
+    const payload=CLEA7PublicBrain.cloudConversation(question,betaMemory.all(),hybridConsent.checked);
     const candidate=payload&&await hybridAnswer(payload.question,payload.history,controller.signal);
     if(controller.signal.aborted||interrupting)return;
-    if(candidate){body.dataset.engine=candidate.source;body.dataset.model=candidate.model||'';body.parentElement.dataset.mode='hybrid';reply=candidate.reply;update(()=>decorateReply(body,reply));betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='CLEA je završila odgovor. Provjeri važne tvrdnje.';document.getElementById('chat-ready').textContent='CLEA AI je spreman';return;}
+    if(candidate&&!CLEA7PublicBrain.reviewRevision(question,betaMemory.all(),candidate.reply)){body.dataset.engine=candidate.source;body.dataset.model=candidate.model||'';body.parentElement.dataset.mode='hybrid';reply=candidate.reply;update(()=>decorateReply(body,reply));betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='CLEA je završila odgovor. Provjeri važne tvrdnje.';document.getElementById('chat-ready').textContent='CLEA AI je spreman';return;}
    }
    let h;
    try{h=await betaHealth(!betaState.ready);}

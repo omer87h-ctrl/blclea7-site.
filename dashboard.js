@@ -39,7 +39,8 @@
  async function remoteReply(value,body,signal){
   const h=await healthCheck();if(!h)throw Error('Javni CLEA AI servis trenutno nije dostupan.');
   const webSearch=/^(?:pretraži|pretrazi|potraži|potrazi|search|look up)\b/i.test(value);
-  const result=await CLEA7PublicBrain.readChat(endpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',body:JSON.stringify({question:value,...(webSearch?{webSearch:true}:{}),history:CLEA7PublicBrain.dialogueHistory(value,history)}),signal:AbortSignal.any([signal,AbortSignal.timeout(300000)])},{
+  const turn=CLEA7PublicBrain.conversationContext(value,{all:()=>history});
+  const result=await CLEA7PublicBrain.readChat(endpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',body:JSON.stringify({...turn,...(webSearch?{webSearch:true,question:value}:{})}),signal:AbortSignal.any([signal,AbortSignal.timeout(300000)])},{
    streaming:h.streaming,limit:40000,
    onReconnect(){if(!signal.aborted)status.textContent='Obnavljam vezu…';},
    onFrame(frame,reply,sources){

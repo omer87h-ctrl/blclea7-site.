@@ -44,7 +44,7 @@ function classify(question,hasProject,lastIntent){
 }
 // Preserve whole exchanges, never concatenate assistant text into a user request.
 const normalized=t=>t.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-const adjustment=t=>t.length<=150&&/^(?:(?:molim te |samo |ipak )?(?:na |in )?(?:bosan(?:sk|ks)|englesk|english|bosnian)|(?:zasto|sto|otkud|nemoj|ne pisi).*engles|(?:ne[, ]+)?(?:nisi (?:me |to )?(?:razum|shvat|skont)|pogresno si|promasi|nisam to pita|nije to)|(?:vrati|nazad|nastavi|back to|return to).*(?:tem|ranij|preth|prv|topic|earlier))/i.test(normalized(t));
+const adjustment=t=>t.length<=150&&/^(?:(?:molim te |samo |ipak )?(?:na |in )?(?:bosan(?:sk|ks)|englesk|english|bosnian)|(?:zasto|sto|otkud|nemoj|ne pisi).*engles|(?:ne[, ]+)?(?:nisi (?:me |to )?(?:razum|shvat|skont)|pogresno si|promasi|nisam to pita|nije to|opet ponavljas|ponavljas se|bez ponavljanja|odgovor (?:nema smisla|je pogresan)|glupavo odgovaras)|(?:vrati|nazad|nastavi|back to|return to).*(?:tem|ranij|preth|prv|topic|earlier))/i.test(normalized(t));
 function dialogueHistory(question,rows){
  const turns=[];
  for(let i=0;i+1<rows.length;i+=2){
@@ -174,7 +174,38 @@ function formatted(body,text){
  }
  prose(fragment,text.slice(i));body.replaceChildren(fragment);
 }
-function conversationContext(question,mem){return {question,history:dialogueHistory(question,mem.all())};}
+// Rewrite only self-contained creative substitutions. For edits that rely on
+// the previous output (a line, code, an exact quote), keep both roles intact.
+function revision(question,history){
+ const t=normalized(question);
+ if(!/\b(umjesto|namjesto|mesto|umesto|instead of|zamijeni|zamjeni|drugu verziju|drugaciji|drugacije)\b/.test(t)||
+ /\b(samo|zadrzi|citiraj|doslovno|istu|isti|only|keep|exact|prevedi|translate)\b/.test(t))return;
+ const i=history.findLastIndex(m=>m.role==='user'&&!adjustment(m.content));
+ if(i<0)return;
+ const task=history[i].content;
+ if(!/\b(smisli|osmisl\w*|predlozi|izmisli|napisi|naziv|naslov|slogan|write|invent|suggest|title)\b/.test(normalized(task))||/\b(kod|program|funkcij\w*|code|sql|bil)\b/.test(normalized(task)))return;
+ const english=/\b(instead of|in english|another version)\b/.test(t)||/\b(na engleskom|in english)\b/.test(normalized(task));
+ if(!english&&!/\b(umjesto|namjesto|zamijeni|zamjeni|drugaciji|drugacije|drugu verziju)\b/.test(t))return;
+ const rule=english?'Use the updated subject. Invent a fresh idea in English, keeping the original constraints.':'Na bosanskom, ijekavicom. Smisli novu ideju vezanu za izmijenjenu temu. Daj samo novi rezultat u izvornom formatu i dužini. Izostavi staru temu i objašnjenja.';
+ const query=rule+'\n'+task+'\n'+question;
+ if(cloudChatAllowed(query))return {question:query,history:history.slice(0,i)};
+}
+function reviewRevision(question,rows,answer){
+ const history=dialogueHistory(question,rows);
+ if(!revision(question,history)||!answer||answer.length>900||answer.includes('```'))return false;
+ const words=s=>normalized(s).match(/[\p{L}\p{N}]+/gu)||[];
+ const a=words(answer),b=words(history.at(-1).content);
+ const dropped=normalized(question).match(/\b(?:umjesto|instead of)\s+([a-z]{5,})\b/);
+ if(dropped&&a.includes(dropped[1]))return true;
+ const triples=w=>w.slice(2).map((_,i)=>w.slice(i,i+3).join(' '));
+ const old=new Set(triples(b)),next=triples(a);
+ return a.length>=2&&a.join(' ')===b.join(' ')||next.length>=5&&next.filter(k=>old.has(k)).length>=next.length*.72;
+}
+function conversationContext(question,mem){
+ const history=dialogueHistory(question,mem.all());
+ return revision(question,history)||{question,history};
+}
+
 const specialized=x=>/\b(3d|ocr|sense|cv|igr[auie]|game|fizik\w*|physics|vektor\w*|vector|objekt\w*|mesh|scen\w*)\b/i.test(x);
 // Only new scalar BIL projects, never existing source, Draw or external effects.
 function compactIntent(text){
@@ -201,7 +232,7 @@ function cloudConversation(question,rows,consent){
   return '';
  };
  // A rejected answer must not become evidence for the next inference.
- const rejected=t=>/^(?:ne[, ]+)?(?:nisi (?:me |to )?(?:razum|shvat|skont)|pogresno si|promasi|nisam to pita|nije to)/.test(normalized(t));
+ const rejected=t=>/^(?:ne[, ]+)?(?:nisi (?:me |to )?(?:razum|shvat|skont)|pogresno si|promasi|nisam to pita|nije to|opet ponavljas|ponavljas se|bez ponavljanja|odgovor (?:nema smisla|je pogresan)|glupavo odgovaras)/.test(normalized(t));
  const substantive=history.filter((m,i)=>!adjustment(history[i-i%2].content));
  const lastUser=history.at(-2)?.content||'';
  if(rejected(question)&&substantive.length){
@@ -214,6 +245,18 @@ function cloudConversation(question,rows,consent){
   if(!cloudChatAllowed(query))return null;
   return {question:query,history:substantive.slice(0,-2),cloudConsent:true};
  }
+ // Recompute from successive user corrections, not the assistant's old numbers.
+ const correction=t=>/^(?:ispravka|ispravak|pogrijesila? sam|pogrijesio sam|zapravo|correction|i meant|actually)\s*[:,.\-–—]\s*\S/.test(normalized(t));
+ if(correction(question)&&substantive.length){
+  const premises=substantive.filter(m=>m.role==='user').map(m=>m.content);
+  const start=premises.findLastIndex(t=>!correction(t));
+  if(start>=0){
+   const relevant=premises.slice(start);
+   const query=[...relevant,question].join('\n\n');
+   if(!relevant.every(cloudChatAllowed)||!cloudChatAllowed(query))return null;
+   return {question:query,history:[],cloudConsent:true};
+  }
+ }
  const current=choice(question);
  const preferred=current||(adjustment(question)?history.slice().reverse().find(m=>m.role==='user'&&choice(m.content))?.content:'');
  const lang=current||(preferred?choice(preferred):'');
@@ -225,6 +268,8 @@ function cloudConversation(question,rows,consent){
   if(!cloudChatAllowed(query))return null;
   return {question:query,history:substantive.slice(0,-2),cloudConsent:true};
  }
+ const rewrite=revision(question,history);
+ if(rewrite)return {...rewrite,cloudConsent:true};
  const prompt=chatQuestion(question,null);
  const direction=lang==='bs'?'Odgovori na bosanskom jeziku.':'Respond in English.';
  // A short language preference applies to the original task. Avoid
@@ -495,5 +540,5 @@ async function proposeCompact(intent,project,signal,ask,progress){
  }
  return null;
 }
-s.CLEA7PublicBrain=Object.freeze({vectorIntent,requestedColors,vectorPlan,proposeVector,dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
+s.CLEA7PublicBrain=Object.freeze({vectorIntent,requestedColors,vectorPlan,proposeVector,dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);
