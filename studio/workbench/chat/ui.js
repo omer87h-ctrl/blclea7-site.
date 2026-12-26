@@ -388,7 +388,8 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
     if(!proposal&&(prefersOffline||!ownerPublicHost))throw Error('Za ovaj zahtjev je potrebna mrežna izrada.');
    }
    if(!proposal&&mode==='create'&&!resumeDraft&&intent===question&&canPlanOnline(intent)){
-    proposal=await CLEA7PublicBrain.proposeCompact(intent,project,authorController.signal,(q,h,signal)=>hybridAnswer(q,h,signal,planConsent),
+    const propose=CLEA7PublicBrain.vectorIntent(intent)?CLEA7PublicBrain.proposeVector:CLEA7PublicBrain.proposeCompact;
+    proposal=await propose(intent,project,authorController.signal,(q,h,signal)=>hybridAnswer(q,h,signal,planConsent),
      text=>{feedback.textContent=text;status.textContent=text;progress.textContent=text;});
     if(authorController.signal.aborted||interrupting)throw Error('Izrada je zaustavljena.');
    }
@@ -472,7 +473,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    heading.dataset.unverified='true';
    summary.textContent='BIL se pokreće. Vision nije potvrdio da prikaz odgovara zahtjevu. Pregledaj nacrt ili ga doradi u Studiju.';
   }
-  const structure=document.createElement('ul');for(const screen of screens){const li=document.createElement('li');li.textContent=(screen.label||screen.id)+' · '+screen.children.length+' komponenti';structure.append(li);}
+  const structure=document.createElement('ul');for(const screen of screens){const li=document.createElement('li');li.textContent=(screen.label||screen.id)+' · Broj komponenti: '+screen.children.length;structure.append(li);}
   const details=document.createElement('details'),title=document.createElement('summary'),code=document.createElement('pre');title.textContent='Pregledaj BIL izvor i stvarnu provjeru';code.textContent=proposal.source;const evidence=document.createElement('pre');evidence.textContent=JSON.stringify({scope:proposal.scope,checks:proposal.receipt.results.s3.checks,execution:proposal.execution||null,impact:proposal.impact,conversion:proposal.conversion,attempts:proposal.attempts,agentTrace:proposal.agentTrace||[]},null,2);details.append(title,code,evidence);
   const label=document.createElement('label'),review=document.createElement('input');review.type='checkbox';review.dataset.aiAppReviewed='true';label.append(review,document.createTextNode(' Pregledao/la sam prijedlog i želim ga primijeniti.'));
   const apply=document.createElement('button');apply.type='button';apply.dataset.aiAppApply='true';apply.disabled=true;apply.textContent=globalThis.CLEA7Workbench?'Primijeni i pokreni u Studiju':'Nastavi s aplikacijom u Studiju';review.onchange=()=>apply.disabled=!review.checked;
@@ -611,12 +612,12 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  const hybridLabel=node('label'),hybridConsent=node('input');hybridConsent.type='checkbox';hybridConsent.id='clea-hybrid-consent';
  hybridLabel.append(hybridConsent,document.createTextNode(' Dozvoli dodatno cloud zaključivanje. Poruka i odabrani kontekst mogu se obraditi na Cloudflare AI. Bez slanja povjerljivih podataka. CLEA nastavlja lokalno kada cloud nije dostupan.'));
  const planLabel=node('label'),planConsent=node('input');planConsent.type='checkbox';planConsent.id='clea-cloud-plan';
- planLabel.append(planConsent,document.createTextNode(' Dozvoli slanje opisa nove aplikacije na Cloudflare AI. Postojeći projekti ostaju na uređaju pri ovoj provjeri.'));
+ planLabel.append(planConsent,document.createTextNode(' Dozvoli slanje opisa nove aplikacije ili 2D crteža na Cloudflare AI. Postojeći projekti ostaju na uređaju pri ovoj provjeri.'));
  if(ownerPublicHost)settings.append(hybridLabel,planLabel);
  let cloudRetryAt=0;
  function canPlanOnline(q){
   return ownerPublicHost&&planConsent.checked&&!prefersOffline&&!webCheck.checked&&!keepDraft.checked&&
-   Date.now()>=cloudRetryAt&&globalThis.CLEA7PublicBrain?.compactIntent(q);
+   Date.now()>=cloudRetryAt&&(globalThis.CLEA7PublicBrain?.compactIntent(q)||globalThis.CLEA7PublicBrain?.vectorIntent(q));
  }
  async function hybridAnswer(question,history,signal,consent=hybridConsent){
   if(!consent.checked||signal.aborted||Date.now()<cloudRetryAt)return null;
@@ -863,8 +864,8 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  }
  window.addEventListener('online',()=>{if(ownerPublicHost&&!prefersOffline&&!active&&!loading&&!betaState.ready){betaState.checkedAt=0;betaStatus();}});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ownerPublicHost&&!active&&!loading)betaStatus();});
- try{hybridConsent.checked=localStorage.getItem('clea.cloud.chat.v1')==='1';planConsent.checked=localStorage.getItem('clea.cloud.plan.v1')==='1';}catch{}
- hybridConsent.addEventListener('change',()=>{try{if(hybridConsent.checked)localStorage.setItem('clea.cloud.chat.v1','1');else localStorage.removeItem('clea.cloud.chat.v1');}catch{}hybridState.checkedAt=0;betaStatus();});planConsent.addEventListener('change',()=>{try{if(planConsent.checked)localStorage.setItem('clea.cloud.plan.v1','1');else localStorage.removeItem('clea.cloud.plan.v1');}catch{}hybridState.checkedAt=0;betaStatus();});
+ try{hybridConsent.checked=localStorage.getItem('clea.cloud.chat.v1')==='1';planConsent.checked=localStorage.getItem('clea.cloud.plan.v2')==='1';}catch{}
+ hybridConsent.addEventListener('change',()=>{try{if(hybridConsent.checked)localStorage.setItem('clea.cloud.chat.v1','1');else localStorage.removeItem('clea.cloud.chat.v1');}catch{}hybridState.checkedAt=0;betaStatus();});planConsent.addEventListener('change',()=>{try{if(planConsent.checked)localStorage.setItem('clea.cloud.plan.v2','1');else localStorage.removeItem('clea.cloud.plan.v2');}catch{}hybridState.checkedAt=0;betaStatus();});
  check.addEventListener('change',()=>activate(check));publicCheck.addEventListener('change',()=>activate(publicCheck));
  connectButton.onclick=()=>{prefersOffline=false;if(ownerPublicHost&&!nativeOwner&&!publicAvailable){betaStatus();return;}const selected=nativeOwner?check:publicAvailable?publicCheck:check;selected.checked=true;activate(selected);};
  offlineHelp.onchange=()=>{prefersOffline=offlineHelp.checked;if(offlineHelp.checked){client.reset();active=false;check.checked=false;publicCheck.checked=false;document.getElementById('chat-retry').disabled=false;document.getElementById('chat-retry').click();helpDetails.open=true;submit.disabled=false;feedback.textContent='Offline pomoć ima 20 CLEA tema i postojeće lokalne alate. Opći razgovor i slobodna izrada aplikacija traže povezani model.';}else{globalThis.CLEA7ChatWorkspace?.cancel();submit.disabled=!active&&!globalThis.CLEA7Workbench;document.getElementById('chat-ready').textContent=active?'CLEA AI je povezan':'Model nije povezan';}};
