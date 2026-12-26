@@ -186,11 +186,31 @@ function revision(question,history){
  if(!/\b(smisli|osmisl\w*|predlozi|izmisli|napisi|naziv|naslov|slogan|write|invent|suggest|title)\b/.test(normalized(task))||/\b(kod|program|funkcij\w*|code|sql|bil)\b/.test(normalized(task)))return;
  const english=/\b(instead of|in english|another version)\b/.test(t)||/\b(na engleskom|in english)\b/.test(normalized(task));
  if(!english&&!/\b(umjesto|namjesto|zamijeni|zamjeni|drugaciji|drugacije|drugu verziju)\b/.test(t))return;
- const rule=english?'Use the updated subject. Invent a fresh idea in English, keeping the original constraints.':'Na bosanskom, ijekavicom. Smisli novu ideju vezanu za izmijenjenu temu. Daj samo novi rezultat u izvornom formatu i dužini. Izostavi staru temu i objašnjenja.';
- const query=rule+'\n'+task+'\n'+question;
+ // Keep the deliverable last. Extra boilerplate used to turn tiny edits into
+ // long reasoning requests on the CPU service. Never truncate user constraints.
+ const brief=normalized(task);
+ const label=brief.match(/\b(naslov|naziv|slogan|title|headline|tagline)\b/);
+ const single=label&&!/\b(?:\d+|vise|nekoliko|dva|tri|pet|objasni|opisi|zatim|explain|several|list|and|two|three)\b/.test(brief+' '+t)
+  &&!/(?:naslov|naziv|slogan|title|headline|tagline) (?:i|te|and)\b/.test(brief);
+ const rule=single?(english?'Only the new '+label[1]+'.':'Samo novi '+label[1]+' na bosanskom.'):
+  (english?'Only the revised result, same format.':'Samo novi rezultat na bosanskom, u istom formatu.');
+ const query=task+'\n'+question+'\n'+rule;
  if(cloudChatAllowed(query))return {question:query,history:history.slice(0,i)};
 }
+function bosnianTurn(question){
+ const t=normalized(question);
+ return /\b(smisli|napisi|objasni|izmisli|predlozi|osmisli|kako|zasto|sta|koliko|mozes|molim|zelim|hocu|bosanskom|odgovori|kratko|pricu|ispricaj)\b/.test(t)&&
+ !/\b(prevedi|prijevod|prevod|translate|citiraj|english|englesk\w*|sloven\w*|njemack\w*|na \w+skom|in \w+ish)\b/.test(t.replace(/na bosanskom/g,'bosanskom'));
+}
+// Only reject strong language drift in prose. Do not rewrite quotes or code.
+function languageDrift(question,answer){
+ if(!bosnianTurn(question)||!answer||/\x60|https?:|\b(?:kod|sql|python|primjer koda)\b/i.test(question+' '+answer))return false;
+ const tokens=new Set(normalized(answer).match(/[a-z]+/g)||[]);
+ return [['kje','so','lahko','potovanje','tudi','ki','zakaj','boste','nekaj','vedno','tukaj'],
+ ['the','this','that','is','are','would','should','can','you','your','it','with','here','was','from','have','what','why']].some(list=>list.filter(w=>tokens.has(w)).length>=3);
+}
 function reviewRevision(question,rows,answer){
+ if(languageDrift(question,answer))return true;
  const history=dialogueHistory(question,rows);
  if(!revision(question,history)||!answer||answer.length>900||answer.includes('```'))return false;
  const words=s=>normalized(s).match(/[\p{L}\p{N}]+/gu)||[];
@@ -271,6 +291,7 @@ function cloudConversation(question,rows,consent){
  const rewrite=revision(question,history);
  if(rewrite)return {...rewrite,cloudConsent:true};
  const prompt=chatQuestion(question,null);
+ if(!lang&&bosnianTurn(question)&&cloudChatAllowed('Odgovori na bosanskom, ijekavicom.\n'+prompt))return {question:'Odgovori na bosanskom, ijekavicom.\n'+prompt,history:context,cloudConsent:true};
  const direction=lang==='bs'?'Odgovori na bosanskom jeziku.':'Respond in English.';
  // A short language preference applies to the original task. Avoid
  // endorsing an unsupported claim about the previous response's language.
