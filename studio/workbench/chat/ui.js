@@ -614,7 +614,22 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  const planLabel=node('label'),planConsent=node('input');planConsent.type='checkbox';planConsent.id='clea-cloud-plan';
  planLabel.append(planConsent,document.createTextNode(' Dozvoli slanje opisa nove aplikacije ili 2D crteža na Cloudflare AI. Postojeći projekti ostaju na uređaju pri ovoj provjeri.'));
  if(ownerPublicHost)settings.append(hybridLabel,planLabel);
- let cloudRetryAt=0;
+ let cloudRetryAt=0,quotaUntil=0;
+ // Only a GET is allowed to recover in the background. No user text is queued.
+ let reconnectTimer=0,reconnectStep=0;
+ function recoverAvailability(){
+  if(!ownerPublicHost||prefersOffline||active||reconnectTimer||reconnectStep>=4)return;
+  reconnectTimer=setTimeout(async()=>{
+   reconnectTimer=0;
+   if(document.hidden||prefersOffline||active||betaState.ready||!navigator.onLine)return;
+   if(loading){recoverAvailability();return;}
+   const h=await betaHealth(true).catch(()=>null);
+   if(!h||active||loading||prefersOffline)return;
+   offlineHelp.checked=false;
+   document.getElementById('chat-ready').textContent=betaCapabilityLabel(h);
+   status.textContent=feedback.textContent='Veza je obnovljena. '+(input.value.trim()?'Možeš poslati poruku.':betaCapabilityDetail(h));
+  },[8000,20000,45000,90000][reconnectStep++]);
+ }
  function canPlanOnline(q){
   return ownerPublicHost&&planConsent.checked&&!prefersOffline&&!webCheck.checked&&!keepDraft.checked&&
    Date.now()>=cloudRetryAt&&(globalThis.CLEA7PublicBrain?.compactIntent(q)||globalThis.CLEA7PublicBrain?.vectorIntent(q));
@@ -624,7 +639,13 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   if(/(?:sk-(?:proj-)?[a-z0-9_-]{16,}|gsk_[a-z0-9]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|password|lozinka|token)\s*[:=]\s*\S+|[\w.+-]+@[\w.-]+\.\w+)/i.test([question,...history.map(m=>m.content)].join('\n')))return null;
   try{
    const res=await fetch('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(consent===planConsent?45000:betaState.ready?9500:35000)]),body:JSON.stringify({question,history,cloudConsent:true})});
-   if(!res.ok){if(res.status===429||res.status>=500)cloudRetryAt=Date.now()+(res.status===429?60000:15000);return null;}
+   if(!res.ok){
+    if(res.status===429){
+     const wait=Number(res.headers.get('Retry-After'));
+     quotaUntil=cloudRetryAt=Date.now()+Math.max(60,Number.isFinite(wait)?Math.min(86400,wait):0)*1000;
+    }else if(res.status>=500)cloudRetryAt=Date.now()+15000;
+    return null;
+   }
    const data=await res.json();
    if(signal.aborted||!consent.checked)return null;
    return data.source==='CLEA Hybrid · Cloudflare'&&typeof data.reply==='string'&&data.reply.trim()&&data.reply.length<=12000?data:null;
@@ -731,8 +752,8 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   if(!force&&Date.now()-betaState.checkedAt<15000){if(betaState.ready)return betaState;throw Error('HP servis trenutno nije dostupan.');}
   if(betaChecking)return betaChecking;
   betaChecking=(async()=>{
-   try{const res=await fetch(publicBetaEndpoint+'/health',{headers:{'ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(3000)});const h=await res.json();if(!res.ok||h.ready!==true||h.service!=='CLEA public beta')throw Error('HP servis trenutno nije dostupan.');betaState={...h,ready:true,checkedAt:Date.now()};if(ownerPublicHost&&!active){webCheck.disabled=h.executionResearch!=='clea7.public-research/1';draftLabel.hidden=h.executionDrafts!==draftFormat;}return betaState;}
-   catch(error){betaState={ready:false,checkedAt:Date.now()};if(ownerPublicHost&&!active){webCheck.disabled=true;draftLabel.hidden=true;}throw error;}
+   try{const res=await fetch(publicBetaEndpoint+'/health',{headers:{'ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(3000)});const h=await res.json();if(!res.ok||h.ready!==true||h.service!=='CLEA public beta')throw Error('HP servis trenutno nije dostupan.');clearTimeout(reconnectTimer);reconnectTimer=reconnectStep=0;betaState={...h,ready:true,checkedAt:Date.now()};if(ownerPublicHost&&!active){webCheck.disabled=h.executionResearch!=='clea7.public-research/1';draftLabel.hidden=h.executionDrafts!==draftFormat;}return betaState;}
+   catch(error){betaState={ready:false,checkedAt:Date.now()};recoverAvailability();if(ownerPublicHost&&!active){webCheck.disabled=true;draftLabel.hidden=true;}throw error;}
    finally{betaChecking=null;}
   })();return betaChecking;
  }
@@ -786,6 +807,8 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    let h;
    try{h=await betaHealth(!betaState.ready);}
    catch(error){
+    if(hybridConsent.checked&&Date.now()<quotaUntil&&!webSearch&&hybridEligible(question))
+     throw Error('Dostignuto je ograničenje cloud razgovora, a HP nije dostupan. Pokušaj ponovo kasnije.');
     const cloud=await hybridHealth().catch(()=>null);
     const route=CLEA7PublicBrain.publicTransport(null,cloud,{consent:hybridConsent.checked,cloudChatAllowed:CLEA7PublicBrain.cloudChatAllowed(question)});
     throw Error(route.reason==='cloud-consent-required'?'HP tunel nije dostupan. Označi cloud dozvolu pa pošalji ponovo.':'HP tunel nije dostupan, a Cloudflare CLEA nije vratila odgovor.');
