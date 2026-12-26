@@ -2,7 +2,7 @@
 // Same inference module for the owner SDK and the public browser. No teacher,
 // code evaluation, persistent memory or network authority beyond pinned assets.
 (function(s){
-const pin={bytes:243900,sha256:'5572882dde0f12710f299ab0bf9ec83c3185c0ab836d757e5196ec24ee8f6bd5'};
+const pin={bytes:252589,sha256:'757f2d9939db1083c964cf34c5612b1c7642acbd79270a13587f64b1d59c5cbc'};
 const base=typeof document==='object'&&document.currentScript?new URL('.',document.currentScript.src).href:null;
 let pending;
 function load(){
@@ -462,6 +462,60 @@ async function quantityContext(text,turns){
  if(!Number.isSafeInteger(result))return null;
  return {kind:'bil-quantity',text:expression.replaceAll('*','×')+' = '+result, instructions:run.instructions};
 }
+// Token-level recurrent encoder, residual self-attention and feed-forward block.
+// Only an exact subject match may retrieve literal text from a previous user turn.
+function attentionSpan(text,m){
+ if(!m||typeof text!=='string'||text.length>180)return null;
+ text=text.normalize('NFC').trim();
+ if(!/^[\p{L} ,\-]+[.!?]?$/u.test(text))return null;
+ const tokens=text.match(/[\p{L}]+(?:-[\p{L}]+)*/gu)||[];
+ if(tokens.length<3||tokens.length>15)return null;
+ const words=tokens.map(normal),q=words.join(' ');
+ if(sensitive.test(q)||/\b(ne|nije|ako|ili|mozda|i|nemoj|zaboravi|izbrisi|obrisi|tajni|tajna|zasto|opisi|objasni|li)\b/.test(q))return null;
+ const d=m.dim,[E,R,Q,K,V,F,O]=m.w,zeros=Array(d).fill(0);
+ const project=(x,w)=>dense(x,w,zeros);
+ const softmax=x=>{const a=x.map(v=>Math.exp(v-Math.max(...x))),sum=a.reduce((s,v)=>s+v,0);return a.map(v=>v/sum);};
+ let h=zeros;
+ const H=words.map(word=>{
+  const id=Math.max(1,m.words.indexOf(word.replace(/(.)\1+/g,'$1')));
+  h=project(h,R).map((v,j)=>Math.tanh(v+E[id*d+j]));
+  return h;
+ });
+ const keys=H.map(x=>project(x,K)),values=H.map(x=>project(x,V));
+ const labels=H.map(x=>{
+  const query=project(x,Q);
+  const a=softmax(keys.map(k=>k.reduce((s,v,j)=>s+v*query[j],0)/Math.sqrt(d)));
+  const z=x.map((v,j)=>v+values.reduce((s,row,k)=>s+a[k]*row[j],0));
+  const u=project(z,F).map((v,j)=>z[j]+Math.tanh(v));
+  const p=softmax(dense(u,O,[0,0,0,0,0]));
+  return p.findIndex(v=>v>=.90);
+ });
+ if(labels.some(v=>v<1))return null;
+ const role=labels.includes(4)?4:2;
+ const key=words.filter((_,i)=>labels[i]===role).join(' ');
+ if(key.length<2||!/^1*[24]{1,3}(1+3{1,5})?$/.test(labels.join('')))return null;
+ if(role===4)return !labels.includes(2)&&labels.at(-1)===4&&/\bkako se\b/.test(q)?{key}:null;
+ const start=labels.indexOf(3);
+ if(start<0||text.endsWith('?')||!/\bse (?:sada |sad |ipak )?zove\b|^(?:od danas|odsad|sada|sad|ipak|zapamti od danas) se .+ zove\b/.test(q))return null;
+ return {key,value:tokens.slice(start).join(' ')};
+}
+function attentionRecall(text,turns,m){
+ const ask=attentionSpan(text,m);
+ if(!ask||ask.value)return null;
+ const owner=q=>normal(q).match(/\b(moj[ae]?|nas[ae]?)\b/)?.[0];
+ const who=owner(text);
+ for(const row of turns.slice(-24).reverse()){
+  if(row.role!=='user'||typeof row.content!=='string')continue;
+  const q=normal(row.content);
+  if(/\b(zaboravi|izbrisi|obrisi|nemoj pamtiti)\b/.test(q))return null;
+  if(!q.includes(ask.key))continue;
+  if(who&&owner(q)!==who)return null;
+  const fact=attentionSpan(row.content,m);
+  if(!fact)return null;
+  if(fact.key===ask.key&&fact.value)return {kind:'recall',text:fact.value,modelFingerprint:m.sha256};
+ }
+ return null;
+}
 async function context(text,turns){
  const sum=await quantityContext(text,turns);
  if(sum)return sum;
@@ -470,12 +524,16 @@ async function context(text,turns){
   const geo=await geography(task).catch(()=>null);
   if(geo)return geo;
  }
- const note=/^(?:zapamti|upamti)\b/.test(normal(text))&&own.test(normal(text));
- if(!note&&(!own.test(normal(text))||!turns.length))return null;
+ const note=/^(?:zapamti|upamti)\b/.test(normal(text))&&(own.test(normal(text))||/\bse\b.+\bzove\b|\bse zove\b/.test(normal(text)));
+ if(!note&&((!own.test(normal(text))&&!/\bkako se\b/.test(normal(text)))||!turns.length))return null;
  const m=await load().catch(()=>null);
- const result=m&&recall(text,turns,m.context);
+ const result=m&&(recall(text,turns,m.context)||attentionRecall(text,turns,m.attention));
+ if(!result&&note&&m){
+  const fact=attentionSpan(text,m.attention);
+  if(fact?.value)return {kind:'noted',text:'Za ovaj razgovor pamtim „'+fact.value+'“.',modelFingerprint:m.attention.sha256};
+ }
  if(!result&&note)return {kind:'unsupported',text:'Bilješka nije spremljena. Koristi kratak naziv bez osjetljivih podataka. Poruka ostaje na uređaju.'};
  return result;
 }
-s.CLEA7SynthesisStudent=Object.freeze({context,clearTools,formatted,prose,indexPlaces,locationTask,findPlace,placePin:Object.freeze(placePin),recall,spans,parse,infer,propose,pin:Object.freeze(pin),operation,predictProfile});
+s.CLEA7SynthesisStudent=Object.freeze({context,attentionRecall,attentionSpan,clearTools,formatted,prose,indexPlaces,locationTask,findPlace,placePin:Object.freeze(placePin),recall,spans,parse,infer,propose,pin:Object.freeze(pin),operation,predictProfile});
 })(globalThis);
