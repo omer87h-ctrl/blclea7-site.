@@ -2,7 +2,7 @@
 // Same inference module for the owner SDK and the public browser. No teacher,
 // code evaluation, persistent memory or network authority beyond pinned assets.
 (function(s){
-const pin={bytes:252589,sha256:'757f2d9939db1083c964cf34c5612b1c7642acbd79270a13587f64b1d59c5cbc'};
+const pin={bytes:252850,sha256:'f4008adcb4bff371d4087dbd773a060c4d285a2b5b94b366b53e67c68c90d8f9'};
 const base=typeof document==='object'&&document.currentScript?new URL('.',document.currentScript.src).href:null;
 let pending;
 function load(){
@@ -466,7 +466,7 @@ async function quantityContext(text,turns){
 // Only an exact subject match may retrieve literal text from a previous user turn.
 function attentionSpan(text,m){
  if(!m||typeof text!=='string'||text.length>180)return null;
- text=text.normalize('NFC').trim();
+ text=text.normalize('NFC').trim().replace(/^molim te[, ]+Reci mi /i,'Reci mi ');
  if(!/^[\p{L} ,\-]+[.!?]?$/u.test(text))return null;
  const tokens=text.match(/[\p{L}]+(?:-[\p{L}]+)*/gu)||[];
  if(tokens.length<3||tokens.length>15)return null;
@@ -494,8 +494,9 @@ function attentionSpan(text,m){
  const role=labels.includes(4)?4:2;
  const key=words.filter((_,i)=>labels[i]===role).join(' ');
  if(key.length<2||!/^1*[24]{1,3}(1+3{1,5})?$/.test(labels.join('')))return null;
- if(role===4)return !labels.includes(2)&&labels.at(-1)===4&&/\bkako se\b/.test(q)?{key}:null;
+ if(role===4)return !labels.includes(2)&&labels.at(-1)===4&&(/\bkako se\b/.test(q)||/^(?:koji je|koje je|reci mi|podsjeti me koji je|ponovi|molim te reci mi) (?:(?:sadasnji|novo|sada|tacno) )?(?:naziv|ime) za /.test(q))?{key}:null;
  const start=labels.indexOf(3);
+ if(start>=0&&!text.endsWith('?')&&(/^(?:(?:zapamti|upamti|sada|ipak|odsad|od danas|zapravo) )?(?:naziv|ime) za .+ je /.test(q)||/\bnosi (?:naziv|ime) /.test(q)))return {key,value:tokens.slice(start).join(' ')};
  if(start<0||text.endsWith('?')||!/\bse (?:sada |sad |ipak )?zove\b|^(?:od danas|odsad|sada|sad|ipak|zapamti od danas) se .+ zove\b/.test(q))return null;
  return {key,value:tokens.slice(start).join(' ')};
 }
@@ -508,10 +509,11 @@ function attentionRecall(text,turns,m){
   if(row.role!=='user'||typeof row.content!=='string')continue;
   const q=normal(row.content);
   if(/\b(zaboravi|izbrisi|obrisi|nemoj pamtiti)\b/.test(q))return null;
-  if(!q.includes(ask.key))continue;
+  if(!(' '+q.replace(/[?!.,]/g,' ')+' ').includes(' '+ask.key+' '))continue;
   if(who&&owner(q)!==who)return null;
   const fact=attentionSpan(row.content,m);
   if(!fact)return null;
+  if(fact.key===ask.key&&!fact.value)continue;
   if(fact.key===ask.key&&fact.value)return {kind:'recall',text:fact.value,modelFingerprint:m.sha256};
  }
  return null;
@@ -524,8 +526,8 @@ async function context(text,turns){
   const geo=await geography(task).catch(()=>null);
   if(geo)return geo;
  }
- const note=/^(?:zapamti|upamti)\b/.test(normal(text))&&(own.test(normal(text))||/\bse\b.+\bzove\b|\bse zove\b/.test(normal(text)));
- if(!note&&((!own.test(normal(text))&&!/\bkako se\b/.test(normal(text)))||!turns.length))return null;
+ const note=/^(?:zapamti|upamti)\b/.test(normal(text))&&(own.test(normal(text))||/\bse\b.+\bzove\b|\bse zove\b|\b(?:ime|naziv) za |\bnosi (?:ime|naziv) /.test(normal(text)));
+ if(!note&&((!own.test(normal(text))&&!/\bkako se\b|\b(?:ime|naziv) za /.test(normal(text)))||!turns.length))return null;
  const m=await load().catch(()=>null);
  const result=m&&(recall(text,turns,m.context)||attentionRecall(text,turns,m.attention));
  if(!result&&note&&m){
