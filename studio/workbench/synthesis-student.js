@@ -2,7 +2,7 @@
 // Same inference module for the owner SDK and the public browser. No teacher,
 // code evaluation, persistent memory or network authority beyond pinned assets.
 (function(s){
-const pin={bytes:252850,sha256:'f4008adcb4bff371d4087dbd773a060c4d285a2b5b94b366b53e67c68c90d8f9'};
+const pin={bytes:252861,sha256:'74cc0e26701579adc90be2e4e6158c4734fe167605df6b371f61e5ec32db7141'};
 const base=typeof document==='object'&&document.currentScript?new URL('.',document.currentScript.src).href:null;
 let pending;
 function load(){
