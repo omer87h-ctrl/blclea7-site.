@@ -537,5 +537,35 @@ async function context(text,turns){
  if(!result&&note)return {kind:'unsupported',text:'Bilješka nije spremljena. Koristi kratak naziv bez osjetljivih podataka. Poruka ostaje na uređaju.'};
  return result;
 }
-s.CLEA7SynthesisStudent=Object.freeze({context,attentionRecall,attentionSpan,clearTools,formatted,prose,indexPlaces,locationTask,findPlace,placePin:Object.freeze(placePin),recall,spans,parse,infer,propose,pin:Object.freeze(pin),operation,predictProfile});
+// Personal length preference. Only coarse numeric features, never message tokens.
+function personalStyle(){
+ let weights=null,count=0,epoch=0;
+ function features(text){
+  const x=Math.min(4,Math.floor(text.length/50));
+  return [1,...[0,1,2,3,4].map(i=>Math.tanh(x-i+.5))];
+ }
+ const score=x=>x.reduce((sum,v,i)=>sum+v*weights[i],0);
+ function reset(on=false){weights=on?Array(6).fill(0):null;count=0;epoch++;}
+ function sample(text){
+  if(!weights)return null;
+  const x=features(text),generation=epoch;
+  let used=false;
+  return direction=>{
+   if(used||generation!==epoch||!weights||![-1,1].includes(direction))return false;
+   used=true;
+   // Online logistic loss on fixed nonlinear features. Limit outlier influence.
+   const step=.65*direction/(1+Math.exp(direction*score(x)));
+   weights=weights.map((w,i)=>Math.max(-2,Math.min(2,.96*w+step*x[i])));
+   count++;return true;
+  };
+ }
+ function apply(text){
+  if(!weights||!count||text.length>700||/kratk|sažet|sazet|opšir|opsir|detalj|ukratko|riječi|rijeci|rečenic|recenic|samo |dužin|tačno|točno|korak po|format|redova|znakova|https?:|[0-9`=]/iu.test(text))return text;
+  if(!/^(objasni|pojasni|ispričaj|ispricaj|opiši|opisi|uporedi|usporedi|predloži|predlozi) /iu.test(text))return text;
+  const y=score(features(text));
+  return Math.abs(y)<.45?text:text+'\n'+(y<0?'Ako odgovara pitanju, sažmi odgovor.':'Ako odgovara pitanju, dodaj detalje.');
+ }
+ return {sample,apply,reset};
+}
+s.CLEA7SynthesisStudent=Object.freeze({personalStyle,context,attentionRecall,attentionSpan,clearTools,formatted,prose,indexPlaces,locationTask,findPlace,placePin:Object.freeze(placePin),recall,spans,parse,infer,propose,pin:Object.freeze(pin),operation,predictProfile});
 })(globalThis);
