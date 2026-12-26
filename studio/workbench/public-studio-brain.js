@@ -269,21 +269,21 @@ function publicTransport(hp,hybrid,options={}){
 function vectorIntent(text){
  const q=normalized(text);
  return q.length<=480&&!sensitive.test(text)&&/^(?:nacrtaj|iscrtaj|skiciraj|draw|sketch)\b/.test(q)
-  &&!/\b(?:3d|anim\w*|igr\w*|game|interaktiv\w*|interactive|klik\w*|click|tipk\w*|dugm\w*|button|app|aplikacij\w*|program|ocr|sense|internet|web|istrazi|research|foto\w*|photo|upload|file|datotek\w*|privat\w*|password|lozink\w*|api|token|https?)\b|@/.test(q);
+  &&!/\b(?:3d|anim\w*|igr\w*|game|interaktiv\w*|interactive|klik\w*|click|tipk\w*|dugm\w*|button|app|aplikacij\w*|program|ocr|sense|internet|web|istrazi|research|foto\w*|photo|upload|file|datotek\w*|privat\w*|password|lozink\w*|api|token|https?|pasos\w*|jmbg|iban|sifr\w*|adresa|adresu|cv|licn\w*|kartic\w*)\b|@/.test(q);
 }
 // Resolve color words to material slots, independent of the object category.
 function requestedColors(text){
- const palette={crven:'#DC2639',red:'#DC2639',plav:'#174AC5',blue:'#174AC5',zelen:'#169552',green:'#169552',zut:'#FFCA16',yellow:'#FFCA16',bijel:'#FFFFFF',white:'#FFFFFF',crn:'#161B24',black:'#161B24',ljubicast:'#8843BD',purple:'#8843BD',narandzast:'#EF7615',orange:'#EF7615',ruzicast:'#F78DA7',pink:'#F78DA7'};
+ const palette={smed:'#8B4513',brown:'#8B4513',siv:'#808080',grey:'#808080',gray:'#808080',tirkizn:'#18B7AA',turquoise:'#18B7AA',crven:'#DC2639',red:'#DC2639',plav:'#174AC5',blue:'#174AC5',zelen:'#169552',green:'#169552',zut:'#FFCA16',yellow:'#FFCA16',bijel:'#FFFFFF',white:'#FFFFFF',crn:'#161B24',black:'#161B24',ljubicast:'#8843BD',purple:'#8843BD',narandzast:'#EF7615',orange:'#EF7615',ruzicast:'#F78DA7',pink:'#F78DA7'};
  const names=[];
- for(const word of normalized(text).split(/[^a-z]+/)){
-  const key=Object.keys(palette).find(k=>word===k||word.startsWith(k)&&/^(a|i|e|u|o|im|om|og|oj|ih)$/.test(word.slice(k.length))&&!/^(red|blue|green|yellow|white|black|purple|pink|orange)$/.test(k));
+ for(const word of normalized(text).replace(/đ/g,"d").split(/[^a-z]+/)){
+  const key=Object.keys(palette).find(k=>word===k||word.startsWith(k)&&/^(a|i|e|u|o|im|om|og|oj|ih)$/.test(word.slice(k.length))&&!/^(red|blue|green|yellow|white|black|purple|pink|orange|grey|gray|brown|turquoise)$/.test(k));
   if(key&&!names.includes(palette[key]))names.push(palette[key]);
  }
  return names;
 }
 function visibleLayers(children){
  // Rasterize layer IDs in paint order. Hidden or off-canvas parts cannot count.
- const buffer=new Int16Array(160*100).fill(-1);
+ const buffer=new Int16Array(160*100).fill(-1),backdrop=buffer.slice();
  children.forEach(({points,style:b},i)=>{
   const p=points.map(([x,y])=>[(b.x+x*b.width/1000)/5,(b.y+y*b.height/1000)/5]);
   for(let row=0;row<100;row++){
@@ -293,12 +293,22 @@ function visibleLayers(children){
     if((y>line)!==(v>line))xs.push(x+(line-y)*(u-x)/(v-y));
    });
    xs.sort((a,b)=>a-b);
-   for(let n=1;n<xs.length;n+=2)buffer.fill(i,row*160+Math.ceil(xs[n-1]-.5),row*160+Math.ceil(xs[n]-.5));
+   for(let n=1;n<xs.length;n+=2){
+    const start=row*160+Math.ceil(xs[n-1]-.5),end=row*160+Math.ceil(xs[n]-.5);
+    buffer.fill(i,start,end);
+    if(b.width>=790&&b.height>=160)backdrop.fill(i,start,end);
+   }
   }
  });
  const areas=children.map(()=>0);
- for(const id of buffer)if(id>=0)areas[id]++;
- return areas;
+ const colors=children.map(n=>n.fill.toUpperCase());
+ for(let pixel=0;pixel<buffer.length;pixel++){
+  const id=buffer[pixel],bg=backdrop[pixel];
+  if(id<0)continue;
+  if(bg>=0&&id!==bg&&colors[id]===colors[bg])buffer[pixel]=bg;
+  areas[buffer[pixel]]++;
+ }
+ return {areas,buffer};
 }
 // Reframe a single connected foreground only. Preserve the baseline and
 // relative part geometry. Leave edge-to-edge scenery and multi-object scenes alone.
@@ -358,15 +368,23 @@ function vectorPlan(raw,palette=[]){
  }
  if(!detail||colors.size<2)fail();
  reframe(children,palette);
- const areas=visibleLayers(children);
- if(areas.filter(n=>n>=10).length<3)fail();
- const subjects=children.filter((node,i)=>node.style.width<790&&areas[i]>=10);
- if(!subjects.length||Math.max(...subjects.map(n=>n.style.x+n.style.width))-Math.min(...subjects.map(n=>n.style.x))<280)
-  throw Error('Subject too small');
+ const {areas,buffer}=visibleLayers(children);
+ const visible=new Set(children.filter((_,i)=>areas[i]>=10).map(n=>n.fill.toUpperCase()));
+ if(visible.size<2||areas.filter(n=>n>=10).length<3)fail();
+ // Measure *visible* foreground pixels. Wide scenery and covered bounds
+ // cannot inflate the subject score. A portrait need not fill a landscape.
+ const foreground=children.map((node,i)=>areas[i]>=10&&
+  !(node.style.width>=790&&node.style.height>=160));
+ let left=160,right=-1,top=100,bottom=-1,count=0;
+ for(let i=0;i<buffer.length;i++){
+  if(!foreground[buffer[i]])continue;
+  const x=i%160,y=Math.floor(i/160);
+  left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);count++;
+ }
+ if(count<180||(right-left+1<56&&bottom-top+1<48))throw Error('Subject too small');
  for(let i=0;i<palette.length;i++){
-  const painted=children.some((node,j)=>node.fill.toUpperCase()===palette[i]&&areas[j]>=20&&
-   !(node.style.width>=790&&node.style.height>=160));
-  if(!painted)throw Error('Missing visible material @'+(i+1));
+  const pixels=children.reduce((sum,node,j)=>sum+(foreground[j]&&node.fill.toUpperCase()===palette[i]?areas[j]:0),0);
+  if(pixels<20)throw Error('Missing visible material @'+(i+1));
  }
  return {format:'clea7.studio-tools/1',operations:[{tool:'project.create',grammar:'classic',screen:'home',title:doc.title},
   {tool:'ui.compose',screen:'home',nodes:[{kind:'space',id:'artwork',label:doc.title,size:[800,500],children}]}],checks:[]};
@@ -375,7 +393,7 @@ async function proposeVector(intent,project,signal,ask,progress){
  if(!vectorIntent(intent))return null;
  const palette=requestedColors(intent);
  const materials=palette.length?' Required subject material slots: '+palette.map((c,i)=>'@'+(i+1)+' means '+c).join(', ')+'. Use each slot string instead of hex in the relevant subject polygon. Never assign slots to the background.':'';
- const prompt='Design an original vector illustration. JSON only {"title":"title","layers":[["part","#RRGGBB",[x,y,x,y,x,y,...]],...]}. 6 to 8 solid polygons back to front, 4 to 9 points each. Use only letters and spaces for names. Canvas 800x500 from top left. Keep x within 0..800 and y within 0..500. Make a recognizable silhouette at 65% width with realistic proportions, angled outlines, highlights and shadows. Apply requested colors to actual parts, not scenery. No code.'+materials+' Task: '+intent;
+ const prompt='Design an original vector illustration. JSON only {"title":"title","layers":[["part","#RRGGBB",[x,y,x,y,x,y,...]],...]}. 6 to 8 solid polygons back to front, 4 to 9 points each. Use only letters and spaces for names. Canvas 800x500 from top left. Keep x within 0..800 and y within 0..500. Make a recognizable silhouette filling 65% width or 75% height. Join touching parts with overlap, avoid gaps and floating fragments. Use coherent proportions, highlights and shadows. Apply requested colors to actual parts, not scenery. No code.'+materials+' Task: '+intent;
  let correction='';
  for(let i=0;i<2;i++){
   signal.throwIfAborted();
@@ -451,5 +469,5 @@ async function proposeCompact(intent,project,signal,ask,progress){
  }
  return null;
 }
-s.CLEA7PublicBrain=Object.freeze({vectorIntent,vectorPlan,proposeVector,dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
+s.CLEA7PublicBrain=Object.freeze({vectorIntent,requestedColors,vectorPlan,proposeVector,dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);
