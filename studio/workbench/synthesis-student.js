@@ -319,7 +319,7 @@ function formatted(body,text){
  }
  prose(fragment,text.slice(at));body.replaceChildren(fragment);
 }
-const placePin={bytes:393498,sha256:'0835b3594b6a26ce8fda2b61af721caf68cd2d278389115a33a27a55f664e82e'};
+const placePin={bytes:364715,sha256:'2b7e91dda507c06872c95b15b0697b849e4b482769e4525f539ae754437f16d0'};
 const key=q=>normal(q).replace(/đ/g,'dj').replace(/[?!.,]+$/g,'').trim();
 let places;
 async function unzipPlaces(data){
