@@ -33,6 +33,13 @@ async function generateTools(intent,{authoring,signal,structured=false,onStatus=
  const r=await ask(toolPrompt(intent,authoring),{signal,onStatus});
  return r;
 }
+function imageRequest(text){
+ const m=text.trim().match(/^(?:(?:molim te|molim|daj|hajde|please)\s+)?(?:generi[šs]i|generiraj|napravi|kreiraj|izradi|stvori|generate|create|make)\s+(?:mi\s+|me\s+)?(?:an? )?(?:sliku|crte[žz]|ilustraciju|image|picture|illustration)(?:\s+|:\s*)(?:od |of |:\s*)?(.+)$/iu);
+ return m&&m[1].trim()?'Nacrtaj '+m[1].trim():'';
+}
+function lookupRequest(q){
+ return /^(?:(?:pa|onda|molim te|hajde|daj) )*(?:(?:vidi|pogledaj|provjeri|proveri|pretrazi|potrazi|istrazi) (?:to |ga |je )?(?:na internetu|na netu|na webu|online|internet|web)|(?:t?ko je (?:on|ona|autor)|(?:t?ko|čiji|ciji|cija|who) .*(?:brzo i lokalno|clea 7|clea ai).*))[?!. ]*$/.test(normalized(q));
+}
 function classify(question,hasProject,lastIntent){
  const w=question.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  if(/^(kako|sta je|objasni|zasto|what|why)\b/.test(w))return null;
@@ -42,7 +49,7 @@ function classify(question,hasProject,lastIntent){
  if(lastIntent&&/^(?:\d+|jedan|dva|tri|cetiri|pet|sest|sedam|osam|devet|deset)\s+ekran/.test(w))return 'create';
  return null;
 }
-// Preserve whole exchanges, never concatenate assistant text into a user request.
+// Preserve roles.
 const normalized=t=>t.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const adjustment=t=>t.length<=150&&/^(?:(?:molim te |samo |ipak )?(?:na |in )?(?:bosan(?:sk|ks)|englesk|english|bosnian)|(?:zasto|sto|otkud|nemoj|ne pisi).*engles|(?:ne[, ]+)?(?:nisi (?:me |to )?(?:razum|shvat|skont)|pogresno si|promasi|nisam to pita|nije to|opet ponavljas|ponavljas se|bez ponavljanja|odgovor (?:nema smisla|je pogresan)|glupavo odgovaras)|(?:vrati|nazad|nastavi|back to|return to).*(?:tem|ranij|preth|prv|topic|earlier))/i.test(normalized(t));
 function dialogueHistory(question,rows){
@@ -66,8 +73,7 @@ function dialogueHistory(question,rows){
  for(let i=turns.length-1;i>=0&&chosen.size<3;i--)chosen.add(turns[i]);
  return turns.filter(t=>chosen.has(t)).flat().map(x=>({role:x.role,content:x.content.length<=800?x.content:x.content.slice(0,470)+' … '+x.content.slice(-327)}));
 }
-// Only the read-only conversation endpoint may replay. Never append two
-// generations to each other or retry a quota, model error, timeout or stop.
+// Replay disconnected reads only.
 async function readChat(url,options,{streaming,onFrame,onReconnect,limit=12000}){
  if(!/\/chat(?:\/stream)?$/.test(url))throw Error('Nepoznat servis za razgovor.');
  class Disconnected extends Error{code='CLEA_DISCONNECTED'}
@@ -297,8 +303,7 @@ function cloudConversation(question,rows,consent){
  const prompt=chatQuestion(question,null);
  if(!lang&&bosnianTurn(question)&&cloudChatAllowed('Odgovori na bosanskom, ijekavicom.\n'+prompt))return {question:'Odgovori na bosanskom, ijekavicom.\n'+prompt,history:context,cloudConsent:true};
  const direction=lang==='bs'?'Odgovori na bosanskom jeziku.':'Respond in English.';
- // A short language preference applies to the original task. Avoid
- // endorsing an unsupported claim about the previous response's language.
+ // Apply language to the original task.
  const languageOnly=/^(?:zasto|sto|otkud) (?:mi )?(?:odgovaras|pises|pricas|govoris) (?:na )?englesk\w*[?!. ]*$/.test(normalized(question));
  if(current&&topic&&(languageOnly||/^(?:na |in )?(bosansk\w*|bosnian|english|englesk\w*)[.!? ]*$/.test(normalized(question)))){
   const query=direction+'\n'+topic.content;
@@ -466,8 +471,7 @@ function vectorPlan(raw,palette=[]){
  const {areas,buffer}=visibleLayers(children);
  const visible=new Set(children.filter((_,i)=>areas[i]>=10).map(n=>n.fill.toUpperCase()));
  if(visible.size<2||areas.filter(n=>n>=10).length<3)fail();
- // Measure *visible* foreground pixels. Wide scenery and covered bounds
- // cannot inflate the subject score. A portrait need not fill a landscape.
+ // Measure visible foreground only.
  const foreground=children.map((node,i)=>areas[i]>=10&&
   !(node.style.width>=790&&node.style.height>=160));
  if(fragmented(buffer,children,foreground,palette))throw Error('Detached contours');
@@ -610,5 +614,5 @@ function reviewedText(text,bs){
  })).join('');
 }
 
-s.CLEA7PublicBrain=Object.freeze({selfInquiry,systemFacts,reviewedText,falseIdentity,vectorIntent,requestedColors,vectorPlan,proposeVector,dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
+s.CLEA7PublicBrain=Object.freeze({imageRequest,lookupRequest,selfInquiry,systemFacts,reviewedText,falseIdentity,vectorIntent,requestedColors,vectorPlan,proposeVector,dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);
