@@ -800,7 +800,39 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   }
   submit.disabled=false;status.textContent=feedback.textContent;
  }
- async function betaChat(question,{webSearch=false}={}){
+ // No downloads, API key or additional network transport. Browser-managed model only.
+ async function browserReady(question){
+  const api=globalThis.LanguageModel;
+  if(!api?.availability||!api.create||webCheck.checked||requestedTask(question)!=='chat'||
+     !['auto','chat'].includes(taskMode.value)||!CLEA7PublicBrain.cloudChatAllowed(question))return null;
+  const language=locale||document.getElementById('chat-language').value;
+  if(!['bs','en'].includes(language))return null;
+  const options={expectedInputs:[{type:'text',languages:[language]}],expectedOutputs:[{type:'text',languages:[language]}]};
+  try{
+   const available=await Promise.race([api.availability(options),new Promise(resolve=>setTimeout(()=>resolve(null),350))]);
+   return available==='available'?options:null;
+  }catch{return null;}
+ }
+ async function browserAnswer(question,signal){
+  let session;
+  try{
+   const options=await browserReady(question);
+   if(!options||signal.aborted)return null;
+   const context=CLEA7PublicBrain.conversationContext(question,betaMemory);
+   const language=options.expectedOutputs[0].languages[0];
+   const guard=AbortSignal.any([signal,AbortSignal.timeout(30000)]);
+   const initialPrompts=[{role:'system',content:language==='bs'?
+    'Ti si CLEA AI. Odgovori na bosanskom. Radiš lokalno bez interneta i alata. Ne izmišljaj izvršene radnje.':
+    'You are CLEA AI. Reply in English. Offline text only. Never claim to have executed actions.'},...context.history.slice(-6)];
+   session=await globalThis.LanguageModel.create({...options,initialPrompts,signal:guard});
+   const answer=await session.prompt(context.question,{signal:guard});
+   if(guard.aborted||typeof answer!=='string'||!answer.trim()||answer.length>12000||
+      CLEA7PublicBrain.reviewRevision(question,betaMemory.all(),answer))return null;
+   return answer.trim();
+  }catch{return null;}
+  finally{session?.destroy?.();}
+ }
+ async function betaChat(question,{webSearch=false,localOnly=false}={}){
   if(loading)return;loading=true;submit.disabled=false;submit.textContent='Pošalji';document.getElementById('chat-stop').disabled=false;authorController=new AbortController();const controller=authorController;
   message('Ti',question);input.value='';const body=message('CLEA AI','Razmišljam…');let reply='',sources=[];const started=Date.now();let phase='Razmišljam…';body.setAttribute('aria-live','polite');body.setAttribute('aria-busy','true');
   const update=fn=>{
@@ -823,6 +855,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
      feedback.textContent='';document.getElementById('chat-ready').textContent='Na uređaju';return;
     }
    }
+   if(localOnly)throw Error('Lokalni model nije vratio odgovor. Poruka je sačuvana.');
    if(!webSearch&&!locale&&hybridEligible(question)){
     showPhase('CLEA obrađuje zahtjev…');
     const payload=CLEA7PublicBrain.cloudConversation(question,betaMemory.all(),hybridConsent.checked);
@@ -864,6 +897,17 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    if(controller.signal.aborted||interrupting)return;body.parentElement.dataset.mode=body.dataset.engine?.startsWith("CLEA")?"tool":"hp";update(()=>{decorateReply(body,reply);globalThis.CLEA7Sources?.render(body.parentElement,sources);});offerLength(body,sample);betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='';document.getElementById('chat-ready').textContent=betaCapabilityLabel(h);
   }catch(error){
    if(!body.isConnected)return;
+   if(!reply&&!webSearch&&!controller.signal.aborted&&!interrupting&&
+      (localOnly||error.name==='TimeoutError'||error instanceof TypeError||!betaState.ready)){
+    const answer=await browserAnswer(question,controller.signal);
+    if(controller.signal.aborted||!body.isConnected||interrupting)return;
+    if(answer){
+     body.dataset.engine='CLEA · preglednik';body.parentElement.dataset.mode='local';
+     update(()=>decorateReply(body,answer));betaMemory.add(question,answer,persistence.checked);
+     spokenReply=answer;readReply.disabled=false;feedback.textContent='';
+     document.getElementById('chat-ready').textContent='Na uređaju';return;
+    }
+   }
    const note=controller.signal.aborted?'Odgovor je zaustavljen.':error.name==='TimeoutError'?'Vrijeme za odgovor je isteklo.':error instanceof TypeError||error instanceof SyntaxError?'Veza je prekinuta. Pokušaj ponovo.':error.message;
    if(error.code==='CLEA_TRUNCATED')reply='';
    body.textContent=(reply?reply+'\n\n':'')+note;feedback.textContent=note;
@@ -998,7 +1042,11 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   if(ownerPublicHost&&(!active||!globalThis.CLEA7Workbench)&&studioQuestion&&!prefersOffline){
    const probeEpoch=contextEpoch;publicRouting=true;submit.disabled=true;
    try{const h=await betaHealth(!betaState.ready);offlineHelp.checked=false;document.getElementById('chat-ready').textContent=betaCapabilityLabel(h);}
-   catch{offlineHelp.checked=true;}
+   catch{
+    offlineHelp.checked=true;
+    if(!active&&await browserReady(studioQuestion)&&probeEpoch===contextEpoch&&input.value.trim()===studioQuestion&&!loading)
+     return betaChat(studioQuestion,{localOnly:true});
+   }
    finally{publicRouting=false;submit.disabled=false;}
    if(loading||probeEpoch!==contextEpoch||input.value.trim()!==studioQuestion)return;
   }
