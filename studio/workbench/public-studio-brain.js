@@ -174,8 +174,7 @@ function formatted(body,text){
  }
  prose(fragment,text.slice(i));body.replaceChildren(fragment);
 }
-// Rewrite only self-contained creative substitutions. For edits that rely on
-// the previous output (a line, code, an exact quote), keep both roles intact.
+// Preserve both roles for output-dependent edits.
 function revision(question,history){
  const t=normalized(question);
  if(!/\b(umjesto|namjesto|mesto|umesto|instead of|zamijeni|zamjeni|drugu verziju|drugaciji|drugacije)\b/.test(t)||
@@ -186,8 +185,7 @@ function revision(question,history){
  if(!/\b(smisli|osmisl\w*|predlozi|izmisli|napisi|naziv|naslov|slogan|write|invent|suggest|title)\b/.test(normalized(task))||/\b(kod|program|funkcij\w*|code|sql|bil)\b/.test(normalized(task)))return;
  const english=/\b(instead of|in english|another version)\b/.test(t)||/\b(na engleskom|in english)\b/.test(normalized(task));
  if(!english&&!/\b(umjesto|namjesto|zamijeni|zamjeni|drugaciji|drugacije|drugu verziju)\b/.test(t))return;
- // Keep the deliverable last. Extra boilerplate used to turn tiny edits into
- // long reasoning requests on the CPU service. Never truncate user constraints.
+ // Keep the deliverable last.
  const brief=normalized(task);
  const label=brief.match(/\b(naslov|naziv|slogan|title|headline|tagline)\b/);
  const single=label&&!/\b(?:\d+|vise|nekoliko|dva|tri|pet|objasni|opisi|zatim|explain|several|list|and|two|three)\b/.test(brief+' '+t)
@@ -221,8 +219,24 @@ function reviewRevision(question,rows,answer){
  const old=new Set(triples(b)),next=triples(a);
  return a.length>=2&&a.join(' ')===b.join(' ')||next.length>=5&&next.filter(k=>old.has(k)).length>=next.length*.72;
 }
+function correctionQuery(question,substantive){
+ const correction=t=>/^(?:ispravka|ispravak|pogrijesila? sam|pogrijesio sam|zapravo|correction|i meant|actually)\s*[:,.\-–—]\s*\S/.test(normalized(t));
+ if(correction(question)&&substantive.length){
+  const premises=substantive.filter(m=>m.role==='user').map(m=>m.content);
+  let start=premises.findLastIndex(t=>!correction(t));
+  while(start>0&&premises[start].length<=100&&/^(a |i )?(kol[i]?ko|kako|koji|sta|gdje|a on|a to|how|what|where|and)\b/.test(normalized(premises[start])))start--;
+  if(start>=0){
+   const relevant=premises.slice(start);
+   const query=[...relevant,question].join('\n\n');
+   if(!relevant.every(cloudChatAllowed)||!cloudChatAllowed(query))return null;
+   return query;
+  }
+ }
+}
 function conversationContext(question,mem){
  const history=dialogueHistory(question,mem.all());
+ const fixed=correctionQuery(question,history.filter((m,i)=>!adjustment(history[i-i%2].content)));
+ if(fixed)return {question:fixed,history:[]};
  return revision(question,history)||{question,history};
 }
 
@@ -242,8 +256,7 @@ function cloudConversation(question,rows,consent){
  if(!consent||!cloudChatAllowed(question))return null;
  const history=dialogueHistory(question,rows);
  if(history.some(m=>sensitive.test(m.content)))return null;
- // Language corrections belong to the user. Do not teach the next
- // inference a mistaken language choice from the assistant's acknowledgement.
+ // Only users set language.
  const choice=text=>{
   const t=normalized(text);
   if(/^(zasto|sto|otkud|nemoj|ne pisi).*engles/.test(t))return 'bs';
@@ -265,18 +278,9 @@ function cloudConversation(question,rows,consent){
   if(!cloudChatAllowed(query))return null;
   return {question:query,history:substantive.slice(0,-2),cloudConsent:true};
  }
- // Recompute from successive user corrections, not the assistant's old numbers.
- const correction=t=>/^(?:ispravka|ispravak|pogrijesila? sam|pogrijesio sam|zapravo|correction|i meant|actually)\s*[:,.\-–—]\s*\S/.test(normalized(t));
- if(correction(question)&&substantive.length){
-  const premises=substantive.filter(m=>m.role==='user').map(m=>m.content);
-  const start=premises.findLastIndex(t=>!correction(t));
-  if(start>=0){
-   const relevant=premises.slice(start);
-   const query=[...relevant,question].join('\n\n');
-   if(!relevant.every(cloudChatAllowed)||!cloudChatAllowed(query))return null;
-   return {question:query,history:[],cloudConsent:true};
-  }
- }
+ const fixed=correctionQuery(question,substantive);
+ if(fixed===null)return null;
+ if(fixed)return {question:fixed,history:[],cloudConsent:true};
  const current=choice(question);
  const preferred=current||(adjustment(question)?history.slice().reverse().find(m=>m.role==='user'&&choice(m.content))?.content:'');
  const lang=current||(preferred?choice(preferred):'');
