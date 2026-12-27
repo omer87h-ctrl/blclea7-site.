@@ -637,7 +637,13 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  hybridLabel.append(hybridConsent,document.createTextNode(' Dozvoli dodatno cloud zaključivanje. Poruka i odabrani kontekst mogu se obraditi na Cloudflare AI. Bez slanja povjerljivih podataka. CLEA nastavlja lokalno kada cloud nije dostupan.'));
  const planLabel=node('label'),planConsent=node('input');planConsent.type='checkbox';planConsent.id='clea-cloud-plan';
  planLabel.append(planConsent,document.createTextNode(' Dozvoli slanje opisa nove aplikacije ili 2D crteža na Cloudflare AI. Postojeći projekti ostaju na uređaju pri ovoj provjeri.'));
- if(ownerPublicHost)settings.append(hybridLabel,planLabel);
+ const externalLabel=node('label'),externalConsent=node('input');
+ externalConsent.type='checkbox';externalConsent.autocomplete='off';externalConsent.checked=false;
+ externalLabel.append(externalConsent,document.createTextNode(' Ako Cloudflare ne odgovori, dozvoljavam slanje pitanja i odabranog konteksta servisu OpenRouter i njegovom pružaocu modela za ovaj razgovor.'));
+ externalLabel.hidden=true;
+ if(ownerPublicHost)settings.append(hybridLabel,planLabel,externalLabel);
+ hybridConsent.addEventListener('change',()=>{externalConsent.checked=false;externalLabel.hidden=true;if(hybridConsent.checked)hybridHealth(true);});
+ document.getElementById('chat-clear').addEventListener('click',()=>{externalConsent.checked=false;});
  let cloudRetryAt=0,quotaUntil=0;
  // Only a GET is allowed to recover in the background. No user text is queued.
  let reconnectTimer=0,reconnectStep=0;
@@ -661,8 +667,9 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
  async function hybridAnswer(question,history,signal,consent=hybridConsent){
   if(!consent.checked||signal.aborted||Date.now()<cloudRetryAt)return null;
   if(/(?:sk-(?:proj-)?[a-z0-9_-]{16,}|gsk_[a-z0-9]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|password|lozinka|token)\s*[:=]\s*\S+|[\w.+-]+@[\w.-]+\.\w+)/i.test([question,...history.map(m=>m.content)].join('\n')))return null;
+  const external=consent===hybridConsent&&externalConsent.checked&&!externalLabel.hidden;
   try{
-   const res=await fetch('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(consent===planConsent?45000:betaState.ready?9500:35000)]),body:JSON.stringify({question,history,cloudConsent:true})});
+   const res=await fetch('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(consent===planConsent?45000:betaState.ready?9500:35000)]),body:JSON.stringify({question,history,cloudConsent:true,...(external?{externalConsent:true}:{})})});
    if(!res.ok){
     if(res.status===429){
      const wait=Number(res.headers.get('Retry-After'));
@@ -672,7 +679,7 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
    }
    const data=await res.json();
    if(signal.aborted||!consent.checked)return null;
-   return data.source==='CLEA Hybrid · Cloudflare'&&typeof data.reply==='string'&&data.reply.trim()&&data.reply.length<=12000?data:null;
+   return (data.source==='CLEA Hybrid · Cloudflare'||(external&&externalConsent.checked&&data.source==='CLEA Hybrid · OpenRouter'))&&typeof data.reply==='string'&&data.reply.trim()&&data.reply.length<=12000?data:null;
   }catch{if(!signal.aborted)cloudRetryAt=Date.now()+15000;return null;}
  }
  function hybridEligible(question){
@@ -770,6 +777,8 @@ scope.addEventListener('beforeunload',()=>{disposed=true;runtime.close();scope.s
   if(!force&&Date.now()-hybridState.checkedAt<15000)return hybridState.ready?hybridState:null;
   try{const res=await fetch(hybridEndpoint+'/health',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(3000)});const h=await res.json();hybridState={...h,ready:res.ok&&h.ready===true&&h.service==='CLEA Synthesis Hybrid'&&h.inferenceEnabled===true,checkedAt:Date.now()};}
   catch{hybridState={ready:false,checkedAt:Date.now()};}
+  externalLabel.hidden=!(hybridConsent.checked&&hybridState.ready&&hybridState.externalFree===true);
+  if(externalLabel.hidden)externalConsent.checked=false;
   return hybridState.ready?hybridState:null;
  }
  async function betaHealth(force=false){

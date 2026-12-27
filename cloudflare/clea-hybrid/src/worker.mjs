@@ -45,8 +45,25 @@ export function route(question,history){
  if(history.length===0&&question.length<120&&/^(?:zdravo|ćao|cao|pozdrav|hello|hi|hvala|thanks)\b/i.test(question.trim()))return 'fast';
  return 'deep';
 }
+const remoteReady=env=>env.CLEA_OPENROUTER_FREE==='1'&&typeof env.OPENROUTER_API_KEY==='string'&&/^sk-or-v1-[a-zA-Z0-9_-]{32,}$/.test(env.OPENROUTER_API_KEY);
+export function externalInput(messages){
+ return {model:'google/gemma-4-31b-it:free',messages,max_tokens:MAX_OUTPUT,stream:false,
+  provider:{data_collection:'deny',allow_fallbacks:false,max_price:{prompt:0,completion:0,request:0}}};
+}
+async function externalText(env,messages,signal){
+ if(!remoteReady(env))return null;
+ const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
+  method:'POST',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+env.OPENROUTER_API_KEY},
+  signal:AbortSignal.any([signal,AbortSignal.timeout(8000)]),body:JSON.stringify(externalInput(messages))
+ });
+ if(!response.ok)return null;
+ const data=await response.json();
+ if(data.usage?.cost!==0||data.model?.replace(/:free$/,'')!=='google/gemma-4-31b-it')return null;
+ return completed(data);
+}
 export function validate(data){
- if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(k=>!['question','history','cloudConsent'].includes(k))||data.cloudConsent!==true)return null;
+ if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(k=>!['question','history','cloudConsent','externalConsent'].includes(k))||data.cloudConsent!==true)return null;
+ if('externalConsent' in data&&data.externalConsent!==true)return null;
  const q=data.question,h=data.history;
  if(typeof q!=='string'||!q.trim()||q.length>3000||!Array.isArray(h)||h.length>6||h.length%2)return null;
  let historyLength=0;
@@ -59,7 +76,7 @@ export function validate(data){
  const all=q+'\n'+h.map(m=>m.content).join('\n');
  // Defense in depth, not an assurance that all sensitive content is detected.
  if(/(?:sk-(?:proj-)?[a-z0-9_-]{16,}|gsk_[a-z0-9]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|password|lozinka|token)\s*[:=]\s*\S{5,})/i.test(all))return null;
- return {question:q.trim(),history:h};
+ return {question:q.trim(),history:h,...(data.externalConsent===true?{externalConsent:true}:{})};
 }
 export function completed(value){
  // Responses API: accept only a terminal, complete assistant message.
@@ -221,7 +238,7 @@ async function handleRequest(request,env){
   const pilot=url.protocol==='https:'&&/^clea-synthesis-hybrid\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname)&&!url.port;
   if((url.origin!==ORIGIN&&!pilot)||!url.pathname.startsWith(PREFIX))return reply({error:'not_found'},404);
   const ready=env.CLEA_HYBRID_ENABLED==='1'&&!!env.AI&&!!env.QUOTA;
-  if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,...(pilot?{pilot:true,inferenceEnabled:ready&&url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),publicChatConfigured:url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),transport:'direct-public-v2'}:{})},ready?200:503);
+  if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,...(remoteReady(env)?{externalFree:true}:{}),...(pilot?{pilot:true,inferenceEnabled:ready&&url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),publicChatConfigured:url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),transport:'direct-public-v2'}:{})},ready?200:503);
   if(pilot&&[PREFIX+'test/result',PREFIX+'test/status'].includes(url.pathname)&&url.hostname==='clea-synthesis-hybrid.omerhotovic87h.workers.dev'&&request.method==='GET'){
    if(!ready)return reply({error:'not_ready'},503);
    try{
@@ -286,6 +303,11 @@ async function handleRequest(request,env){
     if(request.signal.aborted)return reply({fallback:true},503);
     attempted=true;
     try{
+     if(selected===backup&&data.externalConsent===true&&remoteReady(env)){
+      const answer=await externalText(env,messages,request.signal);
+      if(answer)return reply({reply:answer,model:'Gemma 4 31B',source:'CLEA Hybrid · OpenRouter'});
+      continue;
+     }
      const input={messages,max_tokens:MAX_OUTPUT,temperature:0.3,stream:false};
      if(selected==='deep')input.reasoning_effort='low';
      const result=await env.AI.run(model.id,input);

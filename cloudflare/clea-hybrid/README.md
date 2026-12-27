@@ -32,3 +32,15 @@ Remove the variable to revert. Check rates and model availability before
 enabling at https://developers.cloudflare.com/workers-ai/platform/pricing/
 and review the model terms. No model weight redistribution or teacher
 training is authorized by this switch.
+
+Optional independent second provider
+------------------------------------
+The Worker advertises externalFree only if CLEA_OPENROUTER_FREE=1 and
+OPENROUTER_API_KEY is set as a Worker secret. Use a dedicated zero-spend
+free account without paid credit or top-ups. Confirm provider terms before
+activation. Do not put keys in the site, repository or conversations.
+After a Cloudflare failure a text-only request can consume the second
+reservation only with both user consents. OpenRouter is restricted to
+google/gemma-4-31b-it:free, no paid fallback, zero-price limits and providers
+denying data collection. If unavailable it returns to the existing local path.
+Shared local abuse caps still apply. No training from external conversations.

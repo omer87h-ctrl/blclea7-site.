@@ -167,3 +167,19 @@ test('extra free-tier alternatives share quota, consent, context and two-attempt
  assert.equal((await worker.fetch(request(),f.env)).status,429);
  assert.equal(f.calls.length,0);
 });
+
+test('independent provider requires explicit permission and zero-price request',async()=>{
+ const {externalInput}=await import('./src/worker.mjs');
+ assert.equal(validate(data).externalConsent,undefined);
+ assert.equal(validate({...data,externalConsent:'yes'}),null);
+ assert.equal(validate({...data,externalConsent:true}).externalConsent,true);
+ const input=externalInput(history);
+ assert.match(input.model,/:free$/);
+ assert.deepEqual(input.provider.max_price,{prompt:0,completion:0,request:0});
+ assert.equal(input.provider.data_collection,'deny');
+ assert.equal(input.provider.allow_fallbacks,false);
+ const f=fixture({responses:[Error('down'),done('ok')]});
+ const result=await worker.fetch(request({...data,externalConsent:true}),f.env);
+ assert.equal((await result.json()).source,'CLEA Hybrid · Cloudflare');
+ assert.equal(f.calls.length,2);
+});
