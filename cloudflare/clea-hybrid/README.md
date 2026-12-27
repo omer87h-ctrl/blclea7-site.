@@ -20,3 +20,15 @@ On the isolated workers.dev host, read `/api/clea-hybrid/test/status` without co
 
 ## Direct public transport (no DNS migration)
 No account, access key or password is required from the user. The existing runtime secret stays on Cloudflare only, used to HMAC a daily network bucket; no raw IP is stored in the quota object. The exact CLEA origin is allowed by CORS, but origin is not authentication. Each network has 12 inference reservations per UTC day and two per minute; the existing shared chat budget and provider Free plan remain. Multiple networks can still exhaust shared quota; fallback is required. Cloud processing requires consent. The exact pilot remains isolated. If the runtime secret is absent or invalid, the direct public endpoint fails closed. No STORE or DNS changes. Deploy the site only after regression checks. Live public inference is not implied by mocked tests.
+
+Optional chat alternatives (disabled by default)
+-----------------------------------------------
+Only on a confirmed Workers Free account set CLEA_FREE_ALTERNATIVES=1 on
+this Worker. Llama 3.1 8B FP8 Fast and Mistral Small 3.1 are alternative
+second attempts. All models share one provider allowance. They cannot
+bypass account exhaustion. The first attempt, private-data filters,
+per-attempt reservations, two-call ceiling, and pilot are unchanged.
+Remove the variable to revert. Check rates and model availability before
+enabling at https://developers.cloudflare.com/workers-ai/platform/pricing/
+and review the model terms. No model weight redistribution or teacher
+training is authorized by this switch.
