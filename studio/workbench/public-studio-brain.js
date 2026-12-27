@@ -49,7 +49,7 @@ function dialogueHistory(question,rows){
  const turns=[];
  for(let i=0;i+1<rows.length;i+=2){
   const u=rows[i],a=rows[i+1];
-  if(u.role==='user'&&a.role==='assistant'&&u.content.trim()&&a.content.trim())turns.push([u,a]);
+  if(u.role==='user'&&a.role==='assistant'&&u.content.trim()&&a.content.trim())turns.push([u,!sensitive.test(a.content)&&falseIdentity(a.content)?{role:'assistant',content:'[unverified]'}:a]);
  }
  const chosen=new Set(turns.slice(-1));
  const topics=turns.filter(([u])=>!adjustment(u.content));
@@ -64,7 +64,7 @@ function dialogueHistory(question,rows){
  const extra=language||related;
  if(extra&&chosen.size<3)chosen.add(extra);
  for(let i=turns.length-1;i>=0&&chosen.size<3;i--)chosen.add(turns[i]);
- return turns.filter(t=>chosen.has(t)).flat().map(x=>({role:x.role,content:fit(x.content,800)}));
+ return turns.filter(t=>chosen.has(t)).flat().map(x=>({role:x.role,content:x.content.length<=800?x.content:x.content.slice(0,470)+' … '+x.content.slice(-327)}));
 }
 // Only the read-only conversation endpoint may replay. Never append two
 // generations to each other or retry a quota, model error, timeout or stop.
@@ -561,5 +561,50 @@ async function proposeCompact(intent,project,signal,ask,progress){
  }
  return null;
 }
-s.CLEA7PublicBrain=Object.freeze({vectorIntent,requestedColors,vectorPlan,proposeVector,dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
+function selfInquiry(text){
+ const t=normalized(text).replace(/[-?!.,]+/g,' ').replace(/\s+/g,' ').trim();
+ if(t.length>200||/\b(?:napravi|napisi|nacrtaj|prevedi|objekt|create|translate|write|pretend|zamisli)\b/.test(t))return false;
+ return /\b(?:(?:ko|tko|koji model|ciji|sta|sto|k[o0]j[ia]) si(?: ti)?(?=$| i | zapravo| tacno| po | stvarno| model)|^kosi(?: ti)?$|(?:jesi li|jesil|jesi|da li si|si li) (?:ti )?(?:gpt ?[0-9]*|chatgpt|openai|qwen|clea)|(?:tvoj[aeiu]?|tvom) (?:model\w*|sintez\w*|arhitektur\w*|jezgr\w*|mogucnost\w*|alat\w*|identitet)|(?:sta|sto) (?:sve )?mozes(?: ti| sve)?$|kako (?:ti )?radis$|koj[ia] (?:si )?model (?:koristis|odgovara|radi)|who are you|what (?:model are you|can you do)|are you (?:chatgpt|gpt|openai))\b/.test(t);
+}
+function systemFacts({hp,cloud,student,last,english,question=""}){
+ const lines=['BL CLEA 7 · CLEA AI'];
+ if(last)lines.push((english?'Previous reply via ':'Prethodni odgovor preko ')+last+'.');
+ const tools=[];
+ if(hp?.ready){
+  if(hp.studioTools==='clea7.studio-tools/1')tools.push('Studio');
+  if(hp.bilAuthoring)tools.push('BIL');
+  if(hp.executionEngine==='clea7.executed-creation/1')tools.push('Runtime');
+  if(hp.spatialIntelligence)tools.push('Spatial '+hp.spatialIntelligence);
+  if(hp.visualResearch)tools.push('Draw');
+  if(hp.webSearch)tools.push(english?'web search':'web pretraga');
+  lines.push((english?'HP reports a ready model, ':'HP prijavljuje spreman model ')+(hp.model||'CLEA')+'.');
+ }
+ if(cloud?.ready)lines.push(english?'Cloudflare is connected for text.':'Cloudflare je povezan za tekstualni razgovor.');
+ if(student?.parse||student?.context){
+  const roles=[student.parse&&(english?'project analysis':'analizu projekta'),student.context&&(english?'context':'kontekst')].filter(Boolean);
+  lines.push((english?'The browser has local modules for ':'Preglednik ima lokalne module za ')+roles.join(english?' and ':' i ')+'.');
+ }
+ if(!english&&/sintez|arhitektur|kako radi|jezgr/.test(normalized(question))&&(cloud?.ready||hp?.ready))
+  lines.push('Razgovor koristi zajedničku historiju.'+(cloud?.ready&&hp?.ready?' Ako cloud ne vrati odgovor, razgovor može preuzeti HP.':'')+' To ne potvrđuje zajednički trening modela.');
+ if(tools.length)lines.push((english?'Reported tools — ':'Prijavljeni alati — ')+tools.join(', ')+'.');
+ if(!hp?.ready&&!cloud?.ready)lines.push(english?'No remote model confirmed.':'Dostupnost udaljenog modela nije potvrđena.');
+ return lines.join('\n\n');
+}
+function falseIdentity(text){
+ const t=normalized(text).replace(/[*_~]/g,'').replace(/[‑‐–—-]/g,' ');
+ return /\b(?:(?:ja sam|zovem se|i am|i['’]m|moje ime je|kao|as an?) (?:an? |the |model |ai |modela )*(?:chat\s*gpt|gpt\s*\d|openai)|(?:moj\w* (?:arhitektur\w*|model|jezgro|osnov\w*)|razvio me|kreirao me|razvijen sam|i was (?:created|developed)|i run on|i am based on|my (?:architecture|model))[^.!?\n]{0,80}\b(?:openai|gpt\s*\d|chatgpt)|openai (?:me je|je moj))\b/.test(t);
+}
+function reviewedText(text,bs){
+ if(falseIdentity(text))return '';
+ if(!bs)return text;
+ // Leave code, quoted material and URLs untouched.
+ const words={razumem:'razumijem',razume:'razumije',ovde:'ovdje',vreme:'vrijeme',primer:'primjer',sledeci:'sljedeći',sledeći:'sljedeći',sledeće:'sljedeće',rešenje:'rješenje',uvek:'uvijek',сада:'sada'};
+ return text.split(/(\x60{3}[\s\S]*?\x60{3}|\x60[^\n\x60]*\x60|https?:\/\/\S+|"[^"\n]*"|„[^“]*“)/g).map((part,i)=>i%2?part:part.replace(/\p{L}+/gu,w=>{
+  const key=w.toLowerCase();
+  if(!Object.hasOwn(words,key)||w===w.toUpperCase())return w;
+  const v=words[key];return key===w?v:v[0].toUpperCase()+v.slice(1);
+ })).join('');
+}
+
+s.CLEA7PublicBrain=Object.freeze({selfInquiry,systemFacts,reviewedText,falseIdentity,vectorIntent,requestedColors,vectorPlan,proposeVector,dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);

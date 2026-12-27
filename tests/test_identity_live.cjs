@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+require('../studio/workbench/public-studio-brain.js');
+const {selfInquiry,systemFacts,reviewedText,dialogueHistory}=CLEA7PublicBrain;
+for(const q of ['Ko si ti i čiji si model?','Kako radi tvoja sinteza?','Kosi ti','Jesi li GPT-4?','Šta sve možeš?'])assert.ok(selfInquiry(q),q);
+for(const q of ['Šta si ranije rekao?', 'Ko je OpenAI?', 'Napiši priču o tome ko si ti','Možeš li mi napraviti Studio aplikaciju?'])assert.ok(!selfInquiry(q),q);
+const hp={ready:true,bilAuthoring:true,model:'test-model'};
+assert.match(systemFacts({hp}),/test-model.*\n\n.*BIL/);
+assert.doesNotMatch(systemFacts({hp:{...hp,ready:false}}),/test-model|BIL/);
+for(const text of ['Ja sam ChatGPT.','I am GPT-4', 'Moja arhitektura zasniva se na GPT‑4 modelu.'])assert.equal(reviewedText(text,true),'');
+assert.equal(reviewedText('OpenAI razvija ChatGPT. Razumem. \x60primer\x60',true),'OpenAI razvija ChatGPT. Razumijem. \x60primer\x60');
+const rows=[{role:'user',content:'Ko si ti?'},{role:'assistant',content:'Ja sam ChatGPT.'},{role:'user',content:'A'.repeat(900)+'Iskra'},{role:'assistant',content:'B'.repeat(1400)+'tri'}];
+const history=dialogueHistory('koliko?',rows);
+assert.ok(!JSON.stringify(history).includes('ChatGPT'));
+assert.ok(history.at(-1).content.endsWith('tri')&&history.at(-2).content.endsWith('Iskra'));
+assert.equal(rows[1].content,'Ja sam ChatGPT.');
