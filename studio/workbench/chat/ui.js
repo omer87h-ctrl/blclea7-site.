@@ -395,7 +395,7 @@ if(authorController.signal.aborted||interrupting)throw Error('Izrada je zaustavl
 if(!proposal){
 if(CLEA7PublicBrain.vectorIntent(intent)&&!betaState.ready&&Date.now()-betaState.checkedAt<15000&&!canPlanHere(intent)&&!planConsent.checked&&!prefersOffline)throw Error('Za ovaj crtež treba model za planiranje. U postavkama veze možeš dozvoliti slanje opisa 2D crteža na Cloudflare AI. Opis ostaje u polju.');
 if(prefersOffline)throw Error('Lokalna provjera nije uspjela. Opis ostaje na uređaju.');
-const health=await betaHealth().catch(()=>{throw Error('Nije uspjela mrežna izrada. Za lokalnu aplikaciju navedi početne vrijednosti i radnju svakog dugmeta. Opis je sačuvan u polju.')});
+const health=await betaHealth(!betaState.ready).catch(()=>{throw Error('Nije uspjela mrežna izrada. Za lokalnu aplikaciju navedi početne vrijednosti i radnju svakog dugmeta. Opis je sačuvan u polju.')});
 elC('ready').textContent=betaCapabilityLabel(health);
 if(health.streaming!==true)throw Error('Prijenos odgovora trenutno nije dostupan.');
 publicNativeTools=health.studioTools==='clea7.studio-tools/1';
@@ -905,7 +905,7 @@ if(controller.signal.aborted||interrupting)return;
 if(candidate?.reply&&!CLEA7PublicBrain.reviewRevision(question,betaMemory.all(),candidate.reply)){body.dataset.engine=candidate.source;body.dataset.model=candidate.model||'';body.parentElement.dataset.mode='hybrid';reply=candidate.reply;update(()=>decorateReply(body,reply));offerLength(body,sample);betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='CLEA je završila odgovor. Provjeri važne tvrdnje.';elC('ready').textContent='Odgovor završen';return;}
 }
 let h;
-try{h=await betaHealth();}
+try{h=await betaHealth(!betaState.ready&&!hybridEligible(question));}
 catch(error){
 if(hybridConsent.checked&&Date.now()<quotaUntil&&!webSearch&&hybridEligible(question))
 throw Error('Dostignuto je ograničenje cloud razgovora, a HP nije dostupan. Pokušaj ponovo kasnije.');
@@ -1102,7 +1102,7 @@ message('Ti',studioQuestion);return publicCreate(studioQuestion);
 }
 if(ownerPublicHost&&(!active||!globalThis.CLEA7Workbench)&&studioQuestion&&!prefersOffline){
 const probeEpoch=contextEpoch;publicRouting=true;submit.disabled=true;
-try{const h=await betaHealth();offlineHelp.checked=false;elC('ready').textContent=betaCapabilityLabel(h);}
+try{const h=await betaHealth(!betaState.ready);offlineHelp.checked=false;elC('ready').textContent=betaCapabilityLabel(h);}
 catch{
 offlineHelp.checked=true;
 if(!active&&await browserReady(studioQuestion)&&probeEpoch===contextEpoch&&input.value.trim()===studioQuestion&&!loading)

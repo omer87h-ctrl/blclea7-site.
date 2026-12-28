@@ -105,7 +105,7 @@
     }
    }
    const signal=controller.signal;
-   const hp=await healthCheck();
+   const hp=await healthCheck(!health&&(!consent.checked||!hybrid?.ready||Date.now()<cloudRetryAt));
    if(signal.aborted||ticket!==generation)return;
    if(hp){
     try{reply=await remoteReply(value,body,signal);}
