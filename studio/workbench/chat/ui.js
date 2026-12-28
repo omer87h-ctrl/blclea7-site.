@@ -386,7 +386,7 @@ if(!proposal&&CLEA7SynthesisStudent.parse(intent).type==='tool')throw Error('Nis
 if(authorController.signal.aborted||interrupting)throw Error('Izrada je zaustavljena.');
 if(!proposal&&(prefersOffline||!ownerPublicHost))throw Error('Za ovaj zahtjev je potrebna mrežna izrada.');
 }
-if(!proposal&&mode==='create'&&!resumeDraft&&(intent===question||intent===CLEA7PublicBrain.imageRequest(question))&&canPlanHere(intent)){
+if(!proposal&&mode==='create'&&!resumeDraft&&(CLEA7PublicBrain.vectorIntent(intent)||(intent===question||intent===CLEA7PublicBrain.imageRequest(question))&&canPlanHere(intent))){
 const propose=CLEA7PublicBrain.vectorIntent(intent)?CLEA7PublicBrain.proposeVector:CLEA7PublicBrain.proposeCompact;
 proposal=await propose(intent,project,authorController.signal,async(q,h,signal)=>!prefersOffline&&await hybridAnswer(q,h,signal,planConsent)||devicePlan(q,signal),
 text=>{feedback.textContent=text;status.textContent=text;progress.textContent=text;});
@@ -1030,6 +1030,17 @@ return;
 if(publicRouting)return;
 if(ownerPublicHost&&!active&&!prefersOffline&&!webCheck.checked&&!betaState.ready&&globalThis.CLEAResearch?.offer(studioQuestion,message,input,taskMode.value))return;
 if(ownerPublicHost&&!active&&['auto','chat','create'].includes(taskMode.value)){
+const visual=globalThis.CLEA7Visual?.route(studioQuestion);
+if(visual?.kind==='raster'){
+message('Ti',studioQuestion);input.value='';
+const picture=CLEA7Visual.paint(visual);
+const body=message('CLEA AI',picture.caption);
+const img=document.createElement('img');img.src=picture.url;img.alt=picture.alt;img.width=Math.min(280,picture.width);img.style.maxWidth='100%';img.style.height='auto';img.style.borderRadius='16px';
+body.append(document.createElement('br'),img);
+betaMemory.add(studioQuestion,picture.memory,persistence.checked);
+spokenReply=picture.caption;readReply.disabled=false;feedback.textContent='Slika je lokalni raster. Draw nije mijenjan.';status.textContent=feedback.textContent;return;
+}
+if(visual?.kind==='vector'&&(!prefersOffline||canPlanHere(visual.drawPrompt)||CLEA7PublicBrain.vectorIntent(visual.drawPrompt))){message('Ti',studioQuestion);return publicCreate(studioQuestion,'create',visual.drawPrompt);}
 const draw=CLEA7PublicBrain.imageRequest(studioQuestion);
 if(draw&&(!prefersOffline||canPlanHere(draw))){message('Ti',studioQuestion);return publicCreate(studioQuestion,'create',draw);}
 if(!prefersOffline&&taskMode.value!=='create'&&CLEA7PublicBrain.lookupRequest(studioQuestion))return betaChat(studioQuestion);

@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict');
+require('../studio/workbench/clea-visual.js');
 require('../studio/workbench/public-studio-brain.js');
 const {selfInquiry,systemFacts,reviewedText,dialogueHistory}=CLEA7PublicBrain;
 for(const q of ['Ko si ti i čiji si model?','Kako radi tvoja sinteza?','Kosi ti','Jesi li GPT-4?','Šta sve možeš?'])assert.ok(selfInquiry(q),q);
@@ -24,10 +25,13 @@ assert.equal(CLEA7PublicBrain.cloudConversation(edit,turns,false),null);
 const {lookupRequest,imageRequest}=CLEA7PublicBrain;
 for(const q of ['pa vidi na internetu','provjeri na netu','ko je on','Ko je kreirao Brzo i Lokalno?'])assert.ok(lookupRequest(q),q);
 for(const q of ['nemoj na internet','napiši priču','Kako se pravi slika?'])assert.ok(!lookupRequest(q)&&!imageRequest(q));
-assert.equal(imageRequest('generiši sliku slona'),'Nacrtaj slona');
-assert.equal(imageRequest('Molim te kreiraj mi ilustraciju stare luke'),'Nacrtaj stare luke');
-assert.equal(imageRequest('Generate an image of a sailboat'),'Nacrtaj a sailboat');
+assert.equal(imageRequest('generiši sliku slona'),'slona');
+assert.equal(imageRequest('Molim te kreiraj mi ilustraciju stare luke'),'stare luke');
+assert.equal(imageRequest('Generate an image of a sailboat'),'a sailboat');
 assert.equal(imageRequest('napravi aplikaciju za slike'),'');
+assert.equal(CLEA7Visual.route('generiši sliku jabuke').kind,'raster');
+assert.equal(CLEA7Visual.route('nacrtaj jabuku').kind,'vector');
+assert.notEqual(CLEA7Visual.route('generiši sliku jabuke').kind,CLEA7Visual.route('nacrtaj jabuku').kind);
 
 require('../studio/workbench/synthesis-student.js');
 {

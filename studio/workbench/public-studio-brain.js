@@ -34,8 +34,10 @@ const r=await ask(toolPrompt(intent,authoring),{signal,onStatus});
 return r;
 }
 function imageRequest(text){
-const m=text.trim().match(/^(?:(?:molim te|molim|daj|hajde|please)\s+)?(?:generi[šs]i|generiraj|napravi|kreiraj|izradi|stvori|generate|create|make)\s+(?:mi\s+|me\s+)?(?:an? )?(?:sliku|crte[žz]|ilustraciju|image|picture|illustration)(?:\s+|:\s*)(?:od |of |:\s*)?(.+)$/iu);
-return m&&m[1].trim()?'Nacrtaj '+m[1].trim():'';
+// Raster pictures are not Draw. Returning a draw prompt here used to send
+// "generiši sliku jabuke" into vector planning, which then failed closed.
+const visual=s.CLEA7Visual?.route(text);
+return visual?.kind==='raster'?visual.subject:'';
 }
 function lookupRequest(q){
 return /^(?:(?:pa|onda|molim te|hajde|daj) )*(?:(?:vidi|pogledaj|provjeri|proveri|pretrazi|potrazi|istrazi) (?:to |ga |je )?(?:na internetu|na netu|na webu|online|internet|web)|(?:t?ko je (?:on|ona|autor)|(?:t?ko|čiji|ciji|cija|who) .*(?:brzo i lokalno|clea 7|clea ai).*))[?!. ]*$/.test(normalized(q));
@@ -482,6 +484,17 @@ if(pixels<20)throw Error('Missing visible material @'+(i+1));
 return {format:'clea7.studio-tools/1',operations:[{tool:'project.create',grammar:'classic',screen:'home',title:doc.title},
 {tool:'ui.compose',screen:'home',nodes:[{kind:'space',id:'artwork',label:doc.title,size:[800,500],children}]}],checks:[]};
 }
+async function localVector(intent,project,signal,palette,progress){
+const doc=s.CLEA7Visual?.vectorDocument?.(intent,palette);
+if(!doc)return null;
+progress('Slažem lokalni vektorski crtež…');
+const plan=vectorPlan(JSON.stringify(doc),palette);
+const proposal=await s.CLEA7AppAuthoring.operate(plan,{project,mode:'create',signal});
+await s.CLEA7AppAuthoring.recheck(proposal,project,{signal});
+proposal.previewOnly=true;proposal.modelInvoked=false;proposal.sourceOrigin='device-draw';
+proposal.modelProfile='CLEA lokalni Draw';
+return proposal;
+}
 async function proposeVector(intent,project,signal,ask,progress){
 if(!vectorIntent(intent))return null;
 const palette=requestedColors(intent);
@@ -493,7 +506,7 @@ signal.throwIfAborted();
 progress(i?'Ispravljam konture…':'Oblikujem slojeve crteža…');
 const response=await ask((prompt+correction).slice(0,2950),[],signal);
 signal.throwIfAborted();
-if(!response)return null;
+if(!response)break;
 try{
 const plan=vectorPlan(response.reply,palette);
 progress('Provjeravam crtež u BIL Runtimeu…');
@@ -508,7 +521,7 @@ correction=(e.message==='Detached contours'?' Join disconnected color fragments 
 if(response.reply.length<1500)correction+=' Previous invalid geometry: '+response.reply;
 }
 }
-return null;
+return localVector(intent,project,signal,palette,progress);
 }
 function cloudPlanPrompt(intent,repair=''){
 const text='Design a single-screen interactive app in the task language. Only a JSON object with four arrays named v,e,s,t. No markdown or code. '
@@ -577,7 +590,7 @@ say('Mogu napraviti aplikaciju s dugmadima koja mijenjaju broj. Reci mi početnu
 say('Možeš je pokrenuti ovdje, urediti u Studiju ili preuzeti BIL izvor.','Run it here, edit it in Studio or download the BIL source.');
 }
 if(h?.executionEngine==='clea7.executed-creation/1')say('Mogu pokušati izraditi i složeniji projekat prema tvom opisu.','I can also try building a more complex project from your description.');
-if(h?.visualResearch&&h.executionEngine)say('Za Draw opiši oblik, boju i položaj predmeta.','For Draw, describe the shape, colour and position.');
+if(h?.visualResearch&&h.executionEngine)say('Za vektorski Draw opiši oblik i boju. Slika jabuke ide zasebno, kao raster na uređaju.','For vector Draw, describe shape and colour. A picture of an apple is a separate on-device raster.');
 if(h?.webSearch)say('Mogu pretražiti internet i navesti izvore.','I can search the web and cite sources.');
 if(!lines.length)say('U Studiju možeš crtati, uređivati BIL i pokrenuti projekat.','In Studio you can draw, edit BIL and run a project.');
 return lines.join('\n\n');
@@ -611,5 +624,10 @@ const v=words[key];return key===w?v:v[0].toUpperCase()+v.slice(1);
 })).join('');
 }
 
-s.CLEA7PublicBrain=Object.freeze({imageRequest,lookupRequest,selfInquiry,systemFacts,reviewedText,falseIdentity,vectorIntent,requestedColors,vectorPlan,proposeVector,dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
+function checkedVector(intent){
+const palette=requestedColors(intent);
+const doc=s.CLEA7Visual?.vectorDocument?.(intent,palette);
+return doc?vectorPlan(JSON.stringify(doc),palette):null;
+}
+s.CLEA7PublicBrain=Object.freeze({imageRequest,lookupRequest,selfInquiry,systemFacts,reviewedText,falseIdentity,vectorIntent,requestedColors,vectorPlan,proposeVector,checkedVector,dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);
