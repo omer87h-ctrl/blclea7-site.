@@ -1,0 +1,56 @@
+name: CLEA isolated workspace browser
+on:
+  push:
+    branches: [qa/clea-lab-155]
+    paths: [.github/workflows/clea-lab-155.yml]
+permissions:
+  contents: read
+jobs:
+  execute:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run real BIL projects and check deterministic weights
+        run: node tests/test_event_student.cjs
+      - name: Desktop and mobile browser
+        run: |
+          npm install --prefix /tmp/qa --no-audit --no-fund --ignore-scripts playwright-core@1.56.1
+          python -m http.server 17777 --bind 127.0.0.1 >/dev/null 2>&1 &
+          node <<'NODE'
+          const {chromium}=require('/tmp/qa/node_modules/playwright-core'),assert=require('node:assert/strict');
+          (async()=>{
+           const browser=await chromium.launch({channel:'chrome'});
+           try{
+            for(const width of [390,1366]){
+             const p=await browser.newPage({viewport:{width,height:880},isMobile:width<500,hasTouch:width<500});
+             p.setDefaultTimeout(12000);
+             p.on('pageerror',e=>console.log('JS fault',e.name));
+             await p.goto('http://127.0.0.1:17777/razgovor/',{waitUntil:'domcontentloaded'});
+             await p.waitForFunction(()=>!!window.CLEATrial&&!!window.CLEA7AppAuthoring);
+             const ask=async q=>{await p.locator('#chat-question').fill(q);await p.locator('#chat-send').click()};
+             await ask('Napravi aplikaciju za rasadnik. Stabla: 19. Sadnice: 8. Dugme Sadnja dodaje Stabla za 4. Dugme Isporuka smanjuje Sadnice za 2.');
+             const lab=p.locator('[data-bil-lab]').first();
+             await lab.waitFor();
+             console.log('Lab ready',width);
+             await ask('Pritisni Sadnja 2 puta pa Isporuka');
+             await p.getByText('Stabla = 27 · Sadnice = 6').first().waitFor();
+             await ask('Poništi zadnju radnju');
+             await p.getByText('Stabla = 27 · Sadnice = 8').first().waitFor();
+             console.log('Events and undo verified',width);
+             await lab.locator('summary').click();
+             const editor=lab.locator('textarea'),src=await editor.inputValue();
+             await editor.fill('invalid BIL ...');
+             await lab.locator('button').first().click();
+             await lab.getByText(/Provjera nije prošla/).waitFor();
+             await lab.locator('button').last().click();assert.equal(await editor.inputValue(),src);
+             await editor.fill(src.replace('Sadnja','Obnova'));
+             await lab.locator('button').first().click();
+             await p.locator('[data-bil-lab]').nth(1).waitFor();
+             assert((await p.locator('[data-bil-lab] textarea').nth(1).inputValue()).includes('Obnova'));
+             console.log('Compile, restore and edit verified',width);
+             await p.close();
+            }
+           }finally{await browser.close()}
+          })().catch(e=>{console.error(e.name,e.stack.split('\n').filter(x=>x.includes('[stdin]')));process.exitCode=1})
+          NODE
