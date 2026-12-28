@@ -28,3 +28,14 @@ assert.equal(imageRequest('generiši sliku slona'),'Nacrtaj slona');
 assert.equal(imageRequest('Molim te kreiraj mi ilustraciju stare luke'),'Nacrtaj stare luke');
 assert.equal(imageRequest('Generate an image of a sailboat'),'Nacrtaj a sailboat');
 assert.equal(imageRequest('napravi aplikaciju za slike'),'');
+
+require('../studio/workbench/synthesis-student.js');
+{
+ const student=globalThis.CLEA7SynthesisStudent;
+ const task='Izradi aplikaciju za bodove. Početni rezultat je 31. Tipka Bonus množi sa 3. Dugme Kazna oduzima 7. Gumb Novi krug postavlja na 0.';
+ const plan=student.infer(task,{}).plan;
+ assert.deepEqual(plan.checks.map(c=>c.expect.Stanje),[93,86,0]);
+ assert.equal(student.parse(task+' Sačuvaj u PDF.'),null);
+ assert.equal(student.parse(task+' Tipka Bonus dodaje 1.'),null);
+ assert.equal(student.parse('Build an app. Initial count is 12. Button Plus adds 8.').initial,12);
+}
