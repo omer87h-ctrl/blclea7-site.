@@ -17,6 +17,14 @@ for(const h of [b.conversationContext('Gdje je Modrina?',{all:()=>rows}).history
 check(b.cloudConversation('Šta sada?',rows,false)===null,'consent');
 check(!b.reviewedText('Ja sam GPT-4.',true),'identity');
 check(b.reviewedText('Razumem ovaj primer.',true)==='Razumijem ovaj primjer.','language');
+const tiny=v.vectorDocument('Nacrtaj jabuku');
+for(const part of tiny.layers)part[2]=part[2].map(n=>Math.round(n/3));
+let reason;
+try{b.vectorPlan(JSON.stringify(tiny));}catch(e){reason=e.message;}
+check(reason==='Subject too small','undersize detection');
+const repaired=b.vectorPlan(JSON.stringify(tiny),[],true);
+const compiled=s.CLEA7BIL.compile(s.CLEA7StudioTools.emit(repaired).source);
+check(compiled.ir.ui.screens[0].children[0].children[0].style.height>=350,'fit');
 return buf.length;
 }
 require("../studio/workbench/bil-compiler.js");require("../studio/workbench/studio-operator.js");require("../studio/workbench/clea-visual.js");require("../studio/workbench/public-studio-brain.js");verify(globalThis);
