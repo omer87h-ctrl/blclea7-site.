@@ -11,8 +11,8 @@
   },
   "knowledge": {
     "path": "knowledge.json",
-    "bytes": 46566,
-    "sha256": "5129c44271eb6531b00c3d0f3fa6863d1c7abfeb3cb7833f50e8ab335f0e3c73"
+    "bytes": 29631,
+    "sha256": "860b61e3f3f57de1b47a9d1fe4a098ae2690e992a3f0f80aa00961185a22e946"
   },
   "owner": "Brzo i Lokalno",
   "originalWeights": true,

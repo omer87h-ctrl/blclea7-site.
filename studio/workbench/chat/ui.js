@@ -492,8 +492,8 @@ document.querySelector('[data-panel="draw"]')?.click();const drawRun=document.ge
 }catch(error){result.textContent=error.message;apply.disabled=!review.checked;}};
 body.append(heading,summary,structure);
 if(proposal.previewOnly&&globalThis.CLEA7Visual?.renderLayers){
- const art=screens[0]?.children?.find(n=>n.id==='artwork'&&n.kind==='space');
- if(art?.children?.every(n=>n.kind==='drawing')){
+ const art=screens[0]?.children?.find(n=>n.id==='bilui_artwork'&&n.type==='space');
+ if(art?.children?.every(n=>n.type==='drawing'&&n.closed)){
  const png=node('button','Preuzmi PNG nacrt');png.type='button';
  png.onclick=()=>{try{
  const bytes=CLEA7Visual.renderLayers(art.children);
