@@ -418,12 +418,13 @@ parts.slice(1).filter(p=>p.size<parts[0].size*.18&&(p.colors.get(c)||0)>p.size*.
 }
 // Reframe a single connected foreground only. Preserve the baseline and
 // relative part geometry. Leave edge-to-edge scenery and multi-object scenes alone.
-function reframe(children,palette){
+function reframe(children,palette,repair=false){
 const parts=children.filter(n=>{
 const b=n.style;
 return b.x>0&&b.y>0&&b.x+b.width<800&&b.y+b.height<500;
 });
-if(parts.length<2||!parts.some(n=>palette.includes(n.fill.toUpperCase())))return;
+if(repair&&parts.length!==children.length)return;
+if(parts.length<2||!repair&&!parts.some(n=>palette.includes(n.fill.toUpperCase())))return;
 const group=new Set([parts[0]]);
 for(const n of group)for(const other of parts){
 const a=n.style,b=other.style;
@@ -433,16 +434,17 @@ if(group.size!==parts.length)return;
 const bounds=parts.map(n=>n.style);
 const x=Math.min(...bounds.map(b=>b.x)),y=Math.min(...bounds.map(b=>b.y));
 const right=Math.max(...bounds.map(b=>b.x+b.width)),bottom=Math.max(...bounds.map(b=>b.y+b.height));
-const scale=Math.min(3,440/(right-x),(bottom-14)/(bottom-y));
+const scale=repair?Math.min(8,640/(right-x),400/(bottom-y)):Math.min(3,440/(right-x),(bottom-14)/(bottom-y));
 if(scale<1.2)return;
-const left=Math.max(12,Math.min(788-(right-x)*scale,(x+right-(right-x)*scale)/2));
+const base=repair?(500-(bottom-y)*scale)/2:y;
+const left=repair?(800-(right-x)*scale)/2:Math.max(12,Math.min(788-(right-x)*scale,(x+right-(right-x)*scale)/2));
 const round=v=>Math.round(v*100)/100;
 for(const b of bounds){
-b.x=round(left+(b.x-x)*scale);b.y=round(bottom+(b.y-bottom)*scale);
+b.x=round(left+(b.x-x)*scale);b.y=round(repair?base+(b.y-y)*scale:bottom+(b.y-bottom)*scale);
 b.width=round(b.width*scale);b.height=round(b.height*scale);
 }
 }
-function vectorPlan(raw,palette=[]){
+function vectorPlan(raw,palette=[],repair=false){
 const doc=JSON.parse(raw.trim().replace(/^`{3}(?:json)?\s*|\s*`{3}$/gi,''));
 const fail=()=>{throw Error('Invalid vector bounds or composition');};
 const label=x=>typeof x==='string'&&/^[\p{L}\p{N} .-]{1,48}$/u.test(x)&&x.trim();
@@ -473,7 +475,7 @@ colors.add(fill.toLowerCase());
 children.push({kind:'drawing',id:'layer_'+children.length,label:name,points,closed:true,fill,ink:fill,weight:1,style:{x,y,width,height}});
 }
 if(!detail||colors.size<2)fail();
-reframe(children,palette);
+reframe(children,palette,repair);
 const {areas,buffer}=visibleLayers(children);
 const visible=new Set(children.filter((_,i)=>areas[i]>=10).map(n=>n.fill.toUpperCase()));
 if(visible.size<2||areas.filter(n=>n>=10).length<3)fail();
@@ -518,7 +520,13 @@ const response=await ask((prompt+correction).slice(0,2950),[],signal);
 signal.throwIfAborted();
 if(!response)break;
 try{
-const plan=vectorPlan(response.reply,palette);
+let plan;
+try{plan=vectorPlan(response.reply,palette);}
+catch(error){
+ if(error.message!=='Subject too small')throw error;
+ progress('Prilagođavam veličinu crteža…');
+ plan=vectorPlan(response.reply,palette,true);
+}
 const parts=plan.operations[1].nodes[0].children;
 if(new Set(parts.map(p=>normalized(p.label))).size<3)throw Error('Missing distinct parts');
 progress('Provjeravam crtež u BIL Runtimeu…');
