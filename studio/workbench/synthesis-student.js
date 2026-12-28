@@ -137,9 +137,50 @@ function register(name,q){
  if(!entries||Array.isArray(entries)||typeof entries!=='object'||Object.keys(entries).length>=16||Object.hasOwn(entries,name))return false;
  try{s.sessionStorage.setItem(registry,JSON.stringify({...entries,[name]:q}));return true;}catch{return false;}
 }
+// Compile complete, explicit state transitions only. A partial parse must
+// leave the entire request to the existing planner, including extra constraints.
+function transitionSpec(q){
+ const lines=q.trim().replace(/[.!]$/,'').split(/[.;\n]+|,\s*(?=dugme |tipka |gumb |button )/iu).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean);
+ if(lines.length<3||lines.length>11)return null;
+ const header=lines.shift().match(/^(?:molim (?:te )?)?(?:napravi|kreiraj|izradi|make|build|create) (?:mi )?(?:an? )?(?:aplikaciju|app|application)(?: (?:za|for) ([\p{L}][\p{L} -]{0,42}))?$/iu);
+ if(!header)return null;
+ const start=normal(lines.shift()).match(/^(?:pocetn[ioa]|initial|start)(?: (stanje|broj|zaliha|vrijednost|rezultat|bodovi|saldo|count|value|score|balance|stock))?(?: je| is|:| =)? (\d{1,6})(?: ([a-z]{1,20}))?$/);
+ if(!start)return null;
+ const actions=[],names=new Set();
+ const output=/^(?:prikazi|pokazi|show|display) (?:trenutn[oiau] |current )?(?:stanje|vrijednost|broj|rezultat|saldo|zalihe|value|count|score|balance|stock)$/;
+ for(const line of lines){
+  if(output.test(normal(line)))continue;
+  const m=line.match(/^(?:dugme|tipka|gumb|button) ["“]?([\p{L}][\p{L}\d -]{0,28}?)["”]? (dodaje|dodaj|povećava za|povecava za|oduzima|oduzmi|smanjuje za|množi sa|mnozi sa|postavlja na|adds?|subtracts?|multiplies by|sets? to|\+|-|\*) (\d{1,5})$/iu);
+  if(!m||names.has(normal(m[1]))||actions.length>=7)return null;
+  names.add(normal(m[1]));
+  const op=normal(m[2]),symbol=/^(oduz|smanj|subtract|-)/.test(op)?'-':/^(mnoz|multipl|\*)/.test(op)?'*':/^(postav|set)/.test(op)?'=':'+';
+  actions.push({label:m[1],symbol,n:Number(m[3])});
+ }
+ if(!actions.length)return null;
+ let v=Number(start[2]);
+ for(const {symbol,n} of actions){
+  v=symbol==='='?n:symbol==='*'?v*n:symbol==='-'?v-n:v+n;
+  if(!Number.isSafeInteger(v)||Math.abs(v)>99999999)return null;
+ }
+ return {type:'transitions',title:header[1]||start[3]||start[1]||'Stanje',initial:Number(start[2]),actions};
+}
+function transitionPlan(spec){
+ const b=builder(spec.title);
+ b.declare('let Stanje = '+spec.initial);
+ b.nodes.push({kind:'show',id:'value_out',bind:'Stanje'});
+ let value=spec.initial;
+ spec.actions.forEach(({label,symbol,n},i)=>{
+  const flow='step_'+i;
+  b.event(flow,label,'Stanje = '+(symbol==='='?'':'Stanje '+symbol+' ')+n);
+  switch(symbol){case '=':value=n;break;case '*':value*=n;break;case '-':value-=n;break;default:value+=n;}
+  b.checks.push({flow,expect:{Stanje:value}});
+ });
+ return b.finish();
+}
 function parse(q){
  if(typeof q!=='string'||q.length>1200)return null;
  const text=normal(q);
+ const explicit=transitionSpec(q);if(explicit)return explicit;
  const tool=toolSpec(text);if(tool)return tool;
  let r=text.match(/^(?:(?:nacrtaj|dopuni|napravi|izradi|modeliraj|draw|complete|create) )?([23])d (?:profil|profile)(?: (?:sirina|widths))?\s*:?\s*((?:\d{1,2}|\?)(?:(?:\s*[,;]\s*|\s+)(?:\d{1,2}|\?)){5})$/);
  if(r&&r[2].includes('?'))return {type:'profile',dimension:+r[1],row:r[2].split(/\s*[,;]\s*|\s+/).map(x=>x==='?'?null:+x)};
@@ -224,15 +265,20 @@ function profile({row,dimension},m){
 function infer(q,weights){
  const task=parse(q);
  if(!task)return null;
+ if(task.type==='transitions')return {type:task.type,plan:transitionPlan(task)};
  const m=weights[task.type];
  const out=task.type==='tool'?toolProgram(task.reuse?stored(task.name)||task:task,m):task.type==='profile'?profile(task,m):{plan:task.type==='series'?series(task.row,m):calculator(task.terms,m)};
  return out.plan?{...out,type:task.type,modelSHA256:m.sha256}:null;
 }
 async function propose(q,project,signal){
  const spec=parse(q);if(!spec)return null;
- const result=infer(q,await load());
+ const result=infer(q,spec.type==='transitions'?null:await load());
  if(!result||signal?.aborted)return null;
  const proposal=await s.CLEA7AppAuthoring.operate(result.plan,{project,mode:'create',signal});
+ if(spec.type==='transitions'){
+  await s.CLEA7AppAuthoring.recheck(proposal,project,{signal});
+  return {...proposal,sourceOrigin:'local-studio-tools',modelInvoked:false};
+ }
  if(spec.save){
   await s.CLEA7AppAuthoring.recheck(proposal,project);
   if(!signal?.aborted)proposal.toolSaved=register(spec.name,q);
