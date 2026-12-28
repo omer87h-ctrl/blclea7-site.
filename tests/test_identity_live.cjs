@@ -39,3 +39,16 @@ require('../studio/workbench/synthesis-student.js');
  assert.equal(student.parse(task+' Tipka Bonus dodaje 1.'),null);
  assert.equal(student.parse('Build an app. Initial count is 12. Button Plus adds 8.').initial,12);
 }
+
+{
+ const question='Šta sve možeš?',last='CLEA Hybrid · Cloudflare';
+ for(const q of [question,'Sta mozes uraditi?', 'Šta sve znaš?', 'What can you do?'])assert.ok(selfInquiry(q));
+ const student=globalThis.CLEA7SynthesisStudent;
+ const local=systemFacts({student,question,last,hp:{ready:false,webSearch:true}});
+ assert.match(local,/razgovora/);
+ assert.doesNotMatch(local,/Cloudflare|HP|model|pretražiti|preuzeti/);
+ assert.match(systemFacts({question,cloud:{ready:true}}),/doraditi tekst/);
+ assert.match(systemFacts({question,hp:{ready:true,webSearch:true}}),/pretražiti/);
+ assert.doesNotMatch(systemFacts({question:'Ko si ti?',last}),/Cloudflare/);
+ assert.match(systemFacts({question:'Koji model koristiš?',last}),/Cloudflare/);
+}
