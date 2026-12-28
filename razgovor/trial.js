@@ -68,7 +68,7 @@ function prepare(proposal){
  }
  return {command,run,close(){closed=true;engine?.close();history=[];},hint:'Odvojena proba u razgovoru. Napiši „Pritisni '+actions.values().next().value.label+'“, „Stanje probe“ ili „Poništi zadnju radnju“. Projekt se ne mijenja.'};
 }
-function editor(host,source,accept,previewOnly=false){
+function editor(host,source,accept,previewOnly=false,verified=true){
  const doc=host.ownerDocument;
  const make=(tag,caption)=>{const el=doc.createElement(tag);el.textContent=caption;return el;};
  const area=make('textarea',''),run=make('button','Provjeri i pokreni'),restore=make('button','Vrati provjereni kod'),note=make('p','Kod ostaje u ovoj kartici. Primjena na projekt traži poseban pregled.');
@@ -77,8 +77,8 @@ function editor(host,source,accept,previewOnly=false){
  area.value=source;area.rows=12;area.spellcheck=false;area.maxLength=131072;
  area.setAttribute('aria-label','BIL izvor');area.style.cssText='box-sizing:border-box;width:100%;min-width:0;max-height:45vh;font-family:monospace;white-space:pre;overflow:auto';
  note.setAttribute('role','status');
- let stable=source;
- restore.type=run.type='button';restore.disabled=!source;
+ let stable=verified?source:"";
+ restore.type=run.type='button';restore.disabled=!stable;
  restore.onclick=()=>{area.value=stable;area.focus();note.textContent='Vraćen je posljednji provjereni izvor.';};
  run.onclick=async()=>{
   if(run.disabled||!area.value.trim())return;

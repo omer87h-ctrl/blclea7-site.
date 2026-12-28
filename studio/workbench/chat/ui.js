@@ -467,7 +467,7 @@ const manual=node('a','Otvori STORE autorski prostor');manual.href='https://brzo
 panel.append(heading,node('p','Objava je odvojena od AI kreiranja. Koristi produkcijski APK/EXE iz odgovarajućeg alatnog lanca. CLEA7 paket je dostupan za Runtime, ali još nije prihvaćen format STORE-a.'),download,label,fileLabel,send,manual);
 return panel;
 }
-function lab(host,src='',preview=false){globalThis.CLEATrial?.editor(host,src,p=>proposalUI(message('CLEA AI',''),p),preview);}
+function lab(host,src='',preview=false,verified=true){globalThis.CLEATrial?.editor(host,src,p=>proposalUI(message('CLEA AI',''),p),preview,verified);}
 function proposalUI(body,proposal){
 trial?.close();trial=globalThis.CLEATrial?.prepare(proposal)||null;
 body.replaceChildren();const heading=document.createElement('h3');heading.textContent=proposal.previewOnly?'Nacrt · vizuelno neprovjereno':proposal.sourceOrigin==='local-studio-tools'?'Studio radnje su izvršene u provjeri':'BIL aplikacija je pripremljena za pregled';
@@ -718,6 +718,7 @@ function prose(value){CLEA7PublicBrain.prose(body,value);}
 for(const match of text.matchAll(pattern)){
 prose(text.slice(at,match.index));const pre=document.createElement('pre'),code=document.createElement('code');code.textContent=match[2];pre.append(code);body.append(pre);at=match.index+match[0].length;
 if(match[1].toLowerCase()==='bil'&&globalThis.CLEA7Core){
+lab(body,match[2],false,false);
 const check=document.createElement('button');check.type='button';check.textContent='Provjeri BIL prijedlog';
 const result=document.createElement('p');result.setAttribute('role','status');body.append(check,result);
 check.onclick=async()=>{

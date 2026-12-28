@@ -16,7 +16,6 @@ jobs:
       - name: Desktop and mobile browser
         run: |
           npm install --prefix /tmp/qa --no-audit --no-fund --ignore-scripts playwright-core@1.56.1
-          python -m http.server 17777 --bind 127.0.0.1 >/dev/null 2>&1 &
           node <<'NODE'
           const {chromium}=require('/tmp/qa/node_modules/playwright-core'),assert=require('node:assert/strict');
           (async()=>{
@@ -26,7 +25,7 @@ jobs:
              const p=await browser.newPage({viewport:{width,height:880},isMobile:width<500,hasTouch:width<500});
              p.setDefaultTimeout(12000);
              p.on('pageerror',e=>console.log('JS fault',e.name));
-             await p.goto('http://127.0.0.1:17777/razgovor/',{waitUntil:'domcontentloaded'});
+             await p.goto('https://clea7.brzoilokalno.com/razgovor/',{waitUntil:'domcontentloaded'});
              await p.waitForFunction(()=>!!window.CLEATrial&&!!window.CLEA7AppAuthoring);
              const ask=async q=>{await p.locator('#chat-question').fill(q);await p.locator('#chat-send').click()};
              await ask('Napravi aplikaciju za rasadnik. Stabla: 19. Sadnice: 8. Dugme Sadnja dodaje Stabla za 4. Dugme Isporuka smanjuje Sadnice za 2.');
@@ -49,6 +48,19 @@ jobs:
              await p.locator('[data-bil-lab]').nth(1).waitFor();
              assert((await p.locator('[data-bil-lab] textarea').nth(1).inputValue()).includes('Obnova'));
              console.log('Compile, restore and edit verified',width);
+             await p.reload({waitUntil:'domcontentloaded'});
+             await p.waitForFunction(()=>!!window.CLEATrial&&!!window.CLEA7AppAuthoring);
+             await ask('Otvori BIL radionicu');
+             const blank=p.locator('[data-bil-lab]').last();
+             await blank.locator('textarea').fill("screen home \"Staklenik\" {\nheading \"Dnevna potrošnja\"\nshow voda\nbutton \"Zalij\" runs zalij\nbutton \"Dopuni\" runs dopuni\n}\nstart home\nlet voda = 42\nlet protok = 3\non zalij { voda = voda - protok * 2 }\non dopuni { voda = voda + 13 }");
+             await blank.locator('button').first().click();
+             await p.getByRole('button',{name:'Prikaži interaktivnu aplikaciju'}).last().click();
+             const view=p.locator('[data-ai-app-preview]');
+             await view.getByRole('button',{name:'Zalij',exact:true}).click();
+             await view.getByText('36',{exact:true}).first().waitFor();
+             await view.getByRole('button',{name:'Dopuni',exact:true}).click();
+             await view.getByText('49',{exact:true}).first().waitFor();
+             console.log('Compile, free BIL 42 -> 36 -> 49',width);
              await p.close();
             }
            }finally{await browser.close()}
