@@ -739,7 +739,7 @@
     {
       "path": "studio/workbench/index.html",
       "bytes": 18989,
-      "sha256": "b69ab003416b4e62cb8c31183b9eec54838012168a0d19c032a1db0c42bb29ff"
+      "sha256": "2dc1995af9b25f5c7853a4719847f720c6093ae309b5e00cc86616c2d4f0f9ff"
     },
     {
       "path": "studio/workbench/intelligence.js",
@@ -953,8 +953,8 @@
     },
     {
       "path": "studio/workbench/synthesis-student.js",
-      "bytes": 31380,
-      "sha256": "8134515bc291b18e3c58a8b755690de1b556c4428fa199067339528cb5897235"
+      "bytes": 34223,
+      "sha256": "3fd59f2ecd448b98e9b8545d77ba9d3c41f0f859661d7ea64a08866a587b1bd8"
     },
     {
       "path": "studio/workbench/places.json",
