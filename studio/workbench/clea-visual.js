@@ -31,11 +31,35 @@ function route(text){
  const image=/\b(?:slik\w*|ilustracij\w*|fotograf\w*|fotk\w*|image|picture|illustration|photo)\b/.test(q);
  const draw=/^(?:(?:molim te|molim|hajde|ajde|ajd|daj)\s+)?(?:nacrtaj|iscrtaj|skiciraj|draw|sketch)\b/.test(q);
  const make=/\b(?:generis\w*|generiraj|napravi|kreiraj|izradi|stvori|generate|create|make|hocu|zelim)\b/.test(q);
- const key=subjectKey(q+' '+extractSubject(raw));
- if(image&&(make||draw||/^(?:slik|image|picture|photo|ilustr)/.test(q)))return pack('raster',raw,key);
+ const key=subjectKey(extractSubject(raw));
+ if(image&&(make||draw||/^(?:slik|image|picture|photo|ilustr)/.test(q)))return pictureRoute(raw,key);
  if(draw&&!image)return pack('vector',raw,key);
- if(make&&key&&!image)return pack('raster',raw,key);
+ if(make&&key&&!image&&/^(?:napravi|generis\w*|kreiraj|izradi|stvori|generate|create|make)\b/.test(q))return pictureRoute(raw,key);
  return null;
+}
+function simpleApple(text){
+ return /^(?:(?:crven\w*|zelen\w*|zut\w*|plav\w*|red|green|yellow|blue|jednu|jednostavnu|an?) )*(?:jabuk[auie]|apple)$/.test(norm(text));
+}
+function pictureRoute(raw,key){
+ const spec=pack('raster',raw,key);
+ if(!simpleApple(spec.subject)||/\b(?:foto\w*|photo\w*)\b/.test(norm(raw))){
+  spec.kind='vector';
+  spec.drawPrompt='Nacrtaj '+(spec.subject.length<80&&!/\b(?:foto\w*|photo\w*)\b/.test(norm(raw))?spec.subject:raw.replace(/^(?:nacrtaj|draw)\s+/i,''));
+ }
+ return spec;
+}
+function renderLayers(children){
+ if(!Array.isArray(children)||children.length<3||children.length>18)return null;
+ const rgb=paintBuffer(800,500,ctx=>{
+  sky(ctx,'#FFFFFF','#FFFFFF');
+  for(const {style:b,points,fill} of children){
+   if(!b||!Array.isArray(points)||points.length>48||!/^#[0-9a-f]{6}$/i.test(fill))throw Error('Invalid layer');
+   const xy=points.flatMap(([x,y])=>[b.x+b.width*x/1000,b.y+b.height*y/1000]);
+   if(xy.some((v,i)=>!Number.isFinite(v)||v< -1||v>(i%2?501:801)))throw Error('Invalid bounds');
+   ctx.polygon(xy,hex(fill));
+  }
+ });
+ return png(800,500,rgb);
 }
 function pack(kind,raw,key){
  const subject=extractSubject(raw)||key||'predmet';
@@ -156,18 +180,7 @@ function apple(rgbOpts){
  });
  return {bytes:png(w,h,buf),width:w,height:h};
 }
-function generic(label,fill){
- const w=320,h=360,ink=hex(fill||'#1C7C74'),soft=blend(ink,[255,255,255],.45),deep=blend(ink,[10,20,28],.4);
- const buf=paintBuffer(w,h,ctx=>{
-  sky(ctx,'#F3F7F4','#FFF8EE');
-  ctx.ellipse(160,300,120,18,hex('#E4DDD2'));
-  ctx.ellipse(160,190,92,92,deep);
-  ctx.ellipse(150,180,78,78,ink);
-  ctx.ellipse(124,150,24,16,soft);
- });
- return {bytes:png(w,h,buf),width:w,height:h,generic:true,label};
-}
-const fills={crven:'#D23A2F',zut:'#E2B21A',zelen:'#2F9A45',plav:'#2A6FDB',narandz:'#EF7615',ljubic:'#7A4BB5',ruzic:'#E56B93',bijel:'#F4F7FB',crn:'#2A241F'};
+const fills={green:'#2F9A45',blue:'#2A6FDB',yellow:'#E2B21A',crven:'#D23A2F',zut:'#E2B21A',zelen:'#2F9A45',plav:'#2A6FDB',narandz:'#EF7615',ljubic:'#7A4BB5',ruzic:'#E56B93',bijel:'#F4F7FB',crn:'#2A241F'};
 function colorOf(text,fallback){
  const q=norm(text);
  const key=Object.keys(fills).find(k=>q.includes(k));
@@ -176,12 +189,10 @@ function colorOf(text,fallback){
 function paint(spec){
  const key=spec.key||subjectKey(spec.subject)||'';
  const fill=colorOf(spec.subject+' '+(spec.colorHint||''), key==='jabuka'?'#D23A2F':'#1C7C74');
- const made=key==='jabuka'?apple({fill,leaf:spec.leaf!==false}):generic(spec.subject,fill);
- const known=key==='jabuka';
- const caption=known
-  ?'Slika jabuke je napravljena ovdje, kao raster. Nije vektorski Draw. Ako želiš slojeve koje možeš razmicati, reci: nacrtaj jabuku.'
-  :'Nema foto-modela na HP-u ni u cloudu, pa je ovo lokalna ilustracija za „'+String(spec.subject||'predmet').slice(0,60)+'“. Jabuka ima pun crtež. Za vektor reci: nacrtaj '+String(spec.subject||'predmet').slice(0,40)+'.';
- return {url:bytesToUrl(made.bytes),bytes:made.bytes,width:made.width,height:made.height,alt:known?'Crvena jabuka sa peteljkom i listom':'Lokalna ilustracija: '+(spec.subject||'predmet'),caption,memory:(known?'Napravila sam raster sliku jabuke.':'Napravila sam lokalnu ilustraciju: '+(spec.subject||'predmet'))+' To nije Draw.',kind:'raster',key,subject:spec.subject};
+ if(key!=='jabuka'||!simpleApple(spec.subject))return null;
+ const made=apple({fill,leaf:spec.leaf!==false});
+ const caption='Slika jabuke je napravljena ovdje, kao raster. Nije vektorski Draw. Ako želiš slojeve koje možeš razmicati, reci: nacrtaj jabuku.';
+ return {url:bytesToUrl(made.bytes),bytes:made.bytes,width:made.width,height:made.height,alt:spec.subject,caption,memory:'Napravila sam raster sliku jabuke. To nije Draw.',kind:'raster',key,subject:spec.subject};
 }
 function ellipsePts(cx,cy,rx,ry,n){
  const pts=[];
@@ -194,6 +205,7 @@ function ellipsePts(cx,cy,rx,ry,n){
 function vectorDocument(intent,palette=[]){
  const q=norm(intent);
  if(subjectKey(q)!=='jabuka'&&!/\b(?:jabuk\w*|apple)\b/.test(q))return null;
+ if(!simpleApple(extractSubject(intent)))return null;
  const red=(palette[0]||'#D23A2F').toUpperCase();
  const leaf='#2F9A45',stem='#6A3A22',shade='#8E241C',shine='#F6C7BE';
  const body=ellipsePts(400,270,150,170,12);
@@ -209,5 +221,5 @@ function vectorDocument(intent,palette=[]){
   ['List',leaf,leafPts]
  ]};
 }
-s.CLEA7Visual=Object.freeze({route,paint,png,vectorDocument,subjectKey,extractSubject});
+s.CLEA7Visual=Object.freeze({route,paint,renderLayers,png,vectorDocument,subjectKey,extractSubject});
 })(globalThis);

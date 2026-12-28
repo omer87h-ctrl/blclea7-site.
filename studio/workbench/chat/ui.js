@@ -393,8 +393,9 @@ text=>{feedback.textContent=text;status.textContent=text;progress.textContent=te
 if(authorController.signal.aborted||interrupting)throw Error('Izrada je zaustavljena.');
 }
 if(!proposal){
+if(CLEA7PublicBrain.vectorIntent(intent)&&!betaState.ready&&Date.now()-betaState.checkedAt<15000&&!canPlanHere(intent)&&!planConsent.checked&&!prefersOffline)throw Error('Za ovaj crtež treba model za planiranje. U postavkama veze možeš dozvoliti slanje opisa 2D crteža na Cloudflare AI. Opis ostaje u polju.');
 if(prefersOffline)throw Error('Lokalna provjera nije uspjela. Opis ostaje na uređaju.');
-const health=await betaHealth(!betaState.ready).catch(()=>{throw Error('Nije uspjela mrežna izrada. Za lokalnu aplikaciju navedi početne vrijednosti i radnju svakog dugmeta. Opis je sačuvan u polju.')});
+const health=await betaHealth().catch(()=>{throw Error('Nije uspjela mrežna izrada. Za lokalnu aplikaciju navedi početne vrijednosti i radnju svakog dugmeta. Opis je sačuvan u polju.')});
 elC('ready').textContent=betaCapabilityLabel(health);
 if(health.streaming!==true)throw Error('Prijenos odgovora trenutno nije dostupan.');
 publicNativeTools=health.studioTools==='clea7.studio-tools/1';
@@ -490,6 +491,19 @@ const before=studio.snapshot(),application=await CLEA7AppAuthoring.recheck(propo
 document.querySelector('[data-panel="draw"]')?.click();const drawRun=document.getElementById('draw-run');if(drawRun)await drawRun.onclick();else await studio.run();const active=studio.engine;if(!active||active.closed||active.project?.bil?.source!==application.bil.source)throw Error('Nije potvrđeno pokretanje aplikacije. Projekat ostaje otvoren u Studiju.');const player=document.getElementById('player');if(player){player.tabIndex=-1;player.setAttribute('aria-label',application.name);player.scrollIntoView({block:'nearest'});player.focus({preventScroll:true});}result.textContent=proposal.previewOnly?'Nacrt je otvoren. Provjeri izgled u Drawu.':'Aplikacija je stvarno pokrenuta. Isprobaj unos, dugmad i navigaciju, a zatim izvezi CLEA7 paket.';status.textContent=result.textContent;
 }catch(error){result.textContent=error.message;apply.disabled=!review.checked;}};
 body.append(heading,summary,structure);
+if(proposal.previewOnly&&globalThis.CLEA7Visual?.renderLayers){
+ const art=screens[0]?.children?.find(n=>n.id==='artwork'&&n.kind==='space');
+ if(art?.children?.every(n=>n.kind==='drawing')){
+ const png=node('button','Preuzmi PNG nacrt');png.type='button';
+ png.onclick=()=>{try{
+ const bytes=CLEA7Visual.renderLayers(art.children);
+ if(!bytes)throw Error();
+ const link=document.createElement('a');link.download='CLEA-Draw.png';
+ link.href=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+ }catch{result.textContent='PNG nije izvezen. BIL nacrt je sačuvan u pregledu.';}};
+ body.append(png);
+ }
+}
 const imageReview=proposal.execution?.visualReview?.vision;
 if(imageReview&&!proposal.previewOnly){
 const compared=imageReview.status==='reviewed'&&imageReview.renderedImageInspected&&imageReview.comparison?.verdict==='match';
@@ -852,6 +866,7 @@ const follow=log.scrollHeight-log.clientHeight-log.scrollTop<64||!reply;
 fn();
 if(follow&&log.scrollHeight>log.clientHeight)log.scrollTop=log.scrollHeight;
 };
+const stream=CLEA7PublicBrain.paintStream(current=>{if(!controller.signal.aborted&&body.isConnected)update(()=>{reply=CLEA7PublicBrain.reviewedText(current,languageSelect.value==='bs');body.textContent=reply||phase;});});
 const showPhase=(value)=>{phase=value;feedback.textContent=value;status.textContent=value;if(!reply)body.textContent=value;};
 try{
 const bs=languageSelect.value==='bs'&&!/\b(english|englesk\w*)\b/i.test(question);
@@ -890,7 +905,7 @@ if(controller.signal.aborted||interrupting)return;
 if(candidate?.reply&&!CLEA7PublicBrain.reviewRevision(question,betaMemory.all(),candidate.reply)){body.dataset.engine=candidate.source;body.dataset.model=candidate.model||'';body.parentElement.dataset.mode='hybrid';reply=candidate.reply;update(()=>decorateReply(body,reply));offerLength(body,sample);betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='CLEA je završila odgovor. Provjeri važne tvrdnje.';elC('ready').textContent='Odgovor završen';return;}
 }
 let h;
-try{h=await betaHealth(!betaState.ready);}
+try{h=await betaHealth();}
 catch(error){
 if(hybridConsent.checked&&Date.now()<quotaUntil&&!webSearch&&hybridEligible(question))
 throw Error('Dostignuto je ograničenje cloud razgovora, a HP nije dostupan. Pokušaj ponovo kasnije.');
@@ -910,23 +925,24 @@ if(controller.signal.aborted)return;
 showPhase('Pripremam odgovor…');
 const result=await CLEA7PublicBrain.readChat(publicBetaEndpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},body:JSON.stringify({question:modelQuestion,history,...(locale?{locale}:{}),...(webSearch?{webSearch:true}:{}),...(location?{location}:{})}),credentials:'omit',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300000)])},{
 streaming:h.streaming,
-onReconnect(){reply='';sources=[];showPhase('Obnavljam vezu…');},
+onReconnect(){stream.reset();reply='';sources=[];showPhase('Obnavljam vezu…');},
 onFrame(event,current,refs){
 if(event.type==='status')showPhase(webSearch?'Provjeravam izvore…':'Pripremam odgovor…');
 if(event.type==='heartbeat'&&!reply)body.textContent=phase+' ('+Math.floor((Date.now()-started)/1000)+' s)';
 if(event.type==='sources')globalThis.CLEA7Sources?.render(body.parentElement,refs);
-if(event.type==='delta')update(()=>{reply=review(current);body.textContent=reply||phase;});
+if(event.type==='delta')stream.write(current);
 }
 });
-reply=review(result.reply);
+stream.close();reply=review(result.reply);
 if(!reply)throw new TypeError('Unverified identity');
 sources=result.sources;body.dataset.engine=result.source;
 if(result.source==='CLEA opis mogućnosti')body.previousElementSibling.textContent='CLEA · opis mogućnosti';
 if(controller.signal.aborted||interrupting)return;body.parentElement.dataset.mode=body.dataset.engine?.startsWith("CLEA")?"tool":"hp";update(()=>{decorateReply(body,reply);globalThis.CLEA7Sources?.render(body.parentElement,sources);});offerLength(body,sample);betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='';elC('ready').textContent=betaCapabilityLabel(h);
 }catch(error){
+stream.close();
 if(!body.isConnected)return;
 if(!reply&&!webSearch&&!controller.signal.aborted&&!interrupting&&
-(localOnly||error.name==='TimeoutError'||error instanceof TypeError||!betaState.ready)){
+(localOnly||error.code==='CLEA_DISCONNECTED'||error.name==='TimeoutError'||error instanceof TypeError||!betaState.ready)){
 const answer=review(await browserAnswer(question,controller.signal)||'');
 if(controller.signal.aborted||!body.isConnected||interrupting)return;
 if(answer){
@@ -942,7 +958,7 @@ body.textContent=(reply?reply+'\n\n':'')+note;feedback.textContent=note;
 if(!interrupting&&!input.value&&!queuedQuestion)input.value=question;
 if(!controller.signal.aborted){betaState.ready=false;queuedQuestion=null;}
 }
-finally{body.setAttribute('aria-busy','false');authorController=null;loading=false;submit.disabled=false;submit.textContent='Pošalji';elC('stop').disabled=true;status.textContent=feedback.textContent;drainQueued();}
+finally{stream.close();body.setAttribute('aria-busy','false');authorController=null;loading=false;submit.disabled=false;submit.textContent='Pošalji';elC('stop').disabled=true;status.textContent=feedback.textContent;drainQueued();}
 }
 
 let nativeOwner=false;
@@ -1062,6 +1078,7 @@ if(answer){
 message('Ti',studioQuestion);input.value='';
 const body=message('CLEA AI',answer.text);
 body.parentElement.dataset.mode=answer.modelFingerprint?'neural':'interface';if(answer.modelFingerprint)body.dataset.fingerprint=answer.modelFingerprint;
+if(answer.kind==='bil-quantity')betaMemory.add(studioQuestion,answer.text,persistence.checked);
 body.dataset.contextSpan=answer.kind;if(answer.sources)globalThis.CLEA7Sources?.render(body.parentElement,answer.sources);spokenReply=answer.text;readReply.disabled=false;
 feedback.textContent=status.textContent='';input.focus();return;
 }
@@ -1085,7 +1102,7 @@ message('Ti',studioQuestion);return publicCreate(studioQuestion);
 }
 if(ownerPublicHost&&(!active||!globalThis.CLEA7Workbench)&&studioQuestion&&!prefersOffline){
 const probeEpoch=contextEpoch;publicRouting=true;submit.disabled=true;
-try{const h=await betaHealth(!betaState.ready);offlineHelp.checked=false;elC('ready').textContent=betaCapabilityLabel(h);}
+try{const h=await betaHealth();offlineHelp.checked=false;elC('ready').textContent=betaCapabilityLabel(h);}
 catch{
 offlineHelp.checked=true;
 if(!active&&await browserReady(studioQuestion)&&probeEpoch===contextEpoch&&input.value.trim()===studioQuestion&&!loading)

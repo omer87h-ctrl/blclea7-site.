@@ -70,10 +70,19 @@ const resume=/^(vrati|nazad|nastavi|back to|return to).*(tem|ranij|preth|prv|top
 if(resume&&topics.length>1&&topics.at(-1)===turns.at(-1)){
 chosen.add(/prv|first/.test(normalized(question))?topics[0]:topics.at(-2));
 }
-const extra=language||related;
+// Include previous answers as well as prompts when resolving a reference.
+const referenced=topics.slice(0,-1).reverse().find(([u,a])=>!sensitive.test(u.content+a.content)&&
+ (normalized(a.content).match(/[a-z0-9]{5,}/g)||[]).some(w=>terms.has(w)));
+const extra=related||referenced||language;
 if(extra&&chosen.size<3)chosen.add(extra);
 for(let i=turns.length-1;i>=0&&chosen.size<3;i--)chosen.add(turns[i]);
 return turns.filter(t=>chosen.has(t)).flat().map(x=>({role:x.role,content:x.content.length<=800?x.content:x.content.slice(0,470)+' … '+x.content.slice(-327)}));
+}
+function paintStream(draw){
+ let scheduled=false,latest,closed=false;
+ const flush=()=>{scheduled=false;if(!closed&&latest!==undefined){const text=latest;latest=undefined;draw(text);}};
+ return {write(text){if(closed)return;latest=text;if(!scheduled){scheduled=true;(s.requestAnimationFrame?.bind(s)||queueMicrotask)(flush);}},
+ reset(){latest=undefined;},close(){closed=true;latest=undefined;}};
 }
 async function readChat(url,options,{streaming,onFrame,onReconnect,limit=12000}){
 if(!/\/chat(?:\/stream)?$/.test(url))throw Error('Nepoznat servis za razgovor.');
@@ -286,11 +295,12 @@ const fixed=correctionQuery(question,substantive);
 if(fixed===null)return null;
 if(fixed)return {question:fixed,history:[],cloudConsent:true};
 const current=choice(question);
-const preferred=current||(adjustment(question)?history.slice().reverse().find(m=>m.role==='user'&&choice(m.content))?.content:'');
+const preferred=current||rows.slice().reverse().find(m=>m.role==='user'&&choice(m.content))?.content;
 const lang=current||(preferred?choice(preferred):'');
 const topic=history.filter(m=>m.role==='user'&&!adjustment(m.content)).at(-1);
 const repair=!!(lang&&topic&&adjustment(question));
 const context=repair?substantive:history;
+
 if(rejected(lastUser)&&/^(vrati|nazad|nastavi|back to|return to)/.test(normalized(question))&&topic){
 const query=(lang==='en'?'Try a different approach to the original request.':'Razradi prvobitni zahtjev drugačijim pristupom.')+'\n'+topic.content+'\n'+question;
 if(!cloudChatAllowed(query))return null;
@@ -499,7 +509,7 @@ async function proposeVector(intent,project,signal,ask,progress){
 if(!vectorIntent(intent))return null;
 const palette=requestedColors(intent);
 const materials=palette.length?' Required subject material slots: '+palette.map((c,i)=>'@'+(i+1)+' means '+c).join(', ')+'. Use each slot string instead of hex in the relevant subject polygon. Never assign slots to the background.':'';
-const prompt='Design an original vector illustration. JSON only {"title":"title","layers":[["part","#RRGGBB",[x,y,x,y,x,y,...]],...]}. 6 to 8 solid polygons back to front, 4 to 9 points each. Use only letters and spaces for names. Canvas 800x500 from top left. Keep x within 0..800 and y within 0..500. Make a recognizable silhouette filling 65% width or 75% height. Join touching parts with overlap, avoid gaps and floating fragments. Use coherent proportions, highlights and shadows. Apply requested colors to actual parts, not scenery. No code.'+materials+' Task: '+intent;
+const prompt='Design an original vector illustration. Identify the distinctive anatomy or structural parts of the subject and show their relative sizes and placement. Give each part a specific name. Never substitute a generic icon or ball. JSON only {"title":"title","layers":[["part","#RRGGBB",[x,y,x,y,x,y,...]],...]}. 6 to 8 solid polygons back to front, 4 to 9 points each. Use only letters and spaces for names. Canvas 800x500 from top left. Keep x within 0..800 and y within 0..500. Make a recognizable silhouette filling 65% width or 75% height. Join touching parts with overlap, avoid gaps and floating fragments. Use coherent proportions, highlights and shadows. Apply requested colors to actual parts, not scenery. No code.'+materials+' Task: '+intent;
 let correction='';
 for(let i=0;i<2;i++){
 signal.throwIfAborted();
@@ -509,6 +519,8 @@ signal.throwIfAborted();
 if(!response)break;
 try{
 const plan=vectorPlan(response.reply,palette);
+const parts=plan.operations[1].nodes[0].children;
+if(new Set(parts.map(p=>normalized(p.label))).size<3)throw Error('Missing distinct parts');
 progress('Provjeravam crtež u BIL Runtimeu…');
 const proposal=await s.CLEA7AppAuthoring.operate(plan,{project,mode:'create',signal});
 await s.CLEA7AppAuthoring.recheck(proposal,project,{signal});
@@ -517,7 +529,7 @@ proposal.modelProfile=response.model||response.source;
 return proposal;
 }catch(e){
 signal.throwIfAborted();
-correction=(e.message==='Detached contours'?' Join disconnected color fragments into the main silhouette with overlapping contours.':'')+(e.message==='Subject too small'?' Enlarge subject.':'')+(/^Missing visible material @[0-9]$/.test(e.message)?' '+e.message+'.':'')+'\nRegenerate compact valid JSON. Use 7 layers. Keep all coordinates in bounds, at least three distinct noncollinear vertices per shape. No nested coordinate arrays.';
+correction=(e.message==='Missing distinct parts'?' Include at least three distinctly named structural parts.':'')+(e.message==='Detached contours'?' Join disconnected color fragments into the main silhouette with overlapping contours.':'')+(e.message==='Subject too small'?' Enlarge subject.':'')+(/^Missing visible material @[0-9]$/.test(e.message)?' '+e.message+'.':'')+'\nRegenerate compact valid JSON. Use 7 layers. Keep all coordinates in bounds, at least three distinct noncollinear vertices per shape. No nested coordinate arrays.';
 if(response.reply.length<1500)correction+=' Previous invalid geometry: '+response.reply;
 }
 }
@@ -591,6 +603,8 @@ say('Možeš je pokrenuti ovdje, urediti u Studiju ili preuzeti BIL izvor.','Run
 }
 if(h?.executionEngine==='clea7.executed-creation/1')say('Mogu pokušati izraditi i složeniji projekat prema tvom opisu.','I can also try building a more complex project from your description.');
 if(h?.visualResearch&&h.executionEngine)say('Za vektorski Draw opiši oblik i boju. Slika jabuke ide zasebno, kao raster na uređaju.','For vector Draw, describe shape and colour. A picture of an apple is a separate on-device raster.');
+else if(s.CLEA7Visual?.renderLayers)say('Za crtež mogu pripremiti slojeve u Drawu ako je dostupan model za planiranje. Nacrt možeš pregledati i izvesti kao PNG.','With a planning model I can prepare editable Draw layers and export a PNG draft.');
+if(!h?.webSearch&&s.CLEAResearch?.offer)say('Možeš odabrati Wikipediju ili GitHub i potvrditi pojam za pretragu.','Select Wikipedia or GitHub and confirm a search term.');
 if(h?.webSearch)say('Mogu pretražiti internet i navesti izvore.','I can search the web and cite sources.');
 if(!lines.length)say('U Studiju možeš crtati, uređivati BIL i pokrenuti projekat.','In Studio you can draw, edit BIL and run a project.');
 return lines.join('\n\n');
@@ -629,5 +643,5 @@ const palette=requestedColors(intent);
 const doc=s.CLEA7Visual?.vectorDocument?.(intent,palette);
 return doc?vectorPlan(JSON.stringify(doc),palette):null;
 }
-s.CLEA7PublicBrain=Object.freeze({imageRequest,lookupRequest,selfInquiry,systemFacts,reviewedText,falseIdentity,vectorIntent,requestedColors,vectorPlan,proposeVector,checkedVector,dialogueHistory,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
+s.CLEA7PublicBrain=Object.freeze({imageRequest,lookupRequest,selfInquiry,systemFacts,reviewedText,falseIdentity,vectorIntent,requestedColors,vectorPlan,proposeVector,checkedVector,dialogueHistory,paintStream,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);
