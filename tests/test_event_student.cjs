@@ -48,7 +48,7 @@ for(let epoch=0;epoch<55;epoch++){
  }
 }
 const scale=Math.max(...w.map(Math.abs))/127;
-return {taught,examples:examples.length,scale,w:w.map(v=>Math.round(v/scale)),vocab:rows.map(x=>x[0])};
+return {taught,examples:examples.length,scale,w:w.map(v=>Math.round(v/scale)+0) /* JSON int8 has one zero */,vocab:rows.map(x=>x[0])};
 }
 require('../studio/workbench/synthesis-student.js');
 const m=fit(globalThis.CLEA7SynthesisStudent,require('../studio/workbench/student-weights.json').action);
