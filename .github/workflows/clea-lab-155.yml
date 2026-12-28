@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
-      - name: Run real BIL projects and check deterministic weights
+      - name: Run real BIL projects and check quantized weights
         run: node tests/test_event_student.cjs
       - name: Desktop and mobile browser
         run: |
