@@ -427,7 +427,7 @@ finally{activeDraft=null;publicProgress=null;authorController=null;loading=false
 }
 const author=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>client.ask(intent,{authoring:options.authoring,onDelta:options.onDelta,language:elC('language').value}),onEvent:event=>{if(event.phase==='model')feedback.textContent='Model sastavlja BIL aplikaciju · pokušaj '+event.attempt+'.';if(event.phase==='repair')feedback.textContent='Kompajler je odbio prijedlog. Model dobija stvarnu dijagnostiku za ispravku.';if(event.phase==='runtime'&&event.event.pillar){const list=elC('events'),li=document.createElement('li');li.textContent=event.event.pillar+' · '+event.event.state;list.prepend(li);while(list.children.length>40)list.lastElementChild.remove();}}});
 function downloadSource(source){const url=URL.createObjectURL(new Blob([source],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='moja-clea-aplikacija.bil';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-let aiPreview=null;
+let aiPreview=null,trial=null;
 function closeAIPreview(){if(aiPreview){const ticket=aiPreview;aiPreview=null;ticket.engine?.close();if(ticket.host.open)ticket.host.close();ticket.host.remove();if(ticket.previousFocus?.isConnected)ticket.previousFocus.focus({preventScroll:true});}}
 async function showAIPreview(proposal){
 closeAIPreview();
@@ -467,7 +467,9 @@ const manual=node('a','Otvori STORE autorski prostor');manual.href='https://brzo
 panel.append(heading,node('p','Objava je odvojena od AI kreiranja. Koristi produkcijski APK/EXE iz odgovarajućeg alatnog lanca. CLEA7 paket je dostupan za Runtime, ali još nije prihvaćen format STORE-a.'),download,label,fileLabel,send,manual);
 return panel;
 }
+function lab(host,src='',preview=false,verified=true){globalThis.CLEATrial?.editor(host,src,p=>proposalUI(message('CLEA AI',''),p),preview,verified);}
 function proposalUI(body,proposal){
+trial?.close();trial=globalThis.CLEATrial?.prepare(proposal)||null;
 body.replaceChildren();const heading=document.createElement('h3');heading.textContent=proposal.previewOnly?'Nacrt · vizuelno neprovjereno':proposal.sourceOrigin==='local-studio-tools'?'Studio radnje su izvršene u provjeri':'BIL aplikacija je pripremljena za pregled';
 const summary=document.createElement('p'),screens=proposal.application.bil.ir.ui.screens;summary.textContent=(proposal.modelInvoked===false?'Lokalni Studio alati · bez neuronskog modela. ':'')+screens.length+' ekrana · '+Object.keys(proposal.application.bil.ir.handlers||{}).length+' događaja. Kompajler i izolovano pokretanje su prošli. Ponašanje provjeri na stvarnim kontrolama.';
 if(proposal.previewOnly){
@@ -490,7 +492,7 @@ const boundTests=proposalTests.get(proposal);if(boundTests&&globalThis.CLEA7Stud
 const before=studio.snapshot(),application=await CLEA7AppAuthoring.recheck(proposal,before);closeAIPreview();studio.applyReviewed(application,before);applied=CLEA7.stable(studio.snapshot());undo.hidden=false;
 document.querySelector('[data-panel="draw"]')?.click();const drawRun=document.getElementById('draw-run');if(drawRun)await drawRun.onclick();else await studio.run();const active=studio.engine;if(!active||active.closed||active.project?.bil?.source!==application.bil.source)throw Error('Nije potvrđeno pokretanje aplikacije. Projekat ostaje otvoren u Studiju.');const player=document.getElementById('player');if(player){player.tabIndex=-1;player.setAttribute('aria-label',application.name);player.scrollIntoView({block:'nearest'});player.focus({preventScroll:true});}result.textContent=proposal.previewOnly?'Nacrt je otvoren. Provjeri izgled u Drawu.':'Aplikacija je stvarno pokrenuta. Isprobaj unos, dugmad i navigaciju, a zatim izvezi CLEA7 paket.';status.textContent=result.textContent;
 }catch(error){result.textContent=error.message;apply.disabled=!review.checked;}};
-body.append(heading,summary,structure);
+body.append(heading,summary,structure);if(!proposal.application.remote)lab(body,proposal.source,!!proposal.previewOnly);if(trial)body.append(node('p',trial.hint));
 if(proposal.previewOnly&&globalThis.CLEA7Visual?.renderLayers){
  const art=screens[0]?.children?.find(n=>n.id==='bilui_artwork'&&n.type==='space');
  if(art?.children?.every(n=>n.type==='drawing'&&n.closed)){
@@ -716,6 +718,7 @@ function prose(value){CLEA7PublicBrain.prose(body,value);}
 for(const match of text.matchAll(pattern)){
 prose(text.slice(at,match.index));const pre=document.createElement('pre'),code=document.createElement('code');code.textContent=match[2];pre.append(code);body.append(pre);at=match.index+match[0].length;
 if(match[1].toLowerCase()==='bil'&&globalThis.CLEA7Core){
+lab(body,match[2],false,false);
 const check=document.createElement('button');check.type='button';check.textContent='Provjeri BIL prijedlog';
 const result=document.createElement('p');result.setAttribute('role','status');body.append(check,result);
 check.onclick=async()=>{
@@ -1044,6 +1047,19 @@ feedback.textContent=status.textContent='Poruka čeka završetak odgovora. Uređ
 return;
 }
 if(publicRouting)return;
+if(!active&&!webCheck.checked&&globalThis.CLEATrial&&/^(?:otvori |pokreni )?bil radionic[au][.!]?$/i.test(studioQuestion)){
+message('Ti',studioQuestion);input.value='';lab(message('CLEA AI',''));return;
+}
+const cmd=trial&&!active&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&trial.command(studioQuestion);
+if(cmd){
+const current=trial;publicRouting=true;submit.disabled=true;
+message('Ti',studioQuestion);input.value='';
+try{
+const result=await current.run(cmd);
+if(current===trial){message('CLEA AI',result);spokenReply=result;readReply.disabled=false;feedback.textContent=status.textContent='Lokalna proba';}
+}finally{publicRouting=false;submit.disabled=false;}
+return;
+}
 if(ownerPublicHost&&!active&&!prefersOffline&&!webCheck.checked&&!betaState.ready&&globalThis.CLEAResearch?.offer(studioQuestion,message,input,taskMode.value))return;
 if(ownerPublicHost&&!active&&['auto','chat','create'].includes(taskMode.value)){
 const visual=globalThis.CLEA7Visual?.route(studioQuestion);
@@ -1174,6 +1190,6 @@ feedback.textContent='Projekt nije promijenjen. Nije korišten drugi model ili r
 finally{if(interrupting)body.textContent='Odgovor je zaustavljen.';submit.disabled=false;submit.textContent='Pošalji';loading=false;check.disabled=false;publicCheck.disabled=!publicAvailable;elC('stop').disabled=true;drainQueued();}
 },true);
 elC('stop').addEventListener('click',()=>{contextEpoch++;queuedQuestion=null;if(loading&&(authorController||client.busy))interrupt();else{stopReplySpeech();authorController?.abort();client.cancel();}});
-elC('clear').addEventListener('click',()=>{resetStyle();globalThis.CLEA7SynthesisStudent?.clearTools?.();contextEpoch++;queuedQuestion=null;if(loading&&(authorController||client.busy))interrupt();closeAIPreview();stopReplySpeech();spokenReply='';betaMemory.clear();lastAppIntent='';mobileDraft=null;mobileDraftApproval=false;readReply.disabled=true;authorController?.abort();client.reset();persist();});
+elC('clear').addEventListener('click',()=>{trial?.close();trial=null;resetStyle();globalThis.CLEA7SynthesisStudent?.clearTools?.();contextEpoch++;queuedQuestion=null;if(loading&&(authorController||client.busy))interrupt();closeAIPreview();stopReplySpeech();spokenReply='';betaMemory.clear();lastAppIntent='';mobileDraft=null;mobileDraftApproval=false;readReply.disabled=true;authorController?.abort();client.reset();persist();});
 window.addEventListener('pagehide',()=>{stopReplySpeech();authorController?.abort();client.reset();});
 })();
