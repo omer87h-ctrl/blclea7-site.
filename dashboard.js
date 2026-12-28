@@ -63,8 +63,8 @@
   if(visual?.kind==='raster'){
    const ticket=++generation;busy=true;send.disabled=true;$('clear-home-chat').disabled=false;message('Ti',value);question.value='';
    const picture=CLEA7Visual.paint(visual);const body=message('CLEA',picture.caption,'raster');
-   const img=text('img','');img.src=picture.url;img.alt=picture.alt;img.width=200;img.style.maxWidth='100%';img.style.height='auto';img.style.borderRadius='16px';img.style.marginTop='8px';body.append(document.createElement('br'),img);
-   log.scrollTop=log.scrollHeight;
+   const img=text('img','');img.src=picture.url;img.alt=picture.alt;img.width=200;img.height=Math.round(200*picture.height/picture.width);img.style.maxWidth='100%';img.style.height='auto';img.style.borderRadius='16px';img.style.marginTop='8px';body.append(document.createElement('br'),img);
+   const show=()=>{log.scrollTop=log.scrollHeight;};show();img.onload=show;requestAnimationFrame(show);
    history.push({role:'user',content:value},{role:'assistant',content:picture.memory});if(history.length>80)history.splice(0,history.length-80);
    body.parentElement.dataset.mode='raster';status.textContent='CLEA · slika na uređaju';busy=false;send.disabled=false;question.focus();return;
   }
