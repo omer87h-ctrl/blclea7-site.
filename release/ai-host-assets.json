@@ -158,13 +158,13 @@
     },
     {
       "path": "sense/index.html",
-      "bytes": 29590,
-      "sha256": "5bfecfd3b3331eed9c991c8bfa6bad0921ddb27e606b0d44e33aa40c665f366b"
+      "bytes": 29584,
+      "sha256": "2f1f91a9fe6c2592a4de7ba2922e5479109f887f189a11dc99122f94b9b53c8b"
     },
     {
       "path": "sense/offline-assets.js",
-      "bytes": 8135,
-      "sha256": "d365a81f6ee70e0fd7fee48cb7145eb03c8b3779895f0fcf7203d7031fc446cc"
+      "bytes": 8161,
+      "sha256": "32bdfe551d51524f1f6a6b7ac99909e22a7ecf3051e9fa831fc272fbf3832c42"
     },
     {
       "path": "sense/sense-authoring.js",
@@ -178,8 +178,8 @@
     },
     {
       "path": "sense/sense-communication.js",
-      "bytes": 8389,
-      "sha256": "f4d2e16637e303648444957242f58049b8e153bd3fe64151c6c5b4c54aff7161"
+      "bytes": 7040,
+      "sha256": "c50422bf4c081c3e024e22adf9f78c268954fed5022b05f502406a3816d22f43"
     },
     {
       "path": "sense/sense-document.js",
@@ -188,8 +188,8 @@
     },
     {
       "path": "sense/sense-engine.js",
-      "bytes": 28102,
-      "sha256": "0d8699c3b2737726578933184a64325a9270dc1c46f423603a475ae6e5001bb6"
+      "bytes": 28445,
+      "sha256": "897f4649e6eb08ea7537e70b785873129458d953259ef2353e54341410902673"
     },
     {
       "path": "sense/sense-environment.css",
