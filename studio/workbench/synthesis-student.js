@@ -277,7 +277,7 @@ if(!result||signal?.aborted)return null;
 const proposal=await s.CLEA7AppAuthoring.operate(result.plan,{project,mode:'create',signal});
 if(spec.type==='transitions'){
 await s.CLEA7AppAuthoring.recheck(proposal,project,{signal});
-return {...proposal,sourceOrigin:'local-studio-tools',modelInvoked:false};
+proposal.sourceOrigin='local-studio-tools';proposal.modelInvoked=false;return proposal;
 }
 if(spec.save){
 await s.CLEA7AppAuthoring.recheck(proposal,project);
