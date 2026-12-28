@@ -22,9 +22,12 @@ jobs:
             await p.goto('https://clea7.brzoilokalno.com/razgovor/',{waitUntil:'domcontentloaded'});
             await p.waitForFunction(()=>!!window.CLEA7PublicBrain?.paintStream);
             for(const name of ['mrava','svjetionika na stijeni']){
+             if(name!=='mrava')await p.waitForTimeout(65000);
              const result=await p.evaluate(async name=>{
+              if(!CLEA7PublicBrain.proposeVector.toString().includes('Prilagođavam'))throw Error('Stale');
               const signal=AbortSignal.timeout(95000),calls=[],steps=[];
               const ask=async(question,history)=>{
+               if(calls.length)return null;
                const r=await fetch('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',credentials:'omit',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({cloudConsent:true,question,history}),signal});
                calls.push(r.status);if(!r.ok)return null;
                const data=await r.json();
@@ -35,7 +38,7 @@ jobs:
               const intent=CLEA7Visual.route('Generiši sliku '+name).drawPrompt;
               const proposal=await CLEA7PublicBrain.proposeVector(intent,null,signal,ask,()=>{});
               const layers=proposal?.application?.bil?.ir?.ui?.screens[0]?.children[0]?.children;
-              return {calls,steps,count:layers?.length||0,bytes:layers?CLEA7Visual.renderLayers(layers)?.length:0,preview:proposal?.previewOnly};
+              return {calls,steps,labels:layers?.map(l=>l.label),count:layers?.length||0,bytes:layers?CLEA7Visual.renderLayers(layers)?.length:0,preview:proposal?.previewOnly};
              },name);
              console.log('Public Draw',name,JSON.stringify(result));
              if(!result.bytes)process.exitCode=1;
