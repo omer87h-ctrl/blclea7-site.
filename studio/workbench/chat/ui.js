@@ -394,7 +394,7 @@ if(authorController.signal.aborted||interrupting)throw Error('Izrada je zaustavl
 }
 if(!proposal){
 if(prefersOffline)throw Error('Lokalna provjera nije uspjela. Opis ostaje na uređaju.');
-const health=await betaHealth(!betaState.ready);
+const health=await betaHealth(!betaState.ready).catch(()=>{throw Error('Nije uspjela mrežna izrada. Za lokalnu aplikaciju navedi početne vrijednosti i radnju svakog dugmeta. Opis je sačuvan u polju.')});
 elC('ready').textContent=betaCapabilityLabel(health);
 if(health.streaming!==true)throw Error('Prijenos odgovora trenutno nije dostupan.');
 publicNativeTools=health.studioTools==='clea7.studio-tools/1';
@@ -1094,7 +1094,7 @@ message('Ti',studioQuestion);return publicCreate(studioQuestion,mode,intent);
 }
 }
 if(ownerPublicHost&&!active&&!prefersOffline&&!betaState.ready&&studioQuestion&&['create','change'].includes(requestedTask(studioQuestion))){
-feedback.textContent='Izrada trenutno nije dostupna. Opis je ostao u polju za poruku.';status.textContent=feedback.textContent;return;
+feedback.textContent='Veza nije dostupna. Za lokalnu izradu navedi naziv aplikacije, početna stanja i radnju svakog dugmeta.';status.textContent=feedback.textContent;return;
 }
 if(!active&&globalThis.CLEA7Workbench&&globalThis.CLEA7StudioTools&&['auto','tools'].includes(taskMode.value)&&studioQuestion){
 try{const project=CLEA7Workbench.snapshot(),resolved=CLEA7StudioTools.resolve(studioQuestion,project.bil?.source||null,studioIntent);if(resolved)return studioOperation(studioQuestion,resolved);}

@@ -192,7 +192,7 @@ if(r){
 const terms=r[1]?r[1].split(/(?:\s*[,;]\s*| (?:i|and|te) )/):['saberi','oduzmi','pomnozi','podijeli'];
 if(terms.length<=7&&terms.every(t=>/^[a-z]{2,20}$/.test(t)))return {type:'action',terms};
 }
-return null;
+return s.CLEAEventStudent?.plan(q,builder)||null;
 }
 function builder(title){
 const operations=[{tool:'project.create',title,grammar:'classic',screen:'home'}],nodes=[],checks=[];
@@ -265,6 +265,7 @@ return {plan:p.finish(),predicted};
 function infer(q,weights){
 const task=parse(q);
 if(!task)return null;
+if(task.type==='events')return task;
 if(task.type==='transitions')return {type:task.type,plan:transitionPlan(task)};
 const m=weights[task.type];
 const out=task.type==='tool'?toolProgram(task.reuse?stored(task.name)||task:task,m):task.type==='profile'?profile(task,m):{plan:task.type==='series'?series(task.row,m):calculator(task.terms,m)};
@@ -272,7 +273,7 @@ return out.plan?{...out,type:task.type,modelSHA256:m.sha256}:null;
 }
 async function propose(q,project,signal){
 const spec=parse(q);if(!spec)return null;
-const result=infer(q,spec.type==='transitions'?null:await load());
+const result=spec.type==='events'?spec:infer(q,spec.type==='transitions'?null:await load());
 if(!result||signal?.aborted)return null;
 const proposal=await s.CLEA7AppAuthoring.operate(result.plan,{project,mode:'create',signal});
 if(spec.type==='transitions'){
