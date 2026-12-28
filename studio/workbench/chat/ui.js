@@ -43,7 +43,6 @@ $('chat-stop').onclick=()=>{runtime.cancel();scope.speechSynthesis?.cancel?.();$
 $('chat-clear').onclick=async()=>{turn++;runtime.cancel();scope.speechSynthesis?.cancel?.();await runtime.clear();$('chat-log').replaceChildren();$('chat-events').replaceChildren();busy=false;controls();memory();status('Razgovor i njegov cache su obrisani. Studio projekti su sačuvani.');};
 $('chat-clear-cache').onclick=async()=>{if(busy)return;await runtime.clearCache();memory();status('Razgovorni cache je očišćen. Razgovor i Studio projekti ostaju.');};
 $('chat-retry').onclick=()=>initialize();
-// Preload owned local weights while the independent HP health check runs.
 initialize();
 for(const b of root.querySelectorAll('[data-chat-question]'))b.onclick=()=>{$('chat-question').value=b.dataset.chatQuestion;$('chat-question').focus();};
 document.querySelector('[data-panel="clea-chat"]')?.addEventListener('click',()=>{if(document.getElementById('clea-offline-help')?.checked)initialize();});
@@ -814,7 +813,6 @@ offlineHelp.checked=true;elC('retry').click();elC('ready').textContent='CLEA · 
 }
 submit.disabled=false;status.textContent=feedback.textContent;
 }
-// Installed browser model only.
 async function browserReady(question){
 const api=globalThis.LanguageModel;
 if(!api?.availability||!api.create||webCheck.checked||requestedTask(question)!=='chat'||
@@ -1030,6 +1028,7 @@ feedback.textContent=status.textContent='Poruka čeka završetak odgovora. Uređ
 return;
 }
 if(publicRouting)return;
+if(ownerPublicHost&&!active&&!prefersOffline&&!webCheck.checked&&!betaState.ready&&globalThis.CLEAResearch?.offer(studioQuestion,message,input,taskMode.value))return;
 if(ownerPublicHost&&!active&&['auto','chat','create'].includes(taskMode.value)){
 const draw=CLEA7PublicBrain.imageRequest(studioQuestion);
 if(draw&&(!prefersOffline||canPlanHere(draw))){message('Ti',studioQuestion);return publicCreate(studioQuestion,'create',draw);}
@@ -1073,7 +1072,6 @@ if(ownerPublicHost&&studioQuestion&&hybridEligible(studioQuestion))return betaCh
 if(ownerPublicHost&&!active&&studioQuestion&&requestedTask(studioQuestion)==='create'&&canPlanHere(studioQuestion)&&(!lastAppIntent||!/(?:^|\s)ekran/i.test(studioQuestion))){
 message('Ti',studioQuestion);return publicCreate(studioQuestion);
 }
-// Recheck availability on the next request.
 if(ownerPublicHost&&(!active||!globalThis.CLEA7Workbench)&&studioQuestion&&!prefersOffline){
 const probeEpoch=contextEpoch;publicRouting=true;submit.disabled=true;
 try{const h=await betaHealth(!betaState.ready);offlineHelp.checked=false;elC('ready').textContent=betaCapabilityLabel(h);}
