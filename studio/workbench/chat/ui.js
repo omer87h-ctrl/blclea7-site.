@@ -1035,8 +1035,8 @@ if(visual?.kind==='raster'){
 message('Ti',studioQuestion);input.value='';
 const picture=CLEA7Visual.paint(visual);
 const body=message('CLEA AI',picture.caption);
-const img=document.createElement('img');img.src=picture.url;img.alt=picture.alt;img.width=Math.min(280,picture.width);img.style.maxWidth='100%';img.style.height='auto';img.style.borderRadius='16px';
-body.append(document.createElement('br'),img);
+const img=document.createElement('img');img.src=picture.url;img.alt=picture.alt;img.width=Math.min(280,picture.width);img.style.maxWidth='100%';img.style.height='auto';img.style.borderRadius='16px';img.style.marginTop='8px';
+body.append(document.createElement('br'),img);log.scrollTop=log.scrollHeight;
 betaMemory.add(studioQuestion,picture.memory,persistence.checked);
 spokenReply=picture.caption;readReply.disabled=false;feedback.textContent='Slika je lokalni raster. Draw nije mijenjan.';status.textContent=feedback.textContent;return;
 }
