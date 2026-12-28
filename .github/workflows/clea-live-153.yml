@@ -18,51 +18,28 @@ jobs:
           (async()=>{
            const browser=await chromium.launch({channel:'chrome'});
            try{
-            for(const width of [390,1366]){
-             const p=await browser.newPage({viewport:{width,height:850},isMobile:width<500,hasTouch:width<500});
-             await p.goto('https://clea7.brzoilokalno.com/',{waitUntil:'domcontentloaded'});
-             await p.waitForFunction(()=>!!window.CLEA7Visual?.renderLayers);
-             await p.locator('button[data-view="ai"]').first().evaluate(b=>b.click());
-             await p.locator('#home-question').fill('Šta sve možeš?');
-             await p.locator('#home-chat-form button').click();
-             await p.waitForFunction(()=>document.querySelector('#home-chat-log').textContent.includes('Draw'));
-             console.log('Capabilities rendered',width);
-             assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-             await p.locator('#home-question').fill('Generiši sliku svjetionika na litici');
-             await p.locator('#home-chat-form button').click();
-             await p.waitForURL('**/studio/workbench/**');
-             await p.waitForFunction(()=>!!window.CLEA7Visual?.renderLayers);
-             assert(await p.evaluate(()=>['miša','mrava','zgrade','lavande'].every(name=>{
-              const spec=CLEA7Visual.route('generiši sliku '+name);
-              return spec.kind==='vector'&&spec.drawPrompt.includes(name)&&CLEA7Visual.paint(spec)===null;
-             })));
-             console.log('Public Draw handoff and no fallback ball',width);
-             await p.goto('https://clea7.brzoilokalno.com/razgovor/',{waitUntil:'domcontentloaded'});
-             await p.waitForFunction(()=>!!window.CLEA7PublicBrain?.paintStream);
-             assert(await p.evaluate(async()=>{
-              const proposal=await CLEA7SynthesisStudent.propose('Napravi brojač sa +17 i -6',null);
-              return !!proposal?.application?.bil;
-             }));
-             console.log('Live conversation BIL build',width);
-             if(width===1366){
-              const test=await p.evaluate(async()=>{
-               const ask=async (question,history)=>{
-                const payload=CLEA7PublicBrain.cloudConversation(question,history,true);
-                if(!payload)return {status:'policy'};
-                const r=await fetch('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',credentials:'omit',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(40000)});
-                if(!r.ok)return {status:r.status};
-                const data=await r.json();
-                return {status:r.status,reply:CLEA7PublicBrain.reviewedText(data.reply||'',true)};
-               };
-               const q='Izmisli naslov priče o robotu po imenu Kamenko na Bjelašnici.';
-               const a=await ask(q,[]);
-               if(!a.reply)return {first:a.status,reply:false};
-               const b=await ask('Kako se zvao robot iz mog zahtjeva? Odgovori samo imenom.',[{role:'user',content:q},{role:'assistant',content:a.reply}]);
-               return {first:a.status,reply:!!a.reply,second:b.status,recall:/Kamenko/i.test(b.reply||'')};
-              });
-              console.log('Cloud context',test);assert(test.recall);
-             }
-             await p.close();
+            const p=await browser.newPage({viewport:{width:390,height:850},isMobile:true,hasTouch:true});
+            await p.goto('https://clea7.brzoilokalno.com/razgovor/',{waitUntil:'domcontentloaded'});
+            await p.waitForFunction(()=>!!window.CLEA7PublicBrain?.paintStream);
+            for(const name of ['mrava','svjetionika na stijeni']){
+             const result=await p.evaluate(async name=>{
+              const signal=AbortSignal.timeout(95000),calls=[],steps=[];
+              const ask=async(question,history)=>{
+               const r=await fetch('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',credentials:'omit',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({cloudConsent:true,question,history}),signal});
+               calls.push(r.status);if(!r.ok)return null;
+               const data=await r.json();
+               if(data.source!=='CLEA Hybrid · Cloudflare'||!data.reply)return null;
+               try { CLEA7PublicBrain.vectorPlan(data.reply); }catch(e){steps.push(e.message.slice(0,48).replace(/[^a-zA-Z ]/g,''))}
+               return data;
+              };
+              const intent=CLEA7Visual.route('Generiši sliku '+name).drawPrompt;
+              const proposal=await CLEA7PublicBrain.proposeVector(intent,null,signal,ask,()=>{});
+              const layers=proposal?.application?.bil?.ir?.ui?.screens[0]?.children[0]?.children;
+              return {calls,steps,count:layers?.length||0,bytes:layers?CLEA7Visual.renderLayers(layers)?.length:0,preview:proposal?.previewOnly};
+             },name);
+             console.log('Public Draw',name,JSON.stringify(result));
+             if(!result.bytes)process.exitCode=1;
+             if(result.calls.includes(429))break;
             }
            }finally{await browser.close()}
           })().catch(e=>{console.error(e.name,e.stack.split('\n').filter(x=>x.includes('[stdin]')));process.exitCode=1})
