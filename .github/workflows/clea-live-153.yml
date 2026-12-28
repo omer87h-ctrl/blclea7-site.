@@ -21,7 +21,7 @@ jobs:
             const p=await browser.newPage({viewport:{width:390,height:850},isMobile:true,hasTouch:true});
             await p.goto('https://clea7.brzoilokalno.com/razgovor/',{waitUntil:'domcontentloaded'});
             await p.waitForFunction(()=>!!window.CLEA7PublicBrain?.paintStream);
-            for(const name of ['mrava','svjetionika na stijeni']){
+            for(const name of ['miša','zgrade']){
              if(name!=='mrava')await p.waitForTimeout(65000);
              const result=await p.evaluate(async name=>{
               if(!CLEA7PublicBrain.proposeVector.toString().includes('Prilagođavam'))throw Error('Stale');
@@ -40,6 +40,9 @@ jobs:
               const layers=proposal?.application?.bil?.ir?.ui?.screens[0]?.children[0]?.children;
               return {calls,steps,labels:layers?.map(l=>l.label),count:layers?.length||0,bytes:layers?CLEA7Visual.renderLayers(layers)?.length:0,preview:proposal?.previewOnly};
              },name);
+             const url=result.steps.find(x=>x.startsWith('data:'));
+             if(url)for(let i=0;i<url.length;i+=1000)console.log('VIEW',name,url.slice(i,i+1000));
+             result.steps=result.steps.filter(x=>!x.startsWith('data:'));
              console.log('Public Draw',name,JSON.stringify(result));
              if(!result.bytes)process.exitCode=1;
              if(result.calls.includes(429))break;
