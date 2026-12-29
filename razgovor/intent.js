@@ -1,0 +1,181 @@
+'use strict';
+// Interpret the request before dispatch. Never add previous turns to a tool payload.
+(function(s){
+const norm=t=>t.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d');
+function clean(t){
+ return t.trim().replace(/[?!.]+$/,'').replace(/\s+/g,' ').trim();
+}
+function strip(t,re){
+ const m=norm(t).match(re);
+ return m?t.split(' ').slice(m[0].trim().split(' ').length).join(' '):t;
+}
+function request(text){
+ const t=clean(text);
+ return strip(t,/^(?:(?:clea|aman|pa|onda|hajde|ajd[e]?|daj|molim te|molim|please|da li|jel|je l|mozes(?: li)?|mozesl[i]?|znas(?: li)?|bi li|hoces li|ti|mi|da|can you|could you|would you)[,:]? )+/);
+}
+function near(a,b){
+ if(a===b)return true;
+ if(Math.abs(a.length-b.length)>1)return false;
+ let i=0;
+ while(a[i]===b[i])i++;
+ return a.length===b.length?a.slice(i+1)===b.slice(i+1):
+ a.length>b.length?a.slice(i+1)===b.slice(i):b.slice(i+1)===a.slice(i);
+}
+function capability(text){
+ if(text.length>200)return '';
+ const q=norm(request(text)).replace(/^(?:da li |jel )?(?:imas li |imas )?pristup /,'imas pristup ');
+ if(/^(?:(?:koristit[i]?|raditi (?:u|sa)|upotrijebiti|use) (?:clea )?draw[u]?|crtati?|nacrtati?|draw|(?:generisati?|generirati?|napraviti?|praviti|izraditi|kreirati|crtas|generate|create) (?:slik[eu]|crteze|images?|pictures?))$/.test(q))return 'draw';
+ if(/^(?:(?:koristiti?|pretrazivati?|pretrazujes|koristis|imas pristup|pristupiti?) (?:internet[u]?|web[u]?)|(?:imas|imas li) internet)$/.test(q))return 'web';
+ if(/^(?:napraviti?|kreirati?|praviti|izraditi|programirati|prav[i]s|napravis|create|build) (?:aplikacij[eu]|apps?)$/.test(q))return 'app';
+ return '';
+}
+function visual(text){
+ if(capability(text)||create(text))return '';
+ let t=request(text);
+ const q=norm(t);
+ if(/^(?:kako|zasto|objasni|prevedi|opisi|napisi|nemoj|ne|why|how|translate|describe|explain|what|don't)\b/.test(q))return '';
+ const verb=q.split(' ')[0];
+ const draw=['nacrtaj','nacrtati','skiciraj','skicirati','iscrtaj','iscrtati','nacrtas'].some(w=>near(verb,w))||/^(?:draw|sketch|crtaj)$/.test(verb);
+ const generate=['generisi','generisati','generiraj','generirati'].some(w=>near(verb,w));
+ const make=generate||/^(?:napravi|napraviti?|napravis|kreiraj|kreirati?|izradi|izraditi|stvori|zelim|hocu|generate|create|make)$/.test(verb);
+ if(draw||make)t=t.split(' ').slice(1).join(' ');
+ t=strip(t,/^(?:(?:mi|me|jednu|an?|the|u drawu|u draw|pomocu drawa) )+/);
+ const image=/^(?:slik[aeuo]|slikicu|ilustracij[aeu]|crtez|fotk[au]|image|picture|illustration) /.test(norm(t));
+ if(!draw&&!image){
+  if(!make||/^(?:pjesm|pricu|tekst|opis|kod|program|es[e]?j|naslov|recept|plan |spisak|listu|poruku|poem|story|code)/.test(norm(t)))return '';
+  return 'napravi '+t;
+ }
+ if(image)t=strip(t,/^\S+ (?:(?:of|od|a|an|the) )*/);
+ t=strip(t,/^(?:u drawu|u draw) /);
+ if(!t||/^(?:li|ili|i|ako|kako|sta|sto|koji|koja|pa|ne|da|a da|kad)\b/.test(norm(t)))return '';
+ return (image?'napravi sliku ':'nacrtaj ')+t;
+}
+function preview(body,screens){
+ try{
+ const art=screens[0]?.children?.find(n=>n.id==='bilui_artwork'&&n.type==='space');
+ if(!art?.children?.every(n=>n.type==='drawing'&&n.closed))return false;
+ const bytes=s.CLEA7Visual.renderLayers(art.children);
+ if(!bytes)return false;
+ const img=document.createElement('img');
+ img.alt=art.label||'Draw';img.width=800;img.height=500;img.style.maxWidth='100%';img.style.height='auto';
+ img.src=s.CLEA7Visual.bytesToUrl(bytes);
+ const link=document.createElement('a');link.download='CLEA-Draw.png';link.href=img.src;link.textContent='Preuzmi PNG nacrt';
+ body.prepend(img,document.createElement('br'),link);
+ return true;
+ }catch{return false;}
+}
+function facts(skill,h,en){
+ const choose=(bs,english)=>en?english:bs;
+ const studio=s.CLEA7AppAuthoring?.operate;
+ if(skill==='web'){
+  if(h?.webSearch)return choose('Mogu provjeriti javne izvore. Šta želiš da potražim?','I can check public sources. What should I look up?');
+  if(s.CLEAResearch?.offer)return choose('Za pretragu Wikipedije ili GitHuba napiši „Potraži“ i pojam. Prije slanja možeš ga izmijeniti.','Type “Search” and a topic to review a Wikipedia or GitHub query.');
+  return choose('Trenutno nemam potvrđenu vezu za pretragu.','Search is currently unconfirmed.');
+ }
+ if(skill==='draw'&&s.CLEA7Visual?.renderLayers){
+  const intro=h?.executionEngine&&h?.visualResearch?
+   choose('Draw je povezan. Opiši šta da nacrtam, u kojoj boji i iz kojeg ugla.','Draw is connected. Describe the subject, colour and viewpoint.'):
+   choose('Draw može napraviti vektorski nacrt. Za nove oblike treba dostupan model za planiranje.','Draw can build a vector draft with an available planning model.');
+  return intro+choose(' Slojeve možeš doraditi u Studiju.',' Edit its layers in Studio.');
+ }
+ if(skill==='app'&&(h?.executionEngine||studio&&s.CLEA7SynthesisStudent?.propose))
+  return choose('Mogu pripremiti BIL projekat za Studio. Šta korisnik unosi i šta se treba dogoditi kad pritisne dugme?','I can prepare a BIL project for Studio. What should the controls do?');
+ return choose('Ovdje ne mogu potvrditi dostupnost tog alata.','I cannot verify this tool here.');
+}
+function failure(allowed,until){
+ if(!allowed)return 'HP nije dostupan. Ako želiš koristiti Cloudflare AI, u postavkama veze odobri slanje opisa 2D crteža i pokušaj ponovo.';
+ if(until>Date.now())return 'HP nije dostupan. Cloudflare je ograničio broj zahtjeva. Pokušaj ponovo za '+Math.ceil((until-Date.now())/1000)+' s.';
+ return 'Draw nije dobio nacrt koji prolazi provjeru, a HP nije dostupan. Opis je sačuvan.';
+}
+// Use compact geometry to fit curved details and straight strokes in one model response.
+// Expand to ordinary editable Draw polygons before the existing bounds and visibility tests.
+function polygon(xy){
+ if(!Array.isArray(xy)||typeof xy[0]!=='string')return xy;
+ const [type,...p]=xy;
+ if(p.some(v=>!Number.isFinite(v)))return xy;
+ if(type==='oval'&&p.length===4){
+  const [x,y,a,b]=p;
+  if(a<=0||b<=0||a>400||b>250)return xy;
+  return Array.from({length:32},(_,i)=>[x+a*Math.cos(i*Math.PI/16),y+b*Math.sin(i*Math.PI/16)].map(Math.round)).flat();
+ }
+ if(type==='bar'&&p.length===5){
+  const [x,y,u,v,width]=p,r=Math.hypot(u-x,v-y);
+  if(r<1||width<1||width>500)return xy;
+  const dx=(v-y)*width/(2*r),dy=(x-u)*width/(2*r);
+  return [x+dx,y+dy,u+dx,v+dy,u-dx,v-dy,x-dx,y-dy].map(Math.round);
+ }
+ return xy;
+}
+function create(text){
+ const t=norm(request(text));
+ return /^(?:napraviti?|kreirati?|izraditi?|izgraditi?|programirati?|napravis|kreiras|izradis|napravi|kreiraj|dizajnirati|sastaviti?|generisati?|build|make|create)\b/.test(t)&&
+ /\b(?:aplikacij\w*|app|application|igric\w*|igru|program|kalkulator\w*|brojac|timer|game|calculator|counter|stoperic\w*|planer|kalendar|dnevnik)\b/.test(t);
+}
+// Rank full turns within the existing three-pair privacy limit. Preserve replies
+// as assistant content. Never elevate generated text to instructions.
+function relevant(question,topics,sensitive){
+ const terms=t=>new Set((norm(t).match(/[a-z0-9]{3,}/g)||[]).filter(w=>!(/^(?:sta|kako|zasto|koji|koja|koje|koliko|onda|ono|ona|sada|jos|molim|moze|mozes|reci|objasni|sam|smo|prije|bilo|ime|what|which|where|about|the|you|can|and|for|from)$/.test(w))));
+ const q=terms(question);
+ if(!q.size)return;
+ const docs=topics.slice(0,-1).map(pair=>{
+  const [u,a]=pair;
+  if(sensitive.test(u.content+' '+a.content))return null;
+  return {pair,user:terms(u.content),answer:terms(a.content)};
+ }).filter(Boolean);
+ let best=null,high=0;
+ for(const d of docs){
+  let score=0;
+  for(const w of q){
+   const weight=d.user.has(w)?2:d.answer.has(w)?1:0;
+   if(weight)score+=weight/(1+docs.filter(r=>r.user.has(w)||r.answer.has(w)).length);
+  }
+  if(score&&score>=high){best=d.pair;high=score;}
+ }
+ return best;
+}
+// A short correction is an update to the user's own premises. Recompute
+// instead of copying an obsolete answer into the next generation.
+function revise(question,turns,allowed){
+ const change=t=>/^(?:(?:ma|pa|eh|ne|cekaj|izvini|ustvari|zapravo)[, ]+)*(?:ipak|mislio sam|mislila sam|greska|pogrijesio sam|pogrijesila sam|ispravka|treba biti|zapravo|actually|i meant)\b[, :]+\S/.test(norm(t));
+ const follow=t=>/^(?:(?:ma|pa|a|i|dobro)[, ]+)*(?:kol[i]?ko|onda|sad|kako|zasto|sta|koji|koja|gdje|moze li|how|what|then)\b/.test(norm(t));
+ if(!turns.length||question.length>180||!allowed(question))return;
+ const chain=turns.filter(m=>m.role==='user').map(m=>m.content);
+ if(!change(question)){
+  if(!follow(question)||!change(chain.at(-1)))return;
+  const referring=/\b(?:sad|sada|onda|tada|toga|tome|ih|im|oni|to|ga|ostane|ostaje|preostane|ispadne|then|that|those|left)\b/.test(norm(question));
+  const words=norm(question).match(/[a-z]{5,}/g)||[];
+  if(!referring&&!words.some(w=>norm(chain.join(' ')).includes(w)))return;
+ }
+ let i=chain.length-1;
+ while(i>0&&(change(chain[i])||follow(chain[i])&&chain[i].length<=90))i--;
+ const inputs=chain.slice(i);
+ if(change(inputs[0])||!inputs.every(allowed))return;
+ if(inputs.some(t=>/^(?:ko si|sta sve|kako se zoves|sta znas|zdravo|hej|alo|pozdrav)\b/.test(norm(t))||capability(t)))return;
+ if(!/[0-9]/.test(inputs[0])&&!/\b(?:treba biti|mislio sam|mislila sam|greska|ispravka|i meant|umjesto|zamijeni|zapravo)\b/.test(norm(inputs.slice(1).concat(question).join(' '))))return;
+ const updated=inputs.concat(question).join('\n');
+ if(/\b(?:prevedi|citiraj|kod|python|englesk\w*|translate|write)\b/.test(norm(updated)))return;
+ const task=(/\b(?:actually|i meant)\b/.test(norm(updated))?'Apply the correction to the request. Answer directly.':'Uvaži ispravku. Odgovori direktno na bosanskom, bez ponavljanja uvoda.')+'\n'+updated;
+ if(allowed(task))return task;
+}
+function offer(body,input,value,consent,history){
+ if(!body||consent.checked||!s.CLEA7PublicBrain.cloudConversation(value,history,true))return;
+ const action=document.createElement('button');
+ action.type='button';action.textContent='Uključi Cloudflare AI za ovu stranicu i pokušaj ponovo';
+ const container=body.closest('[data-mode="abstained"]');
+ if(container){
+  container.dataset.mode='connection';
+  container.replaceChildren(body);
+ }
+ body.textContent='Veza s HP-om nije potvrđena. Ako želiš nastaviti preko Cloudflare AI, poslat ću ovu poruku i do tri relevantne razmjene. Izostavi privatne podatke.';
+ action.onclick=()=>{
+  if(!body.isConnected||input.disabled||!input.form||input.value.trim()&&input.value.trim()!==value){
+   action.textContent='Poruka se promijenila. Pošalji je iz polja za unos.';action.disabled=true;return;
+  }
+  action.disabled=true;consent.checked=true;
+  input.value=value;input.form.requestSubmit();
+ };
+ body.append(document.createElement('br'),action);
+ action.scrollIntoView({block:'nearest'});
+}
+s.CLEAIntent=Object.freeze({relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
+})(globalThis);

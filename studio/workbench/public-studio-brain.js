@@ -34,15 +34,15 @@ const r=await ask(toolPrompt(intent,authoring),{signal,onStatus});
 return r;
 }
 function imageRequest(text){
-// Raster pictures are not Draw. Returning a draw prompt here used to send
-// "generiši sliku jabuke" into vector planning, which then failed closed.
 const visual=s.CLEA7Visual?.route(text);
-return visual?.kind==='raster'?visual.subject:'';
+return visual?.subject||'';
 }
 function lookupRequest(q){
 return /^(?:(?:pa|onda|molim te|hajde|daj) )*(?:(?:vidi|pogledaj|provjeri|proveri|pretrazi|potrazi|istrazi) (?:to |ga |je )?(?:na internetu|na netu|na webu|online|internet|web)|(?:t?ko je (?:on|ona|autor)|(?:t?ko|čiji|ciji|cija|who) .*(?:brzo i lokalno|clea 7|clea ai).*))[?!. ]*$/.test(normalized(q));
 }
 function classify(question,hasProject,lastIntent){
+if(s.CLEAIntent?.capability(question))return null;
+if(s.CLEAIntent?.create(question))return 'create';
 const w=question.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 if(/^(kako|sta je|objasni|zasto|what|why)\b/.test(w))return null;
 if(hasProject&&/\b(dodaj|promijeni|izmijeni|uredi|pomjeri|ukloni|oboj|povecaj|smanji|popravi|change|add|edit|move|remove|fix)\b/.test(w))return 'change';
@@ -64,16 +64,16 @@ const chosen=new Set(turns.slice(-1));
 const topics=turns.filter(([u])=>!adjustment(u.content));
 if(topics.length)chosen.add(topics.at(-1));
 const terms=new Set(normalized(question).match(/[a-z0-9]{5,}/g)||[]);
-const related=topics.slice(0,-1).reverse().find(([u])=>(normalized(u.content).match(/[a-z0-9]{5,}/g)||[]).some(w=>terms.has(w)));
+const related=s.CLEAIntent?null:topics.slice(0,-1).reverse().find(([u])=>(normalized(u.content).match(/[a-z0-9]{5,}/g)||[]).some(w=>terms.has(w)));
 const language=turns.slice().reverse().find(([u])=>adjustment(u.content)&&/bosan|engles|english|bosnian/.test(normalized(u.content)));
 const resume=/^(vrati|nazad|nastavi|back to|return to).*(tem|ranij|preth|prv|topic|earlier)/.test(normalized(question));
 if(resume&&topics.length>1&&topics.at(-1)===turns.at(-1)){
 chosen.add(/prv|first/.test(normalized(question))?topics[0]:topics.at(-2));
 }
 // Include previous answers as well as prompts when resolving a reference.
-const referenced=topics.slice(0,-1).reverse().find(([u,a])=>!sensitive.test(u.content+a.content)&&
+const referenced=s.CLEAIntent?null:topics.slice(0,-1).reverse().find(([u,a])=>!sensitive.test(u.content+a.content)&&
  (normalized(a.content).match(/[a-z0-9]{5,}/g)||[]).some(w=>terms.has(w)));
-const extra=related||referenced||language;
+const extra=s.CLEAIntent?.relevant(question,topics,sensitive)||related||referenced||language;
 if(extra&&chosen.size<3)chosen.add(extra);
 for(let i=turns.length-1;i>=0&&chosen.size<3;i--)chosen.add(turns[i]);
 return turns.filter(t=>chosen.has(t)).flat().map(x=>({role:x.role,content:x.content.length<=800?x.content:x.content.slice(0,470)+' … '+x.content.slice(-327)}));
@@ -234,6 +234,7 @@ const old=new Set(triples(b)),next=triples(a);
 return a.length>=2&&a.join(' ')===b.join(' ')||next.length>=5&&next.filter(k=>old.has(k)).length>=next.length*.72;
 }
 function correctionQuery(question,substantive){
+const update=s.CLEAIntent?.revise(question,substantive,cloudChatAllowed);if(update)return update;
 const correction=t=>/^(?:ispravka|ispravak|pogrijesila? sam|pogrijesio sam|zapravo|correction|i meant|actually)\s*[:,.\-–—]\s*\S/.test(normalized(t));
 if(correction(question)&&substantive.length){
 const premises=substantive.filter(m=>m.role==='user').map(m=>m.content);
@@ -296,7 +297,7 @@ if(fixed===null)return null;
 if(fixed)return {question:fixed,history:[],cloudConsent:true};
 const current=choice(question);
 const preferred=current||rows.slice().reverse().find(m=>m.role==='user'&&choice(m.content))?.content;
-const lang=current||(preferred?choice(preferred):'');
+const lang=current||(/^(?:explain|tell me|what is|why does|how do|write) /i.test(question)?'':preferred?choice(preferred):'');
 const topic=history.filter(m=>m.role==='user'&&!adjustment(m.content)).at(-1);
 const repair=!!(lang&&topic&&adjustment(question));
 const context=repair?substantive:history;
@@ -457,6 +458,7 @@ const name=layer[0];
 const material=typeof layer[1]==='string'&&/^@[1-9]$/.test(layer[1])?Number(layer[1][1]):0;
 const fill=material?palette[material-1]:layer[1];
 let xy=layer.length===3?layer[2]:layer.slice(2);
+if(s.CLEAIntent)xy=s.CLEAIntent.polygon(xy);
 if(Array.isArray(xy)&&xy.length<=48&&xy.every(p=>Array.isArray(p)&&p.length===2))xy=xy.flat();
 if(!label(name)||typeof fill!=='string'||!/^#[a-f0-9]{6}$/i.test(fill)||!Array.isArray(xy)||xy.length<6||xy.length>96||xy.length%2)fail();
 const xs=[],ys=[];
@@ -511,7 +513,7 @@ async function proposeVector(intent,project,signal,ask,progress){
 if(!vectorIntent(intent))return null;
 const palette=requestedColors(intent);
 const materials=palette.length?' Required subject material slots: '+palette.map((c,i)=>'@'+(i+1)+' means '+c).join(', ')+'. Use each slot string instead of hex in the relevant subject polygon. Never assign slots to the background.':'';
-const prompt='Design an original vector illustration. Identify the distinctive anatomy or structural parts of the subject and show their relative sizes and placement. Give each part a specific name. Never substitute a generic icon or ball. JSON only {"title":"title","layers":[["part","#RRGGBB",[x,y,x,y,x,y,...]],...]}. 6 to 8 solid polygons back to front, 4 to 9 points each. Use only letters and spaces for names. Canvas 800x500 from top left. Keep x within 0..800 and y within 0..500. Make a recognizable silhouette filling 65% width or 75% height. Join touching parts with overlap, avoid gaps and floating fragments. Use coherent proportions, highlights and shadows. Apply requested colors to actual parts, not scenery. No code.'+materials+' Task: '+intent;
+const prompt='Design an original vector illustration. Identify the distinctive anatomy or structural parts of the subject and show their relative sizes and placement. Give each part a specific name. Never substitute a generic icon or ball. JSON only {"title":"title","layers":[["part","#RRGGBB",[x,y,x,y,x,y,...]],...]}. 6 to 10 layers back to front. '+(s.CLEAIntent?'For ellipses replace the point list with ["oval",cx,cy,rx,ry], for straight strokes ["bar",x1,y1,x2,y2,width]. Otherwise use ':'Use ')+'4 to 9 points per polygon. Use only letters and spaces for names. Canvas 800x500 from top left. Keep x within 0..800 and y within 0..500. Make a recognizable silhouette filling 65% width or 75% height. Join touching parts with overlap, avoid gaps and floating fragments. Use coherent proportions, highlights and shadows. Apply requested colors to actual parts, not scenery. No code.'+materials+' Task: '+intent;
 let correction='';
 for(let i=0;i<2;i++){
 signal.throwIfAborted();
@@ -596,22 +598,24 @@ repair=(error.code==='Verification'?'Event output did not match expected state. 
 return null;
 }
 function selfInquiry(text){
+if(s.CLEAIntent?.capability(text))return true;
 const t=normalized(text).replace(/[-?!.,]+/g,' ').replace(/\s+/g,' ').trim();
 if(t.length>200||/\b(?:napravi|napisi|nacrtaj|prevedi|objekt|create|translate|write|pretend|zamisli)\b/.test(t))return false;
 return /\b(?:(?:ko|tko|koji model|ciji|sta|sto|k[o0]j[ia]) si(?: ti)?(?=$| i | zapravo| tacno| po | stvarno| model)|^kosi(?: ti)?$|(?:jesi li|jesil|jesi|da li si|si li) (?:ti )?(?:gpt ?[0-9]*|chatgpt|openai|qwen|clea)|(?:tvoj[aeiu]?|tvom) (?:model\w*|sintez\w*|arhitektur\w*|jezgr\w*|mogucnost\w*|alat\w*|identitet)|(?:sta|sto) (?:sve |mi )?(?:mozes|znas)(?: ti| sve| uraditi| napraviti| raditi)?$|^(?:koje su |kakve su )ti mogucnosti$|kako (?:ti )?radis$|koj[ia] (?:si )?model (?:koristis|odgovara|radi)|who are you|what (?:model are you|can you do)|are you (?:chatgpt|gpt|openai))\b/.test(t);
 }
 function systemFacts({hp,cloud,student,last,english:e,question=""}){
 const q=normalized(question),lines=[],say=(bs,en)=>lines.push(e?en:bs),h=hp?.ready&&hp;
+const skill=s.CLEAIntent?.capability(question);
+if(skill)return s.CLEAIntent.facts(skill,h,e);
 if(/mozes|mogucnost|alat|can you do|znas/.test(q)){
 if(h||cloud?.ready)say('Mogu ti objasniti problem, uporediti rješenja ili doraditi tekst.','I can explain a problem, compare solutions or edit text.');
 if(student?.context)say('Mogu se vratiti na detalje iz ovog razgovora.','I can refer back to this conversation.');
 if(student?.propose&&s.CLEA7AppAuthoring?.operate){
-say('Mogu napraviti aplikaciju s dugmadima koja mijenjaju broj. Reci mi početnu vrijednost i šta radi svako dugme.','I can build a small app with buttons that change a number. Tell me the starting value and what each button does.');
+say('Za aplikaciju s brojačem navedi početnu vrijednost i radnje dugmadi.','For a counter app, give a starting value and button actions.');
 say('Možeš je pokrenuti ovdje, urediti u Studiju ili preuzeti BIL izvor.','Run it here, edit it in Studio or download the BIL source.');
 }
 if(h?.executionEngine==='clea7.executed-creation/1')say('Mogu pokušati izraditi i složeniji projekat prema tvom opisu.','I can also try building a more complex project from your description.');
-if(h?.visualResearch&&h.executionEngine)say('Za vektorski Draw opiši oblik i boju. Slika jabuke ide zasebno, kao raster na uređaju.','For vector Draw, describe shape and colour. A picture of an apple is a separate on-device raster.');
-else if(s.CLEA7Visual?.renderLayers)say('Za crtež mogu pripremiti slojeve u Drawu ako je dostupan model za planiranje. Nacrt možeš pregledati i izvesti kao PNG.','With a planning model I can prepare editable Draw layers and export a PNG draft.');
+if(s.CLEA7Visual?.renderLayers)say('Uz dostupan planer mogu izraditi nacrt u Drawu i izvesti PNG.','With a planner I can draft Draw layers and export PNG.');
 if(!h?.webSearch&&s.CLEAResearch?.offer)say('Možeš odabrati Wikipediju ili GitHub i potvrditi pojam za pretragu.','Select Wikipedia or GitHub and confirm a search term.');
 if(h?.webSearch)say('Mogu pretražiti internet i navesti izvore.','I can search the web and cite sources.');
 if(!lines.length)say('U Studiju možeš crtati, uređivati BIL i pokrenuti projekat.','In Studio you can draw, edit BIL and run a project.');

@@ -20,12 +20,16 @@ function extractSubject(raw){
  let rest=(m?m[1]:text).replace(/^(?:mi|me|molim|please|hajde|ajde|daj)\s+/i,'').replace(/[.!?]+$/g,'').trim();
  rest=rest.replace(/^(?:obi[čc]n[aeuio]|jednostavn[aeuio]|jednu|the|a|an)\s+/i,'').trim();
  rest=rest.replace(/^(?:slik\w*|ilustracij\w*|fotograf\w*|fotk\w*|image|picture|illustration|photo)\s+(?:od\s+|of\s+)?/i,'').trim();
- return rest.slice(0,80);
+ return rest.slice(0,480);
 }
 function route(text){
- const raw=String(text||'').trim();
+ let raw=String(text||'').trim();
  if(!raw||raw.length>480)return null;
- const q=norm(raw);
+ if(s.CLEAIntent){
+  raw=s.CLEAIntent.visual(raw);
+  if(!raw)return null;
+ }
+ const q=norm(raw).replace(/^(?:hajde|ajde|ajd) +/,'');
  if(/\b(?:aplikacij\w*|kalkulator\w*|program\w*|igric\w*|igru|game|bil\b|ekran\w*|dugm\w*|button|counter|brojac)\b/.test(q))return null;
  if(/\b(?:internet|webu|netu|istrazi|pretrazi|wikipedia)\b/.test(q))return null;
  const image=/\b(?:slik\w*|ilustracij\w*|fotograf\w*|fotk\w*|image|picture|illustration|photo)\b/.test(q);
@@ -44,7 +48,7 @@ function pictureRoute(raw,key){
  const spec=pack('raster',raw,key);
  if(!simpleApple(spec.subject)||/\b(?:foto\w*|photo\w*)\b/.test(norm(raw))){
   spec.kind='vector';
-  spec.drawPrompt='Nacrtaj '+(spec.subject.length<80&&!/\b(?:foto\w*|photo\w*)\b/.test(norm(raw))?spec.subject:raw.replace(/^(?:nacrtaj|draw)\s+/i,''));
+  spec.drawPrompt='Nacrtaj '+(!/\b(?:foto\w*|photo\w*)\b/.test(norm(raw))?spec.subject:raw.replace(/^(?:nacrtaj|draw)\s+/i,''));
  }
  return spec;
 }
@@ -221,5 +225,5 @@ function vectorDocument(intent,palette=[]){
   ['List',leaf,leafPts]
  ]};
 }
-s.CLEA7Visual=Object.freeze({route,paint,renderLayers,png,vectorDocument,subjectKey,extractSubject});
+s.CLEA7Visual=Object.freeze({route,paint,renderLayers,bytesToUrl,png,vectorDocument,subjectKey,extractSubject});
 })(globalThis);
