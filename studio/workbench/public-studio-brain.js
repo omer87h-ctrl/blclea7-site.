@@ -84,7 +84,8 @@ function paintStream(draw){
  return {write(text){if(closed)return;latest=text;if(!scheduled){scheduled=true;(s.requestAnimationFrame?.bind(s)||queueMicrotask)(flush);}},
  reset(){latest=undefined;},close(){closed=true;latest=undefined;}};
 }
-async function readChat(url,options,{streaming,onFrame,onReconnect,limit=12000}){
+const readChat=(...a)=>s.CLEAIntent?s.CLEAIntent.checkedChat(read,...a):read(...a);
+async function read(url,options,{streaming,onFrame,onReconnect,limit=12000}){
 if(!/\/chat(?:\/stream)?$/.test(url))throw Error('Nepoznat servis za razgovor.');
 class Disconnected extends Error{code='CLEA_DISCONNECTED'}
 const closed=()=>new Disconnected('Veza je prekinuta prije završetka odgovora.');

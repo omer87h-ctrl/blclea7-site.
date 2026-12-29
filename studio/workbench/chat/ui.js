@@ -905,7 +905,7 @@ let prompt=payload&&(adapt&&payload.question===question?style.apply(question):pa
 if(prompt&&bs&&!/^(Respond in English|Odgovori na bosanskom|Explain |Tell me |Write )/i.test(prompt)&&prompt.length<1080)
 prompt='CLEA AI · bosanski, latinica i ijekavica. Uvaži prethodne podatke. Bez izmišljanja.\n'+prompt;
 const candidate=payload&&await hybridAnswer(prompt,payload.history,controller.signal);
-if(candidate)candidate.reply=review(candidate.reply);
+if(candidate)candidate.reply=review(globalThis.CLEAIntent?.select(prompt,candidate.reply)??candidate.reply);
 if(controller.signal.aborted||interrupting)return;
 if(candidate?.reply&&!CLEA7PublicBrain.reviewRevision(question,betaMemory.all(),candidate.reply)){body.dataset.engine=candidate.source;body.dataset.model=candidate.model||'';body.parentElement.dataset.mode='hybrid';reply=candidate.reply;update(()=>decorateReply(body,reply));offerLength(body,sample);betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='CLEA je završila odgovor. Provjeri važne tvrdnje.';elC('ready').textContent='Odgovor završen';return;}
 }
@@ -961,7 +961,7 @@ const note=controller.signal.aborted?'Odgovor je zaustavljen.':error.name==='Tim
 if(error.code==='CLEA_TRUNCATED'&&reply)reply=reply.trimEnd()+' …';
 body.textContent=(reply?reply+'\n\n':'')+note;feedback.textContent=note;
 if(!interrupting&&!input.value&&!queuedQuestion)input.value=question;
-if(!controller.signal.aborted){betaState.ready=false;queuedQuestion=null;
+if(!controller.signal.aborted&&error.code!=='CLEA_FORMAT'){betaState.ready=false;queuedQuestion=null;
 if(!reply&&!webSearch&&!webCheck.checked&&!prefersOffline&&!localOnly)globalThis.CLEAIntent?.offer(body,input,question,hybridConsent,betaMemory.all());
 }
 }
