@@ -34,3 +34,18 @@ assert.equal(plan.operations[1].nodes[0].children[0].points.length,32);
 doc.layers[0][2][1]=-10;
 assert.throws(()=>vectorPlan(JSON.stringify(doc)));
 console.log('Shared intent, corrections, role retention, consent and geometry passed');
+{
+ const turns=pair('Napiši kratku poruku za koncert za prijatelje.','Odbačeni odgovor.')
+ .concat(pair('Ma ne tako službeno, prijatelji su.','Drugi stari odgovor.'));
+ const q='A sad bez spominjanja koncerta i u četiri riječi.';
+ const brief=conversationContext(q,{all:()=>turns}).question;
+ assert.match(brief,/koncert za prijatelje/);
+ assert.match(brief,/ne tako službeno/);
+ assert.doesNotMatch(brief,/odgovor/i);
+ assert.equal(brief,cloudConversation(q,turns,true).question);
+ assert.equal(CLEAIntent.select(brief,'1. Sutra je veliki koncert.\n2. Vidimo se sutra!\n3. Sutra zajedno dižemo krov!'),'Sutra zajedno dižemo krov!');
+ assert.equal(CLEAIntent.select(brief,'Vidimo se na koncertu.'),'');
+ assert.equal(CLEAIntent.select('Običan zahtjev','Prvi red\nDrugi red'),'Prvi red\nDrugi red');
+ assert.equal(cloudConversation(q,turns,false),null);
+ assert.equal(conversationContext('Napiši kod za prikaz poruke.',{all:()=>turns}).question,'Napiši kod za prikaz poruke.');
+}

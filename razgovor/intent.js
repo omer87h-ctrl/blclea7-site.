@@ -135,7 +135,101 @@ function relevant(question,topics,sensitive){
 }
 // A short correction is an update to the user's own premises. Recompute
 // instead of copying an obsolete answer into the next generation.
+// Keep the actual brief across informal revisions. Never combine prior
+// assistant suggestions, quotations, private notes or tool requests into it.
+const drafting=t=>/\b(?:poruk[auoe]|cestitk[auoe]|objav[auoe]|pozivnic[auoe]|reklam[auoe]|status|mail|mejl|sms|opis|salu|vic|dosjetku|odgovor)\b/.test(norm(t))&&
+ /\b(?:napisi|smisli|sastavi|predlozi|formulisi|poslao bih|poslala bih|posaljem|odgovorim|kako da mu|kako da joj|trebam|treba mi|daj|napravi)\b/.test(norm(t));
+function editing(t){
+ const q=norm(clean(t));
+ return q.length<=170&&/^(?:(?:pa|ma|a|sad|sada|ali|daj|moze|mozes|li|hajde|ajde|ipak|malo|jos|nek|neka|to|budi|bude)[, ]+)*(?:ne (?:tako|toliko|to|valja|svida|zvuci)|nije (?:to|dobro|smijesno)|previse|predugo|prekratko|bez |krace|duze|skrati|promijeni ton|duhovit|prirodn|normaln|opusten|ljudski|sluzben|formaln|prijateljsk|toplij|smjesn|smijesn|druga verzija|u (?:\w+ )?rijeci|ne zvuci|zvuci kao|kakva|ovo je (?:lose|glupo|sranje)|probaj ponovo|ponovi|pogresno si shvat)/.test(q);
+}
+const instruction='Daj tri različita prijedloga, svaki u svom redu, bez numeracije i objašnjenja.';
+function exactLength(text){
+ const q=norm(text);
+ const match=[...q.matchAll(/\b(?:u|tacno|tocno|samo|od) (\d+|jednoj|jedne|dvije|tri|cetiri|pet|sest|sedam|osam|devet|deset|dvanaest) rijec(?:i|ima)\b/g)].at(-1);
+ if(!match)return 0;
+ const n=Number(match[1])||({jednoj:1,jedne:1,dvije:2,tri:3,cetiri:4,pet:5,sest:6,sedam:7,osam:8,devet:9,deset:10,dvanaest:12})[match[1]];
+ return n>0&&n<=16?n:0;
+}
+const words=t=>norm(t).match(/[\p{L}\p{N}]+(?:[-'][\p{L}\p{N}]+)*/gu)||[];
+function select(text,answer){
+ if(!text?.endsWith(instruction)||!text.includes('\nVrati samo traženi tekst'))return answer;
+ const brief=text.split('\nVrati samo traženi tekst')[0];
+ const size=exactLength(brief);
+ const vocabulary=new Set(words(brief));
+ const forbidden=[...norm(brief).matchAll(/\bbez (?:spominjanja|pominjanja|rijeci) ["„]?([a-z]{3,})/g)].map(m=>m[1].replace(/[aeiu]$/,''));
+ const informal=/\b(?:drug|raja|jaran|neformalno|opusteno|ne tako sluzbeno)\b/.test(norm(brief));
+ const options=answer.split(/\n+/).slice(0,8).map(line=>line.trim().replace(/^(?:[-*•]|\d+[.)])\s+/,'').replace(/^["„“](.*)["”“]$/,'$1').trim());
+ let top=-Infinity,best='';
+ for(const line of options){
+  const t=norm(line),w=words(line);
+  if(!w.length||line.length>400||/^evo\b|^(?:prijedlog|verzija|opcija)\b|:$/.test(t)||s.CLEA7PublicBrain.falseIdentity(line))continue;
+  if(forbidden.some(stem=>w.some(word=>word.startsWith(stem))))continue;
+  if(size&&w.length!==size)continue;
+  let score=0;
+  if(informal&&/\b(postovani|postovana|vam|vas|vama|gospodine|kolega|srdacan)\b/.test(t))score-=10;
+  for(const token of new Set(w)){
+   if(!vocabulary.has(token)&&/^(?:\d+|prv[aiou]|drug[aiou]|trec[aiou]|cetvrt[aiou]|pet[aiou])$/.test(token))score-=6;
+   if(token.length>=4&&vocabulary.has(token))score++;
+  }
+  if(w.length>=6&&new Set(w).size/w.length<.7)score-=5;
+  if(score>top){best=line;top=score;}
+ }
+ return best;
+}
+async function checkedChat(read,url,options,events){
+ let text;
+ try{text=JSON.parse(options.body).question;}catch{}
+ if(typeof text!=='string'||!text.endsWith(instruction)||!text.includes('\nVrati samo traženi tekst'))return read(url,options,events);
+ const quiet={...events,onFrame(frame,...args){
+  if(frame.type!=='delta')events.onFrame(frame,...args);
+ }};
+ const result=await read(url,options,quiet);
+ const answer=select(text,result.reply);
+ if(answer)return {...result,reply:answer};
+ // Only retry ordinary text at the same endpoint. Do not replay a tool,
+ // forward the answer to another provider, or spend a second cloud call.
+ const payload=JSON.parse(options.body);
+ const size=exactLength(text);
+ if(size&&!payload.webSearch&&!payload.location&&!result.sources?.length){
+  options.signal.throwIfAborted();
+  const constraint='Svaki red ima '+size+' riječi. Provjeri broj prije slanja. ';
+  payload.question=text.replace(instruction,constraint+instruction);
+  if(payload.question.length<=1200){
+   events.onFrame({type:'status'},'',[]);
+   const retry=await read(url,{...options,body:JSON.stringify(payload)},quiet);
+   const revised=select(text,retry.reply);
+   if(revised)return {...retry,reply:revised};
+  }
+ }
+ throw Object.assign(Error('Nisam dobila tekst tražene dužine. Zahtjev je sačuvan.'),{code:'CLEA_FORMAT'});
+}
+function brief(question,turns,allowed){
+ const messages=turns.filter(m=>m.role==='user').map(m=>m.content);
+ const inputs=[question];
+ if(!drafting(question)){
+  if(!editing(question)&&!(/^(?:u|samo|od|tacno) /.test(norm(question))&&exactLength(question)))return;
+  while(messages.length&&editing(messages.at(-1))&&!drafting(messages.at(-1)))inputs.unshift(messages.pop());
+  const original=messages.pop();
+  if(!original||!drafting(original))return;
+  inputs.unshift(original);
+ }
+ if(inputs.length===1&&turns.length)return;
+ const prompt=inputs.join('\n');
+ if(!inputs.every(allowed)||/\b(?:zadrzi|istu|isti|citiraj|prevod|prevedi|englesk\w*|na (?!bosanskom)\w+skom|python|kod|app|bil|program|nacrtaj|pjesm\w*|doslovno|zapamti|samo zadnju|zadnja rijec|promijeni rijec|izmijeni rijec|vise verzija|tri verzije)\b|[\x60]/.test(norm(prompt)))return;
+ const rules=['Vrati samo traženi tekst, prirodno na bosanskom. Bez uvoda i navodnika.'];
+ if(inputs.length>1)rules.push('Poštuj posljednju ispravku, zadrži situaciju i kome je poruka namijenjena.');
+ if(/\b(?:sal\w*|duhovit\w*|bocn\w*|smijes\w*|zez\w*|zafrk\w*|humor\w*)\b/.test(norm(prompt)))
+  rules.push('Poentu veži za konkretan detalj iz situacije, bez izmišljanja događaja.');
+ const size=exactLength(question);
+ if(!size&&(inputs.length===1||!editing(question)))return;
+ if(size)rules.push('Svaka poruka mora imati tačno '+size+' riječi. '+instruction);
+ const query=prompt+'\n'+rules.join(' ');
+ if(allowed(query))return query;
+}
 function revise(question,turns,allowed){
+ const writing=brief(question,turns,allowed);
+ if(writing)return writing;
  const change=t=>/^(?:(?:ma|pa|eh|ne|cekaj|izvini|ustvari|zapravo)[, ]+)*(?:ipak|mislio sam|mislila sam|greska|pogrijesio sam|pogrijesila sam|ispravka|treba biti|zapravo|actually|i meant)\b[, :]+\S/.test(norm(t));
  const follow=t=>/^(?:(?:ma|pa|a|i|dobro)[, ]+)*(?:kol[i]?ko|onda|sad|kako|zasto|sta|koji|koja|gdje|moze li|how|what|then)\b/.test(norm(t));
  if(!turns.length||question.length>180||!allowed(question))return;
@@ -177,5 +271,5 @@ function offer(body,input,value,consent,history){
  body.append(document.createElement('br'),action);
  action.scrollIntoView({block:'nearest'});
 }
-s.CLEAIntent=Object.freeze({relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
+s.CLEAIntent=Object.freeze({checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
 })(globalThis);
