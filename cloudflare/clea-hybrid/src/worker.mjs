@@ -23,6 +23,7 @@ function cors(response){
  const headers=new Headers(response.headers);
  headers.set('Access-Control-Allow-Origin',ORIGIN);
  headers.set('Vary','Origin');
+ if(headers.has('Retry-After'))headers.set('Access-Control-Expose-Headers','Retry-After');
  return new Response(response.body,{status:response.status,headers});
 }
 const MODELS={
@@ -275,16 +276,23 @@ export class Quota {
   if(network!==undefined&&(smoke===true||typeof network!=='string'||!/^[a-f0-9]{64}$/.test(network)))return reply({ok:false},400);
   if(network)sql.exec('CREATE TABLE IF NOT EXISTS network_budget (network TEXT PRIMARY KEY, day INTEGER, minute INTEGER, dailyCalls INTEGER, minuteCalls INTEGER)');
   if(!Number.isInteger(units)||units<1||units>1500)return reply({ok:false},400);
+  let retryAt=(minute+1)*60000;
   const ok=this.ctx.storage.transactionSync(()=>{
    let row=sql.exec('SELECT * FROM budget WHERE id=1').toArray()[0];
    if(!row||row.day!==day)row={day,minute,used:0,dailyCalls:0,minuteCalls:0};
    if(row.minute!==minute){row.minute=minute;row.minuteCalls=0;}
    if(smoke===true){
     if(units!==PILOT_UNITS||row.used+units>PILOT_DAILY||row.minuteCalls>=1)return null;
-   }else if(row.used+units>DAILY||row.dailyCalls>=60||row.minuteCalls>=4)return null;
+   }else if(row.used+units>DAILY||row.dailyCalls>=60){
+    retryAt=(day+1)*86400000;
+    return null;
+   }else if(row.minuteCalls>=4)return null;
    if(network){
     const n=sql.exec('SELECT * FROM network_budget WHERE network=?',network).toArray()[0];
-    if(!networkAllowance(n,day,minute))return null;
+    if(!networkAllowance(n,day,minute)){
+     if(n?.day===day&&n.dailyCalls>=12)retryAt=(day+1)*86400000;
+     return null;
+    }
     const previous=n?.day===day?n:{day,minute,dailyCalls:0,minuteCalls:0};
     sql.exec('DELETE FROM network_budget WHERE day<?',day);
     sql.exec('INSERT OR REPLACE INTO network_budget VALUES (?,?,?,?,?)',network,day,minute,previous.dailyCalls+1,(previous.minute===minute?previous.minuteCalls:0)+1);
@@ -293,7 +301,9 @@ export class Quota {
    sql.exec('INSERT OR REPLACE INTO budget VALUES (1,?,?,?,?,?)',day,minute,row.used+units,attempt,row.minuteCalls+1);
    return {attempt,day};
   });
-  return reply(ok?(smoke===true?{ok:true,...ok}:{ok:true}):{ok:false},ok?200:429);
+  const result=reply(ok?(smoke===true?{ok:true,...ok}:{ok:true}):{ok:false},ok?200:429);
+  if(!ok)result.headers.set('Retry-After',String(Math.ceil((retryAt-now)/1000)));
+  return result;
  }
 }
 async function handleRequest(request,env){
@@ -359,7 +369,7 @@ async function handleRequest(request,env){
    // partial text; every attempted inference gets its own reservation.
    // Avoid using the potentially slow Flash model as the universal fallback.
    // Two attempts maximum; preserve the same conversation across providers.
-   let budgetDenied=false,attempted=false;
+   let budgetDenied=false,attempted=false,retryAfter=Infinity;
    const backup=env.CLEA_FREE_ALTERNATIVES==='1'
      ?(mode==='fast'||(mode==='deep'&&!data.history.length&&data.question.length<=180)?'compact':'multilingual')
      :(mode==='deep'?'creative':'deep');
@@ -369,7 +379,12 @@ async function handleRequest(request,env){
     const attempt=repair?[...messages.slice(0,-1),{role:'user',content:content+'\nCorrection: '+repair}]:messages;
     const model=MODELS[selected]||EXTRA[selected];
     const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:estimate(model,attempt),...(network?{network}:{})})});
-    if(!reserved.ok||!(await reserved.json()).ok){budgetDenied=true;continue;}
+    if(!reserved.ok||!(await reserved.json()).ok){
+     budgetDenied=true;
+     const delay=Number(reserved.headers.get('Retry-After'));
+     if(Number.isInteger(delay)&&delay>0&&delay<=86400)retryAfter=Math.min(retryAfter,delay);
+     continue;
+    }
     if(request.signal.aborted)return reply({fallback:true},503);
     attempted=true;
     try{
@@ -383,8 +398,10 @@ async function handleRequest(request,env){
     }catch{failures.push('provider');}
    }
    // Only fixed categories, no model text, prompts, service errors or stack traces.
-   if(kind==='drawing')return reply({fallback:true,failures,limited:budgetDenied},budgetDenied&&!attempted?429:503);
-   return reply({fallback:true},budgetDenied&&!attempted?429:503);
+   const failure=kind==='drawing'?{fallback:true,failures,limited:budgetDenied}:{fallback:true};
+   const response=reply(failure,budgetDenied&&!attempted?429:503);
+   if(response.status===429&&Number.isFinite(retryAfter))response.headers.set('Retry-After',String(retryAfter));
+   return response;
   }catch{return reply({fallback:true},503);}
 }
 export default {

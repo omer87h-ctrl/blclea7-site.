@@ -279,3 +279,15 @@ test('Draw repair is bounded, preserves context and reports only fixed categorie
  assert.equal(f.reservations.length,2);
  assert.ok(f.reservations[1].units>=estimate({input:.009091,output:.027273},retry));
 });
+
+test('a daily denial exposes the retry window across origins without bypassing reservations',async()=>{
+ const f=fixture({});
+ f.env.CLEA_HYBRID_OWNER_TOKEN='test-only-abcdefghijklmnopqrstuvwxyz123456789';
+ f.env.QUOTA.get=()=>({fetch:async()=>Response.json({ok:false},{status:429,headers:{'Retry-After':'12345'}})});
+ const req=new Request('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',headers:{Origin:origin,'Sec-Fetch-Site':'cross-site','CF-Connecting-IP':'203.0.113.9','Content-Type':'application/json'},body:JSON.stringify(data)});
+ const r=await worker.fetch(req,f.env);
+ assert.equal(r.status,429);
+ assert.equal(r.headers.get('Retry-After'),'12345');
+ assert.equal(r.headers.get('Access-Control-Expose-Headers'),'Retry-After');
+ assert.equal(f.calls.length,0);
+});
