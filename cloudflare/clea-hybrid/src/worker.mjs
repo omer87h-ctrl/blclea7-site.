@@ -129,7 +129,15 @@ function readable(text){
   return /^[\p{L}\d .,+×÷=()%*/−-]+$/u.test(simple)&&/[=+×÷*/−-]/.test(simple)?simple:source;
  });
 }
-export function inspectReply(data,text){
+const drawingRepairs={
+ incomplete:'Keep the drawing concise, using 6 complete layers and compact contour tools.',
+ syntax:'Return only a JSON object with title and layers. Use numbers without units and no comments.',
+ layers:'The proposed layer count is too low. Give 6 to 10 separately editable structural parts and surface details.',
+ geometry:'Use only numeric polygon point lists or the specified contour tools with numeric parameters. Attach only to existing earlier layers.',
+ material:'Use only requested @ slots or #RRGGBB hex fills. No color names, gradients or transparency.',
+ label:'Use short plain text names consisting of letters and spaces.'
+};
+export function inspectReply(data,text,reject=()=>{}){
  if(!text)return null;
  const kind=requestKind(data.question);
  if(kind!=='chat'){
@@ -137,12 +145,18 @@ export function inspectReply(data,text){
    const plain=text.replace(/^`{3}(?:json)?\s*|\s*`{3}$/gi,'');
    const value=JSON.parse(plain);
    if(kind==='drawing'){
-    if(data.question.includes('6 to 10 layers')&&value?.layers?.length<6)return null;
+    if(data.question.includes('6 to 10 layers')&&value?.layers?.length<6){
+     reject('layers');return null;
+    }
     return drawDocument(value);
    }
    const fields=['v','e','s','t'];
    return fields.every(key=>Array.isArray(value?.[key])&&value[key].length)?plain:null;
-  }catch{return null}
+  }catch(error){
+   if(kind==='drawing')reject(error instanceof SyntaxError?'syntax':
+    error.message==='fill'?'material':error.message==='label'?'label':'geometry');
+   return null;
+  }
  }
  if(/\b(?:prevedi|translate|quote|citiraj|ponovi|repeat|latex|transcribe)\b/i.test(data.question)||text.includes('`'))return text;
  const clean=t=>t.normalize('NFC').toLowerCase().replace(/[*_~]/g,'').replace(/\s+/g,' ').trim();
@@ -349,20 +363,27 @@ async function handleRequest(request,env){
    const backup=env.CLEA_FREE_ALTERNATIVES==='1'
      ?(mode==='fast'||(mode==='deep'&&!data.history.length&&data.question.length<=180)?'compact':'multilingual')
      :(mode==='deep'?'creative':'deep');
+   const failures=[];
    for(const selected of [mode,backup]){
+    const repair=kind==='drawing'&&drawingRepairs[failures[0]];
+    const attempt=repair?[...messages.slice(0,-1),{role:'user',content:content+'\nCorrection: '+repair}]:messages;
     const model=MODELS[selected]||EXTRA[selected];
-    const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:estimate(model,messages),...(network?{network}:{})})});
+    const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:estimate(model,attempt),...(network?{network}:{})})});
     if(!reserved.ok||!(await reserved.json()).ok){budgetDenied=true;continue;}
     if(request.signal.aborted)return reply({fallback:true},503);
     attempted=true;
     try{
-     const input={messages,max_tokens:MAX_OUTPUT,temperature:0.3,stream:false};
+     const input={messages:attempt,max_tokens:MAX_OUTPUT,temperature:0.3,stream:false};
      if(selected==='deep')input.reasoning_effort='low';
      const result=await env.AI.run(model.id,input);
-     const text=inspectReply(data,completed(result));
+     let reason='incomplete';
+     const text=inspectReply(data,completed(result),code=>{reason=code;});
      if(text)return reply({reply:text,model:model.name,source:'CLEA Hybrid · Cloudflare'});
-    }catch{}
+     failures.push(reason);
+    }catch{failures.push('provider');}
    }
+   // Only fixed categories, no model text, prompts, service errors or stack traces.
+   if(kind==='drawing')return reply({fallback:true,failures,limited:budgetDenied},budgetDenied&&!attempted?429:503);
    return reply({fallback:true},budgetDenied&&!attempted?429:503);
   }catch{return reply({fallback:true},503);}
 }

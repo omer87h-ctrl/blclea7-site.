@@ -263,3 +263,19 @@ test('legacy BIL names accept typographic punctuation without admitting markup',
  layers[1][1]='url(file)';
  assert.throws(()=>drawDocument({title,layers}));
 });
+
+test('Draw repair is bounded, preserves context and reports only fixed categories',async()=>{
+ const question='Design an original vector illustration. {"layers":[]} 6 to 10 layers.';
+ const f=fixture({responses:[done('{"layers": [], "title":"private example"}'),Error('private failure')]});
+ const res=await worker.fetch(request({...data,question}),f.env);
+ assert.equal(res.status,503);
+ assert.deepEqual(await res.json(),{fallback:true,failures:['layers','provider'],limited:false});
+ assert.equal(f.calls.length,2);
+ const retry=f.calls[1].input.messages;
+ assert.deepEqual(retry.slice(1,-1),history);
+ assert.ok(retry.at(-1).content.startsWith(question));
+ assert.match(retry.at(-1).content,/layer count/);
+ assert.ok(!JSON.stringify(retry).includes('private'));
+ assert.equal(f.reservations.length,2);
+ assert.ok(f.reservations[1].units>=estimate({input:.009091,output:.027273},retry));
+});
