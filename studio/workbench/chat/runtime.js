@@ -23,7 +23,7 @@ function lesson(question){
  if(/^kako (?:da )?(?:napravim?|kreiram?|pokrenem|izradim|napraviti|kreirati|izraditi|pokrenuti) (?:novu )?aplikaciju(?: u (?:clea )?studiju)?$/.test(q))return 'workflow';
  return null;
 }
-const STOP=new Set('a an the i you is are can what how does do me my please tell about it and to in on for of with will why who this that explain mi me li je su se sta šta što kako koji koja koje o u na za sa i ili da od to ovaj tome molim reci objasni može moze možeš mozes'.split(' '));
+const STOP=new Set('a an the i you is are can what how does do me my please tell about it and to in on for of with will why who this that explain mi me li je su se sta šta što kako koji koja koje o u na za sa i ili da od to ovaj tome molim reci objasni može moze možeš mozes razliku razlika između izmedju difference between compare uporedi usporedi'.split(' '));
 const POLICY='let promptChars = 0\nlet turns = 0\nlet outputLimit = 48\nlet approved = false\non check {\n if promptChars < 1 { raise "ChatInput", "Pitanje je prazno." }\n if promptChars > 1200 { raise "ChatBudget", "Pitanje prelazi 1200 znakova." }\n if turns > 12 { raise "ChatBudget", "Previše aktivnog konteksta." }\n if outputLimit > 48 { raise "ChatBudget", "Odgovor prelazi budžet." }\n approved = true\n}\n';
 function abortError(){const e=new Error('Razgovorni zadatak je otkazan.');e.name='AbortError';return e;}
 function fault(code,text){return A.fault(code,text);}
@@ -43,7 +43,7 @@ function route(text,index,lastTopic){
  if(/^(više|vise|nastavi|dalje|more|continue|tell me more)[.!? ]*$/.test(query)&&lastTopic){const old=index.rows.find(r=>r.topic.id===lastTopic);const next=old?.topic.related?.[0];const chosen=index.rows.find(r=>r.topic.id===next);if(chosen)return {topic:chosen.topic,contextUsed:true,effectiveQuestion:chosen.topic.routingExamples.find(x=>x.language==='bs')?.text||chosen.topic.aliases[0],reason:'explicit-related-follow-up'};}
  if(!tokens.length)return null;
  const ranked=index.rows.map(row=>{let score=0,overlap=0;for(const word of tokens)if(row.terms.has(word)){score+=index.weight(word);overlap++;}const aliases=row.topic.aliases.filter(alias=>queryWords.includes(' '+words(alias).join(' ')+' ')).sort((a,b)=>b.length-a.length);if(aliases[0])score+=2+words(aliases[0]).length;return {row,score,overlap,anchor:aliases[0]||null};}).sort((a,b)=>b.score-a.score||a.row.topic.id.localeCompare(b.row.topic.id));
- const top=ranked[0],known=tokens.filter(w=>index.known.has(w)).length;if(!top||top.overlap===0||known/tokens.length<.34||top.score<1.5||!top.anchor&&ranked[1]&&top.score-ranked[1].score<.25)return null;
+ const top=ranked[0],known=tokens.filter(w=>index.known.has(w)).length;if(!top||top.overlap===0||known/tokens.length<.34||top.score<1.5||!top.anchor&&(top.overlap/tokens.length<.6||ranked[1]&&top.score-ranked[1].score<.25))return null;
  return {topic:top.row.topic,contextUsed:false,effectiveQuestion:text,reason:top.anchor?'documented-topic-alias':'training-only-term-index',score:top.score};
 }
 function workerTransport(base,onLoad){
