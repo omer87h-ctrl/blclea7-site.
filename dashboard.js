@@ -66,6 +66,7 @@
  $('home-chat-form').onsubmit=async e=>{
   e.preventDefault();const value=question.value.trim();if(!value||busy)return;if(value.length>1200)return;
   const turns=Array.from(log.querySelectorAll('.home-message.user>div'),el=>({role:'user',content:el.textContent}));
+  if(globalThis.CLEA7SynthesisStudent?.parse(value)){handoff(value);return;}
   if(!health&&globalThis.CLEAResearch?.offer(value,message,question,'auto',history))return;
   const action=globalThis.CLEA7PublicBrain?.classify(value,false,'');
   const visual=globalThis.CLEA7Visual?.route(value);
@@ -78,7 +79,7 @@
    body.parentElement.dataset.mode='raster';status.textContent='CLEA · slika na uređaju';busy=false;send.disabled=false;question.focus();return;
   }
   if(visual?.kind==='vector'){handoff(visual.drawPrompt);return;}
-  if((action==='create'||globalThis.CLEA7SynthesisStudent?.parse(value)?.type==='tool')&&!globalThis.CLEA7Chat?.lesson(value)&&!/^zapamti|^upamti/i.test(value)){handoff(value);return;}
+  if(action==='create'&&!globalThis.CLEA7Chat?.lesson(value)&&!/^zapamti|^upamti/i.test(value)){handoff(value);return;}
   const ticket=++generation;busy=true;send.disabled=true;$('clear-home-chat').disabled=false;controller=new AbortController();message('Ti',value);question.value='';const body=message('CLEA','Pripremam odgovor…');
   try{
    let reply;

@@ -73,11 +73,35 @@ with sync_playwright() as pw:
     assert len(service['questions']) == 1
     assert page.evaluate('window.cannedCalls') == 0
     assert page.evaluate('CLEA7Workbench.project.id') == identity
+    # Use a fresh public chat and the bundled student weights. A numeric
+    # drawing must never become a search form or a cloud authoring request.
+    service['ready'] = False
+    mobile = context.new_page()
+    mobile.set_viewport_size({'width': 390, 'height': 844})
+    mobile.on('pageerror', lambda e: errors.append(str(e)))
+    mobile.goto('https://clea7.brzoilokalno.com/razgovor/', wait_until='domcontentloaded')
+    mobile.locator('#clea-connect-model').wait_for(state='attached')
+    for query in ['2D profil 12 18 ? 30 36 42', 'Nacrtaj 3D profil 22, 30, ?, 46, 54, 62']:
+        mobile.fill('#chat-question', query)
+        mobile.click('#chat-send')
+        answer = mobile.locator('#chat-log .assistant').last
+        export = answer.get_by_role('button', name='Preuzmi BIL nacrt', exact=True)
+        with mobile.expect_download() as event:
+            export.click()
+        code = event.value.path().read_bytes()
+        assert b'screen ' in code and b'on ' in code
+        assert answer.get_attribute('data-mode') == 'draw'
+        assert answer.locator('input[type=search]').count() == 0
+        mobile.click('#chat-clear')
+        mobile.locator('.chat-message').first.wait_for(state='detached')
+    assert len(service['questions']) == 1
+    mobile.close()
     assert errors == [], errors
     report = {'format': 'clea40.public-ui-reconnection/1', 'passed': True,
               'serviceTransportFixture': True, 'actualNeuralInference': False,
               'checks': ['initial unavailable service recovers on the next ordinary question',
                          'no owner pairing or reload', 'manual offline choice is retained',
+                         'mobile profile inputs create downloadable 2D and 3D BIL before research',
                          'default creation never invokes a prepared example or mutates the project'],
               'errors': errors}
     (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')

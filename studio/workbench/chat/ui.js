@@ -1081,6 +1081,10 @@ if(current===trial){message('CLEA AI',result);spokenReply=result;readReply.disab
 }finally{publicRouting=false;submit.disabled=false;}
 return;
 }
+// Parsed executable input takes precedence over fuzzy visual and web intents.
+if((ownerPublicHost||prefersOffline||offlineHelp.checked)&&!active&&!webCheck.checked&&!keepDraft.checked&&['auto','create'].includes(taskMode.value)&&globalThis.CLEA7SynthesisStudent?.parse(studioQuestion)){
+message('Ti',studioQuestion);return publicCreate(studioQuestion);
+}
 if(ownerPublicHost&&!active&&['auto','chat','create'].includes(taskMode.value)){
 const visual=globalThis.CLEA7Visual?.route(studioQuestion);
 if(visual?.kind==='raster'){
@@ -1101,9 +1105,6 @@ if(!prefersOffline&&taskMode.value!=='create'&&CLEA7PublicBrain.lookupRequest(st
 }
 if(ownerPublicHost&&!active&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&CLEA7PublicBrain.selfInquiry(studioQuestion))return betaChat(studioQuestion,{inspect:true});
 if(ownerPublicHost&&!active&&!prefersOffline&&!webCheck.checked&&!betaState.ready&&globalThis.CLEAResearch?.offer(studioQuestion,message,input,taskMode.value,betaMemory.all()))return;
-if((ownerPublicHost||prefersOffline||offlineHelp.checked)&&!active&&!webCheck.checked&&!keepDraft.checked&&['auto','create'].includes(taskMode.value)&&globalThis.CLEA7SynthesisStudent?.parse(studioQuestion)){
-message('Ti',studioQuestion);return publicCreate(studioQuestion);
-}
 if(publicAudience&&!active&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&elC('language').value==='bs'&&globalThis.CLEA7SynthesisStudent?.context){
 // Read only this visible thread. Private notes never enter betaMemory.wire.
 const turns=Array.from(log.querySelectorAll('.chat-message.user>div'),el=>({role:'user',content:el.textContent}));
