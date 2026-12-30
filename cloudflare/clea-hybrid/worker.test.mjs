@@ -223,3 +223,32 @@ test('curved outlines stay editable, fit the frame and preserve a tapered stroke
   assert.throws(()=>drawDocument({...doc,layers:[...doc.layers,['Invalid','#ff0000',bad]]}));
  }
 });
+
+test('attachment frames fit actual asymmetric contours and leave an open loop',()=>{
+ for(const side of ['left','right','top','bottom']){
+  const parent=['panel','#103040',[300,150,500,170,480,340,280,330]];
+  const plan={title:'Components',layers:[parent,['arc','#aabbcc',['loop',0,side,90,12]],['stem','#cc9988',['extension',0,side,150,40,60,14]]]};
+  const [base,arc,stem]=JSON.parse(drawDocument(plan)).layers;
+  const axis=Number(side==='top'||side==='bottom');
+  const sign=side==='top'||side==='left'?-1:1;
+  const scale=(base[2][2]-base[2][0])/200;
+  const outer=Math.max(...base[2].filter((_,i)=>i%2===axis).map(v=>sign*v));
+  const center=(layer,i)=>sign*(layer[2][2*i+axis]+layer[2][66-2*i+axis])/2;
+  for(const [layer,i] of [[arc,0],[arc,16],[stem,0]])assert.ok(center(layer,i)<outer);
+  assert.ok(Math.abs(center(arc,8)-outer-90*scale)<.19);
+  assert.ok(Math.abs(center(stem,16)-outer-150*scale)<.19);
+  for(const bad of [['loop',2,side,40,5],['loop',0,'bad',40,5],['extension',0,side,15,8,'90',5]]){
+   assert.throws(()=>drawDocument({...plan,layers:[parent,['wrong','#ff0000',bad],stem]}));
+  }
+ }
+});
+test('full illustration contract enforces detail and preserves the original task',async()=>{
+ const question='Design an original vector illustration. {"layers":[]} 6 to 10 layers. For ellipses replace the point list. Use only letters and spaces for names. Task: Obli luk preko rijeke';
+ const layers=Array.from({length:6},(_,i)=>['part','#012345',['oval',50+i*70,80,40,30]]);
+ const f=fixture({responses:[done(JSON.stringify({title:'test',layers:layers.slice(0,4)})),done(JSON.stringify({title:'test',layers}))]});
+ const response=await worker.fetch(request({...data,question,history:[]}),f.env);
+ assert.equal(response.status,200);
+ assert.equal(f.calls.length,2);
+ const prompt=f.calls[0].input.messages.at(-1).content;
+ assert.ok(prompt.includes('["loop"')&&prompt.endsWith('Task: Obli luk preko rijeke'));
+});

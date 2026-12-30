@@ -95,6 +95,21 @@ function requestKind(question){
  if(/^Design a (?:single-screen|connected) interactive app\b/.test(question)&&question.includes('arrays named v,e,s,t'))return 'application';
  return 'chat';
 }
+// Replace the legacy geometry vocabulary only in the client contract.
+function drawingRequest(question){
+ const start=question.indexOf('For ellipses replace the point list');
+ const end=question.indexOf('Use only letters and spaces for names.');
+ const task=question.indexOf(' Task: ');
+ if(start<0||end<=start||task<=end)return question;
+ return question.slice(0,start)+
+  'Use contour tools instead of approximating connections by flat bars. '+
+  'For open bent attachments or grips use ["loop",parentIndex,side,reach,width]. '+
+  'For protruding tapered parts use ["extension",parentIndex,side,reach,baseWidth,rise,tipWidth]. '+
+  'parentIndex is the zero-based layer number of an earlier body. side is "left","right","top" or "bottom". '+
+  'Reach in pixels from body edge, rise positive upward. The engine connects these automatically. '+
+  'Other tools: ["oval",cx,cy,rx,ry], ["smooth",x,y,...], or raw polygon points. '+
+  question.slice(end);
+}
 function instructions(kind){
  const base='You are CLEA AI in BL CLEA 7. Never invent your provider, sources, personal facts, or completed actions.';
  if(kind==='drawing')return base+' Return only compact valid JSON. Reason about the silhouette first. Draw the most recognizable silhouette at large scale. For curved, tapering or hollow parts use ["curve",startX,startY,controlX,controlY,endX,endY,startWidth,endWidth], a thick quadratic stroke. To leave an opening, bend the stroke well away from the body and attach both ends. For a rounded outline use ["smooth",x,y,x,y,...] with 4-10 vertices. Respect relative lengths and direction. Keep the subject inside a 20 px margin. Build the defining outline and visible structural details from overlapping polygons. Avoid generic round substitutes. Use ovals only for genuinely round parts.';
@@ -121,7 +136,10 @@ export function inspectReply(data,text){
   try{
    const plain=text.replace(/^`{3}(?:json)?\s*|\s*`{3}$/gi,'');
    const value=JSON.parse(plain);
-   if(kind==='drawing')return drawDocument(value);
+   if(kind==='drawing'){
+    if(data.question.includes('6 to 10 layers')&&value?.layers?.length<6)return null;
+    return drawDocument(value);
+   }
    const fields=['v','e','s','t'];
    return fields.every(key=>Array.isArray(value?.[key])&&value[key].length)?plain:null;
   }catch{return null}
@@ -318,7 +336,9 @@ async function handleRequest(request,env){
   }catch{return reply({fallback:true},400);}
   if(!data)return reply({fallback:true},400);
   const mode=route(data.question,data.history);
-  const messages=[{role:'system',content:instructions(requestKind(data.question))},...data.history,{role:'user',content:data.question}];
+  const kind=requestKind(data.question);
+  const content=kind==='drawing'?drawingRequest(data.question):data.question;
+  const messages=[{role:'system',content:instructions(kind)},...data.history,{role:'user',content}];
   try{
    const quota=env.QUOTA.get(env.QUOTA.idFromName('clea-hybrid-global-v1'));
    // Same conversation and identity for each alternative. Never publish
