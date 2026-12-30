@@ -193,3 +193,15 @@ test('wrong format gets one bounded alternative, no partial artifact',async()=>{
   assert.equal(inspectReply({question,history:[]},'{"layers":[1],"v":[1],"s":[1],"e":[1],"t":[1]}')?.startsWith('{'),true);
  }
 });
+
+test('prefer the structured model for client plans, preserving creative prose and fallback',async()=>{
+ const question='Design an original vector illustration. JSON only {"layers":[]}';
+ assert.equal(route(question,[]),'deep');
+ assert.equal(route('Design a single-screen interactive app. JSON arrays named v,e,s,t',[]),'deep');
+ assert.equal(route('Design a café menu',[]),'creative');
+ const f=fixture({responses:[Error('offline'),done('{"layers":[["line","#55aa88",[0,0,10,0,0,10]]]}')]});
+ const response=await worker.fetch(request({...data,question,history:[]}),f.env);
+ assert.equal(response.status,200);
+ assert.deepEqual(f.calls.map(c=>c.id),['@cf/openai/gpt-oss-120b','@cf/google/gemma-4-26b-a4b-it']);
+ assert.deepEqual(f.calls[0].input.messages,f.calls[1].input.messages);
+});

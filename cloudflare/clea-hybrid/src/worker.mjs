@@ -41,6 +41,9 @@ function reply(value,status=200){
  return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 }
 export function route(question,history){
+ // Both client contracts start with "Design". Match the contract before
+ // creative prose to avoid spending a second reservation on the same JSON.
+ if(requestKind(question)!=='chat')return 'deep';
  if(/(?:nacrtaj|draw|dizajn|design|kreativ|creative|priču|story|ideje|ideas)/i.test(question))return 'creative';
  if(history.length===0&&question.length<120&&/^(?:zdravo|ćao|cao|pozdrav|hello|hi|hvala|thanks)\b/i.test(question.trim()))return 'fast';
  return 'deep';
@@ -93,8 +96,9 @@ function requestKind(question){
 }
 function instructions(kind){
  const base='You are CLEA AI in BL CLEA 7. Never invent your provider, sources, personal facts, or completed actions.';
- if(kind!=='chat')return base+' Return only the requested JSON for local verification. No explanation. Check every reference, number and constraint before answering.';
- return base+' Answer the last turn in context. Respect corrections and requested language. Use natural Bosnian ijekavica for Bosnian. Check reasoning and units. Write basic calculations in plain text. The client handles Draw, Studio and confirmed web lookups. Do not claim to have used them or infer they are disabled from this text session.';
+ if(kind==='drawing')return base+' Return only compact valid JSON. Reason about the silhouette first. Keep the subject inside a 20 px margin. Build the defining outline and visible structural details from overlapping polygons. Avoid generic round substitutes. Use ovals only for genuinely round parts.';
+ if(kind==='application')return base+' Return only the requested JSON for local verification. No explanation. Check every reference, number and constraint before answering.';
+ return base+' Answer the last turn in context. Respect corrections and requested language. Use natural Bosnian ijekavica for Bosnian. Check reasoning, units and names. Keep the exact subject of a calculation throughout. If unsure about inflection, give the final count without repeating the noun. Write basic calculations in plain text. The client handles Draw, Studio and confirmed web lookups. Do not claim to have used them or infer they are disabled from this text session.';
 }
 // Only simplify a complete inline arithmetic expression. Keep fractions
 // grouped. Leave prose, code and unsupported mathematical notation intact.
