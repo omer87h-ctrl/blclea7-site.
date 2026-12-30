@@ -84,6 +84,50 @@ export function completed(value){
  }
  return null;
 }
+// Check the contract of CLEA-generated prompts, never execute model output.
+// Full geometry, event traces and graph validation remain in the BIL client.
+function requestKind(question){
+ if(/^Design an original vector illustration\./.test(question)&&question.includes('"layers"'))return 'drawing';
+ if(/^Design a (?:single-screen|connected) interactive app\b/.test(question)&&question.includes('arrays named v,e,s,t'))return 'application';
+ return 'chat';
+}
+function instructions(kind){
+ const base='You are CLEA AI in BL CLEA 7. Never invent your provider, sources, personal facts, or completed actions.';
+ if(kind!=='chat')return base+' Return only the requested JSON for local verification. No explanation. Check every reference, number and constraint before answering.';
+ return base+' Answer the last turn in context. Respect corrections and requested language. Use natural Bosnian ijekavica for Bosnian. Check reasoning and units. Write basic calculations in plain text. The client handles Draw, Studio and confirmed web lookups. Do not claim to have used them or infer they are disabled from this text session.';
+}
+// Only simplify a complete inline arithmetic expression. Keep fractions
+// grouped. Leave prose, code and unsupported mathematical notation intact.
+function readable(text){
+ if(text.includes('`'))return text;
+ return text.replace(/\\\(([^\n]{1,400}?)\\\)/g,(source,expr)=>{
+  if(!/\d/.test(expr)||!expr.trim())return source;
+  const simple=expr.replace(/\\text\{([\p{L} ]{1,20})\}/gu,'$1')
+   .replace(/\\(?:cdot|times)\b/g,'×').replace(/\\div\b/g,'÷')
+   .replace(/\\[ ,]/g,' ').replace(/\\d?frac\{([^{}]+)\}\{([^{}]+)\}/g,'($1) ÷ ($2)')
+   .replace(/ +/g,' ').trim();
+  return /^[\p{L}\d .,+×÷=()%*/−-]+$/u.test(simple)&&/[=+×÷*/−-]/.test(simple)?simple:source;
+ });
+}
+export function inspectReply(data,text){
+ if(!text)return null;
+ const kind=requestKind(data.question);
+ if(kind!=='chat'){
+  try{
+   const plain=text.replace(/^`{3}(?:json)?\s*|\s*`{3}$/gi,'');
+   const value=JSON.parse(plain);
+   const fields=kind==='drawing'?['layers']:['v','e','s','t'];
+   return fields.every(key=>Array.isArray(value?.[key])&&value[key].length)?plain:null;
+  }catch{return null}
+ }
+ if(/\b(?:prevedi|translate|quote|citiraj|ponovi|repeat|latex|transcribe)\b/i.test(data.question)||text.includes('`'))return text;
+ const clean=t=>t.normalize('NFC').toLowerCase().replace(/[*_~]/g,'').replace(/\s+/g,' ').trim();
+ const draft=clean(text);
+ if(/^(?:ja sam|zovem se|i am|i['’]m|as an?|kao) (?:an? |the |model |ai )*(?:chat\s*gpt|gpt[ -]?\d[\w.-]*|openai)\b/.test(draft))return null;
+ const last=data.history.at(-1);
+ if(last&&draft.length>75&&clean(last.content)===draft&&clean(data.question)!==clean(data.history.at(-2).content))return null;
+ return readable(text);
+}
 export function estimate(model,messages){
  const bytes=new TextEncoder().encode(JSON.stringify(messages)).length;
  // Conservative reservation, not a provider-measured token count.
@@ -268,7 +312,7 @@ async function handleRequest(request,env){
   }catch{return reply({fallback:true},400);}
   if(!data)return reply({fallback:true},400);
   const mode=route(data.question,data.history);
-  const messages=[{role:'system',content:'You are BL CLEA AI. Respond in the user language, accurately and directly. You are a text reasoning component, not an execution engine. Never claim to have run Studio, Draw, tools, web search or tests, accessed private data or created a file. If live data is needed say so. Distinguish uncertainty. Do not invent sources.'},...data.history,{role:'user',content:data.question}];
+  const messages=[{role:'system',content:instructions(requestKind(data.question))},...data.history,{role:'user',content:data.question}];
   try{
    const quota=env.QUOTA.get(env.QUOTA.idFromName('clea-hybrid-global-v1'));
    // Same conversation and identity for each alternative. Never publish
@@ -289,7 +333,7 @@ async function handleRequest(request,env){
      const input={messages,max_tokens:MAX_OUTPUT,temperature:0.3,stream:false};
      if(selected==='deep')input.reasoning_effort='low';
      const result=await env.AI.run(model.id,input);
-     const text=completed(result);
+     const text=inspectReply(data,completed(result));
      if(text)return reply({reply:text,model:model.name,source:'CLEA Hybrid · Cloudflare'});
     }catch{}
    }

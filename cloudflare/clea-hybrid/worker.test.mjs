@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import worker,{route,validate,completed,estimate,pilotStatus,runPilotModels,Quota,networkAllowance} from './src/worker.mjs';
+import worker,{route,validate,completed,inspectReply,estimate,pilotStatus,runPilotModels,Quota,networkAllowance} from './src/worker.mjs';
 const origin='https://clea7.brzoilokalno.com',base=origin+'/api/clea-hybrid/';
 const history=[{role:'user',content:'Six blue cups, five yellow.'},{role:'assistant',content:'Blue.'}];
 const q='Which colour has more after giving away two blue cups?';
@@ -166,4 +166,30 @@ test('extra free-tier alternatives share quota, consent, context and two-attempt
  f.env.CLEA_FREE_ALTERNATIVES='1';
  assert.equal((await worker.fetch(request(),f.env)).status,429);
  assert.equal(f.calls.length,0);
+});
+
+test('plain arithmetic preserves grouping, units, quotation, code and unknown syntax',()=>{
+ const maths=String.raw`Stane \(\dfrac{125\ \text{cm} - 20\ \text{cm}}{5\ \text{cm}} = 21\) knjiga.`;
+ assert.equal(inspectReply(data,maths),'Stane (125 cm - 20 cm) ÷ (5 cm) = 21 knjiga.');
+ for(const line of [String.raw`\(\sqrt{4}=2\)`, '`'+maths+'`', '2+3=5'])assert.equal(inspectReply(data,line),line);
+ assert.equal(inspectReply({...data,question:'Citiraj matematički izraz'},maths),maths);
+});
+test('refuse a copied answer to a different question; keep approved history on retry',async()=>{
+ const text='A sufficiently long previous response to a specific question that is no longer the current one.';
+ const input={...data,history:[history[0],{role:'assistant',content:text}]};
+ const f=fixture({responses:[done(text),done('Yellow.')]});
+ const response=await worker.fetch(request(input),f.env);
+ assert.equal((await response.json()).reply,'Yellow.');
+ assert.deepEqual(f.calls[1].input.messages,f.calls[0].input.messages);
+ assert.equal(f.reservations.length,2);
+ assert.equal(inspectReply(data,'Ja sam **GPT-4**.'),null);
+ assert.equal(inspectReply(data,'OpenAI is a company.'),'OpenAI is a company.');
+});
+test('wrong format gets one bounded alternative, no partial artifact',async()=>{
+ for(const question of ['Design an original vector illustration. JSON only {"layers":[]}', 'Design a connected interactive app with four arrays named v,e,s,t.']){
+  const f=fixture({responses:[done('A description'),done('{}')]});
+  const response=await worker.fetch(request({...data,question,history:[]}),f.env);
+  assert.equal(response.status,503);assert.equal(f.calls.length,2);
+  assert.equal(inspectReply({question,history:[]},'{"layers":[1],"v":[1],"s":[1],"e":[1],"t":[1]}')?.startsWith('{'),true);
+ }
 });
