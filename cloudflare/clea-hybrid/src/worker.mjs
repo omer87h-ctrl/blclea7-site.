@@ -29,6 +29,11 @@ const MODELS={
   fast:{id:'@cf/zai-org/glm-4.7-flash',name:'GLM 4.7 Flash',input:0.0055,output:0.0364},
   creative:{id:'@cf/google/gemma-4-26b-a4b-it',name:'Gemma 4 26B',input:0.009091,output:0.027273}
 };
+// Chat-only alternatives. Never expand the pilot fanout or its fixed reservation.
+const EXTRA={
+  compact:{id:'@cf/meta/llama-3.1-8b-instruct-fp8-fast',name:'Llama 3.1 8B FP8 Fast',input:.004119,output:.034868},
+  multilingual:{id:'@cf/mistralai/mistral-small-3.1-24b-instruct',name:'Mistral Small 3.1',input:.031876,output:.050488}
+};
 // Shared estimated daily envelope: 4500 pilot + 5000 chat + 500 buffer.
 // Keep legacy reservations intact; a fixed short prompt now reserves 500 units.
 const MAX_OUTPUT=1024, DAILY=5000, PILOT_DAILY=4500, PILOT_UNITS=500;
@@ -271,8 +276,11 @@ async function handleRequest(request,env){
    // Avoid using the potentially slow Flash model as the universal fallback.
    // Two attempts maximum; preserve the same conversation across providers.
    let budgetDenied=false,attempted=false;
-   for(const selected of [mode,mode==='deep'?'creative':'deep']){
-    const model=MODELS[selected];
+   const backup=env.CLEA_FREE_ALTERNATIVES==='1'
+     ?(mode==='fast'||(mode==='deep'&&!data.history.length&&data.question.length<=180)?'compact':'multilingual')
+     :(mode==='deep'?'creative':'deep');
+   for(const selected of [mode,backup]){
+    const model=MODELS[selected]||EXTRA[selected];
     const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:estimate(model,messages),...(network?{network}:{})})});
     if(!reserved.ok||!(await reserved.json()).ok){budgetDenied=true;continue;}
     if(request.signal.aborted)return reply({fallback:true},503);
@@ -292,6 +300,9 @@ export default {
  async fetch(request,env){
   const url=new URL(request.url);
   const direct=url.origin==='https://'+DIRECT_HOST&&url.pathname===PREFIX+'chat';
+  if(url.origin==='https://'+DIRECT_HOST&&url.pathname===PREFIX+'health'&&request.method==='GET'&&request.headers.get('Origin')===ORIGIN){
+   return cors(await handleRequest(request,env));
+  }
   if(!direct)return handleRequest(request,env);
   if(request.headers.get('Origin')!==ORIGIN)return reply({fallback:true},403);
   if(request.method==='OPTIONS'){

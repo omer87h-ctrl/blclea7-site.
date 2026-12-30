@@ -143,3 +143,27 @@ test('per-network cap resets and prevents repeated inference reservations',()=>{
  assert.equal(networkAllowance({day:1,minute:2,dailyCalls:12,minuteCalls:1},1,3),false);
  assert.equal(networkAllowance({day:1,minute:2,dailyCalls:12,minuteCalls:1},2,1441),true);
 });
+test('direct health CORS is scoped to CLEA and never consumes a model call',async()=>{
+ const f=fixture();
+ for(const site of [origin,'https://example.org']){
+  const response=await worker.fetch(new Request('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/health',{headers:{Origin:site}}),f.env);
+  assert.equal(response.headers.get('access-control-allow-origin'),site===origin?origin:null);
+ }
+ assert.equal(f.calls.length,0);
+});
+
+test('extra free-tier alternatives share quota, consent, context and two-attempt ceiling',async()=>{
+ for(const [body,suffix] of [[data,'mistral-small-3.1-24b-instruct'],[{...data,history:[]},'llama-3.1-8b-instruct-fp8-fast']]){
+  const f=fixture({responses:[Error('unavailable'),done('complete')]});
+  f.env.CLEA_FREE_ALTERNATIVES='1';
+  assert.equal((await worker.fetch(request(body),f.env)).status,200);
+  assert.equal(f.calls.length,2);
+  assert(f.calls[1].id.endsWith(suffix));
+  assert.deepEqual(f.calls[1].input.messages,f.calls[0].input.messages);
+  assert.equal(f.reservations.length,2);
+ }
+ const f=fixture({allow:false});
+ f.env.CLEA_FREE_ALTERNATIVES='1';
+ assert.equal((await worker.fetch(request(),f.env)).status,429);
+ assert.equal(f.calls.length,0);
+});
