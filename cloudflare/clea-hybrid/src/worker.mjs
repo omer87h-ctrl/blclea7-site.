@@ -1,3 +1,4 @@
+import {drawDocument} from './draw.mjs';
 // CLEA Synthesis: no per-model API keys. This Worker has only the AI binding
 // and an isolated quota object, never HP credentials, owner files or tools.
 const ORIGIN='https://clea7.brzoilokalno.com';
@@ -96,7 +97,7 @@ function requestKind(question){
 }
 function instructions(kind){
  const base='You are CLEA AI in BL CLEA 7. Never invent your provider, sources, personal facts, or completed actions.';
- if(kind==='drawing')return base+' Return only compact valid JSON. Reason about the silhouette first. Keep the subject inside a 20 px margin. Build the defining outline and visible structural details from overlapping polygons. Avoid generic round substitutes. Use ovals only for genuinely round parts.';
+ if(kind==='drawing')return base+' Return only compact valid JSON. Reason about the silhouette first. Draw the most recognizable silhouette at large scale. For curved, tapering or hollow parts use ["curve",startX,startY,controlX,controlY,endX,endY,startWidth,endWidth], a thick quadratic stroke. To leave an opening, bend the stroke well away from the body and attach both ends. For a rounded outline use ["smooth",x,y,x,y,...] with 4-10 vertices. Respect relative lengths and direction. Keep the subject inside a 20 px margin. Build the defining outline and visible structural details from overlapping polygons. Avoid generic round substitutes. Use ovals only for genuinely round parts.';
  if(kind==='application')return base+' Return only the requested JSON for local verification. No explanation. Check every reference, number and constraint before answering.';
  return base+' Answer the last turn in context. Respect corrections and requested language. Use natural Bosnian ijekavica for Bosnian. Check reasoning, units and names. Keep the exact subject of a calculation throughout. If unsure about inflection, give the final count without repeating the noun. Write basic calculations in plain text. The client handles Draw, Studio and confirmed web lookups. Do not claim to have used them or infer they are disabled from this text session.';
 }
@@ -120,7 +121,8 @@ export function inspectReply(data,text){
   try{
    const plain=text.replace(/^`{3}(?:json)?\s*|\s*`{3}$/gi,'');
    const value=JSON.parse(plain);
-   const fields=kind==='drawing'?['layers']:['v','e','s','t'];
+   if(kind==='drawing')return drawDocument(value);
+   const fields=['v','e','s','t'];
    return fields.every(key=>Array.isArray(value?.[key])&&value[key].length)?plain:null;
   }catch{return null}
  }

@@ -1,0 +1,77 @@
+// Lower optional curves to the existing editable Draw polygon wire format.
+// All transforms use one scale for the entire illustration, including widths.
+function ribbon([x0,y0,x1,y1,x2,y2,w0,w1=w0]){
+ if(!(w0>=2&&w1>=2&&Math.max(w0,w1)<=300))throw Error('stroke width');
+ const left=[],right=[];
+ for(let i=0;i<=16;i++){
+  const t=i/16,u=1-t;
+  const x=u*u*x0+2*t*u*x1+t*t*x2,y=u*u*y0+2*t*u*y1+t*t*y2;
+  const dx=u*(x1-x0)+t*(x2-x1),dy=u*(y1-y0)+t*(y2-y1);
+  const length=Math.hypot(dx,dy);
+  if(length<.1)throw Error('folded tangent');
+  const r=(u*w0+t*w1)/(2*length);
+  left.push([x-dy*r,y+dx*r]);
+  right.push([x+dy*r,y-dx*r]);
+ }
+ return left.concat(right.reverse()).flat();
+}
+function smooth(p){
+ // Two corner-cutting passes preserve the input convex hull.
+ for(let pass=0;pass<2;pass++){
+  const next=[];
+  for(let i=0;i<p.length;i+=2){
+   const j=(i+2)%p.length;
+   for(const f of [.25,.75])next.push(p[i]*(1-f)+p[j]*f,p[i+1]*(1-f)+p[j+1]*f);
+  }
+  p=next;
+ }
+ return p;
+}
+function polygon(coords){
+ if(!Array.isArray(coords))throw Error('missing coordinates');
+ if(Array.isArray(coords[0])&&coords.every(p=>Array.isArray(p)&&p.length===2))coords=coords.flat();
+ const type=typeof coords[0]==='string'?coords[0]:'';
+ const points=type?coords.slice(1):coords;
+ if(points.length>96||!points.every(v=>Number.isFinite(v)&&Math.abs(v)<=2000))throw Error('invalid coordinates');
+ if(type==='curve'&&[7,8].includes(points.length))return ribbon(points);
+ if(type==='smooth'&&points.length>=8&&points.length<=24&&!(points.length%2))return smooth(points);
+ if(type==='oval'&&points.length===4){
+  const [cx,cy,a,b]=points;
+  if(a<1||b<1)throw Error('ellipse');
+  return Array.from({length:32},(_,i)=>[cx+a*Math.cos(i*Math.PI/16),cy+b*Math.sin(i*Math.PI/16)]).flat();
+ }
+ if(type==='bar'&&points.length===5){
+  const [x,y,u,v,w]=points;
+  if(w<1||w>500||Math.hypot(u-x,v-y)<1)throw Error('bar');
+  const k=w/(2*Math.hypot(u-x,v-y)),dx=(v-y)*k,dy=(x-u)*k;
+  return [x+dx,y+dy,u+dx,v+dy,u-dx,v-dy,x-dx,y-dy];
+ }
+ if(type||points.length<6||points.length%2)throw Error('polygon');
+ return points;
+}
+export function drawDocument(doc){
+ if(!Array.isArray(doc?.layers)||doc.layers.length<3||doc.layers.length>18||typeof doc.title!=='string')throw Error('drawing');
+ let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+ const layers=doc.layers.map(layer=>{
+  if(!Array.isArray(layer)||layer.length<3||layer.length>98)throw Error('layer');
+  const [name,fill]=layer;
+  if(typeof name!=='string'||typeof fill!=='string')throw Error('layer metadata');
+  const points=polygon(layer.length===3?layer[2]:layer.slice(2));
+  for(let i=0;i<points.length;i+=2){
+   l=Math.min(l,points[i]);r=Math.max(r,points[i]);t=Math.min(t,points[i+1]);b=Math.max(b,points[i+1]);
+  }
+  return [name,fill,points];
+ });
+ if(r-l<1||b-t<1)throw Error('empty silhouette');
+ const fit=Math.min(720/(r-l),420/(b-t));
+ const clipped=l<0||r>800||t<0||b>500;
+ const adjust=clipped||fit>1.2;
+ const scale=adjust?Math.min(4,fit):1;
+ const offset=adjust?[400-scale*(l+r)/2,250-scale*(b+t)/2]:[0,0];
+ for(const layer of layers){
+  layer[2]=layer[2].map((v,i)=>Math.round((v*scale+offset[i%2])*10)/10);
+ }
+ const result=JSON.stringify({title:doc.title,layers});
+ if(result.length>12000)throw Error('drawing budget');
+ return result;
+}

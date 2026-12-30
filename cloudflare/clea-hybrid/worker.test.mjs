@@ -190,7 +190,7 @@ test('wrong format gets one bounded alternative, no partial artifact',async()=>{
   const f=fixture({responses:[done('A description'),done('{}')]});
   const response=await worker.fetch(request({...data,question,history:[]}),f.env);
   assert.equal(response.status,503);assert.equal(f.calls.length,2);
-  assert.equal(inspectReply({question,history:[]},'{"layers":[1],"v":[1],"s":[1],"e":[1],"t":[1]}')?.startsWith('{'),true);
+  assert.equal(inspectReply({question,history:[]},'{"title":"Drawing","layers":[["a","@1",[0,0,10,0,0,10]],["b","@2",[10,0,20,0,10,10]],["c","@3",[20,0,25,0,20,10]]],"v":[1],"s":[1],"e":[1],"t":[1]}')?.startsWith('{'),true);
  }
 });
 
@@ -199,9 +199,27 @@ test('prefer the structured model for client plans, preserving creative prose an
  assert.equal(route(question,[]),'deep');
  assert.equal(route('Design a single-screen interactive app. JSON arrays named v,e,s,t',[]),'deep');
  assert.equal(route('Design a café menu',[]),'creative');
- const f=fixture({responses:[Error('offline'),done('{"layers":[["line","#55aa88",[0,0,10,0,0,10]]]}')]});
+ const f=fixture({responses:[Error('offline'),done('{"title":"Trio","layers":[["a","@1",[0,0,10,0,0,10]],["b","@2",[10,0,20,0,10,10]],["c","@3",[20,0,25,0,20,10]]]}')]});
  const response=await worker.fetch(request({...data,question,history:[]}),f.env);
  assert.equal(response.status,200);
  assert.deepEqual(f.calls.map(c=>c.id),['@cf/openai/gpt-oss-120b','@cf/google/gemma-4-26b-a4b-it']);
  assert.deepEqual(f.calls[0].input.messages,f.calls[1].input.messages);
+});
+
+import {drawDocument} from './src/draw.mjs';
+test('curved outlines stay editable, fit the frame and preserve a tapered stroke',()=>{
+ const doc={title:'Contour',layers:[
+  ['Bend','@1',['curve',-10,60,90,-40,190,60,8,16]],
+  ['Contour','@2',['smooth',45,50,100,15,135,50,90,90]],
+  ['Line','@3',['bar',0,60,160,60,5]]
+ ]};
+ const {layers}=JSON.parse(drawDocument(doc));
+ assert.deepEqual(layers.map(l=>l[2].length),[68,32,8]);
+ for(const [, ,xy] of layers)assert(xy.every((v,i)=>Number.isFinite(v)&&v>=0&&v<=(i%2?500:800)));
+ const stroke=layers[0][2];
+ const width=i=>Math.hypot(stroke[i]-stroke.at(-i-2),stroke[i+1]-stroke.at(-i-1));
+ assert(Math.abs(width(32)/width(0)-2)<.03);
+ for(const bad of [['curve',0,0,50,0,0,0,3,4],['smooth',2,2,2,4,4],['curve',1,1,2,4,6,7,3,-5],['bar',1,1,2,'2',3]]){
+  assert.throws(()=>drawDocument({...doc,layers:[...doc.layers,['Invalid','#ff0000',bad]]}));
+ }
 });
