@@ -93,6 +93,14 @@ function polygon(coords,layers){
  if(type||points.length<6||points.length%2)throw Error('polygon');
  return points;
 }
+// Metadata must meet the legacy Studio identifier rules. Never relax the
+// compiler or retry neural inference for harmless punctuation in a title.
+function label(value){
+ if(typeof value!=='string')throw Error('label');
+ const clean=value.normalize('NFC').replace(/[,:;_–—()'’/]+/gu,' ').replace(/ +/g,' ').trim();
+ if(!/^[\p{L}\p{N} .-]+$/u.test(clean))throw Error('label');
+ return Array.from(clean).slice(0,48).join('').trimEnd();
+}
 export function drawDocument(doc){
  if(!Array.isArray(doc?.layers)||doc.layers.length<3||doc.layers.length>18||typeof doc.title!=='string')throw Error('drawing');
  let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
@@ -105,7 +113,8 @@ export function drawDocument(doc){
   for(let i=0;i<points.length;i+=2){
    l=Math.min(l,points[i]);r=Math.max(r,points[i]);t=Math.min(t,points[i+1]);b=Math.max(b,points[i+1]);
   }
-  layers.push([name,fill,points]);
+  if(!/^(?:#[0-9a-f]{3}(?:[0-9a-f]{3})?|@[1-9])$/i.test(fill))throw Error('fill');
+  layers.push([label(name),fill,points]);
  }
  if(r-l<1||b-t<1)throw Error('empty silhouette');
  const fit=Math.min(720/(r-l),420/(b-t));
@@ -116,7 +125,7 @@ export function drawDocument(doc){
  for(const layer of layers){
   layer[2]=layer[2].map((v,i)=>Math.round((v*scale+offset[i%2])*10)/10);
  }
- const result=JSON.stringify({title:doc.title,layers});
+ const result=JSON.stringify({title:label(doc.title),layers});
  if(result.length>12000)throw Error('drawing budget');
  return result;
 }

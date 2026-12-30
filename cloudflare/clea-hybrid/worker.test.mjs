@@ -252,3 +252,14 @@ test('full illustration contract enforces detail and preserves the original task
  const prompt=f.calls[0].input.messages.at(-1).content;
  assert.ok(prompt.includes('["loop"')&&prompt.endsWith('Task: Obli luk preko rijeke'));
 });
+
+test('legacy BIL names accept typographic punctuation without admitting markup',()=>{
+ const layers=['Lijeva, unutrašnja','Detalj (obris)','Sjena_2'].map((name,i)=>[name,'#135790',['oval',200+i*95,200,75,40]]);
+ const title='Čamac, obala i more — '+ 'detalj '.repeat(8);
+ const doc=JSON.parse(drawDocument({title,layers}));
+ assert.ok(doc.title.length<=48&&doc.title.startsWith('Čamac obala i more'));
+ assert.deepEqual(doc.layers.map(l=>l[0]),['Lijeva unutrašnja','Detalj obris','Sjena 2']);
+ for(const title of ['<span>','()','x" on','x\ny'])assert.throws(()=>drawDocument({title,layers}));
+ layers[1][1]='url(file)';
+ assert.throws(()=>drawDocument({title,layers}));
+});
