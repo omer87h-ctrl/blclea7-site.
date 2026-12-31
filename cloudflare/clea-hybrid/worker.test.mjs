@@ -337,3 +337,28 @@ test('Colloquial chat preserves the user turn, rejects invented hosting and uses
  assert.equal(inspectReply(data,'I am hosted on OpenAI servers.'),null);
  assert.equal(inspectReply(data,'OpenAI servers are a separate topic.'),'OpenAI servers are a separate topic.');
 });
+test('technical advice only trusts user ratings and class names, not previous assistant guesses',async()=>{
+ const context=[{role:'user',content:'Napajanje je 24 V i priključak je tipa B.'},{role:'assistant',content:'Model XY-20, klasa H. Napon 48 V.'}];
+ const prompt={...data,history:context,question:'Piši kratko.\nŠta preporučuješ za napajanje?'};
+ for(const draft of ['Potrebna je klasa H.', 'Traži čip Δ‑klase.', 'Uzmi model XY-20.', 'Odaberi izlaz od 48 V.', 'Zaštita IP67 je nužna.', 'Tip C‑klasa je najbolji.']){
+  let fault;
+  assert.equal(inspectReply(prompt,draft,v=>fault=v),null,draft);
+  assert.equal(fault,'unsupported_spec');
+ }
+ for(const draft of ['Za ulaz od 24V provjeri tip priključka.', 'Spominješ priključak tipa B. Koliku struju traži uređaj?', 'Koji je tip dna?', 'Koji model već imaš?']){
+  assert.equal(inspectReply(prompt,draft),draft);
+ }
+ const correction='Koja je najveća struja koju uređaj traži?';
+ const f=fixture({responses:[done('Predlažem uređaj od 130 W.'),done(correction)]});
+ const res=await worker.fetch(request(prompt),f.env);
+ assert.equal((await res.json()).reply,correction);
+ assert.equal(f.reservations.length,2);
+ assert.match(f.calls[0].input.messages[0].content,/equipment selection/);
+ assert.match(f.calls[1].input.messages.at(-1).content,/unverified classifications/);
+ assert.deepEqual(f.calls[1].input.messages.slice(1,-1),context);
+});
+test('explicit conversions, ordinary prose and translation are not technical product selection',()=>{
+ for(const question of ['Izračunaj snagu za 12 V.','Prevedi: preporučujem mrežu od 12 V.', 'Koji roman preporučuješ?']){
+  assert.equal(inspectReply({...data,question},'Rezultat je 48 W.'),'Rezultat je 48 W.');
+ }
+});

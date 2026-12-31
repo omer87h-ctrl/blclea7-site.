@@ -156,6 +156,39 @@ const drawingRepairs={
  material:'Use only requested @ slots or #RRGGBB hex fills. No color names, gradients or transparency.',
  label:'Use short plain text names consisting of letters and spaces.'
 };
+// Technical recommendations are not measurements. A generated answer cannot
+// serve as its own source for model numbers, classes or load ratings.
+const technicalText=s=>s.normalize('NFKC').replace(/[‐‑–—−]/g,'-').replace(/[*_]/g,'').replace(/\s+/g,' ').toLowerCase();
+function ratings(text){
+ const values=new Set();
+ for(const match of technicalText(text).matchAll(/\b\d+(?:[.,]\d+)?\s*(?:kg|kn|kw|kva|ma|mah|ah|bar|psi|mpa|v|w|nm)\b/g)){
+  values.add(match[0].replace(/\s/g,'').replace(',','.'));
+ }
+ return values;
+}
+function identifiers(text){
+ const t=text.normalize('NFKC').replace(/[‐‑–—−]/g,'-').replace(/[*_]/g,'').replace(/\s+/g,' '),codes=new Set();
+ for(const match of t.matchAll(/(?:^|[^\p{L}\d])(?:klas[aeiu]|tip[au]?|model[au]?|class|type|standard[au]?)\s*[-: ]\s*["„“']?([\p{L}\d][\p{L}\d.-]{0,23})/giu)){
+  const code=match[1].replace(/[.-]+$/,'');
+  if(/^\p{Lu}{1,4}$/u.test(code)||/\d|-/.test(code))codes.add(code.toLowerCase());
+ }
+ for(const match of t.matchAll(/(?:^|[^\p{L}\d])([\p{L}\d]{1,12})\s*-\s*(?:klas[aeiu]|tip[au]?|class|type)\b/giu))codes.add(match[1].toLowerCase());
+ for(const match of t.matchAll(/\b(?:iso|din|en|iec|ip)\s*-?\s*\d{2,6}(?:-\d+)*\b/gi))codes.add(match[0].toLowerCase().replace(/\s/g,''));
+ return codes;
+}
+function sizing(data){
+ const ask=data.question.split('\n').slice(-1)[0];
+ if(!/preporu[čc]|preporuk|odabrati|izabrati|kupiti|recommend/i.test(ask)||
+    /prevedi|citiraj|primjer|izračun|izracun|procijen|procjen|translate|quote|calculate|estimate|example/i.test(ask))return;
+ const facts=data.history.filter(m=>m.role==='user').map(m=>m.content).concat(ask).join('\n');
+ if(!ratings(facts).size&&!/(?:\b\d+(?:[.,]\d+)?\s*(?:m|cm|mm|kg|l)\b|\b(?:metara|metra|kilograma|litara|centimetara|volti|vati)\b)/i.test(facts))return;
+ return {codes:identifiers(facts),values:ratings(facts)};
+}
+function unsupported(spec,text){
+ for(const v of ratings(text))if(!spec.values.has(v))return true;
+ for(const v of identifiers(text))if(!spec.codes.has(v))return true;
+ return false;
+}
 export function inspectReply(data,text,reject=()=>{}){
  if(!text)return null;
  const kind=requestKind(data.question);
@@ -177,6 +210,8 @@ export function inspectReply(data,text,reject=()=>{}){
    return null;
   }
  }
+ const spec=sizing(data);
+ if(spec&&unsupported(spec,text)){reject('unsupported_spec');return null;}
  if(hostClaim(text)&&! /\b(?:prevedi|translate|quote|citiraj)\b/i.test(data.question))return null;
  if(social(data.question)&&/(?:serverima|fizi[cč]k[auoe] lokacij|kao (?:virtualni|jezi[cč]ki|ai)|kako (?:vam |ti )?mogu (?:da )?pomo[cć]i)/i.test(text))return null;
  if(/\b(?:prevedi|translate|quote|citiraj|ponovi|repeat|latex|transcribe)\b/i.test(data.question)||text.includes('`'))return text;
@@ -385,7 +420,9 @@ async function handleRequest(request,env){
   const greeting=kind==='chat'&&social(content);
   const system=greeting?'Ti si CLEA AI u BL CLEA 7. Ovo je neformalan pozdrav. Uzvrati prisno na bosanskom u jednoj kratkoj rečenici. Ne ponavljaj prethodni pozdrav. Preskoči predstavljanje, lokaciju i ponudu usluga.':instructions(kind);
   const history=data.history.map(row=>row.role==='assistant'&&hostClaim(row.content)?{role:'assistant',content:'[unverified]'}:row);
-  const messages=[{role:'system',content:system},...history,{role:'user',content}];
+  const measured=kind==='chat'&&sizing(data);
+  const advice=measured?' For equipment selection, use only measurements given by the user. Do not invent specifications, classes, standards, types or ratings. If a choice depends on missing facts, ask one direct question for the deciding factors before recommending a specific product. Keep it short, using plain words.':'';
+  const messages=[{role:'system',content:system+advice},...history,{role:'user',content}];
   try{
    const quota=env.QUOTA.get(env.QUOTA.idFromName('clea-hybrid-global-v1'));
    // Only inspect user statements from this validated request. This head
@@ -416,7 +453,8 @@ async function handleRequest(request,env){
      :(mode==='deep'?'creative':'deep');
    const failures=[];
    for(const selected of [mode,backup]){
-    const repair=kind==='drawing'&&drawingRepairs[failures[0]];
+    const repair=kind==='drawing'?drawingRepairs[failures[0]]:
+      failures[0]==='unsupported_spec'?'Remove unverified classifications and numeric product specifications. Ask only for missing conditions.':null;
     const attempt=repair?[...messages.slice(0,-1),{role:'user',content:content+'\nCorrection: '+repair}]:messages;
     const model=MODELS[selected]||EXTRA[selected];
     const maxTokens=greeting?384:MAX_OUTPUT;
