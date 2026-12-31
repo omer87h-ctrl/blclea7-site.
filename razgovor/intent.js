@@ -21,6 +21,14 @@ function near(a,b){
  return a.length===b.length?a.slice(i+1)===b.slice(i+1):
  a.length>b.length?a.slice(i+1)===b.slice(i):b.slice(i+1)===a.slice(i);
 }
+function social(text){
+ const q=text.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d').replace(/[,.?!…]+/g,' ').replace(/\s+/g,' ').trim();
+ return /^(?:(?:hej|ej|e|alo|pozdrav|cao|zdravo|clea|bolan|ba) )*(?:(?:gdje|dje|de|gdi) ?si(?: ti)?|sta (?:ima|se radi|ima novo|ima novog)|kako (?:si|ide)|jesi (?:li )?tu|jesil tu|hej|alo|cao|zdravo|pozdrav)(?: (?:ba|bolan|jarane|clea|kod tebe|danas))*$/.test(q);
+}
+function hostQuestion(text){
+ const q=clean(norm(text));
+ return /^(?:(?:na |u )?(?:cijim|koji[m]?) (?:serverima|serveru|posluziteljima|oblaku)(?: ti)? (?:radis|se izvrsavas|si|koristis)|gdje (?:se izvrsavas|si hostovan[ao]?|su (?:ti |tvoji )?serveri)|(?:da li |jel )?radis (?:li )?na (?:serverima |infrastrukturi )?openai(?:[ -]?(?:ja|a|jevim))?(?: serverima)?|(?:where are you hosted|whose servers do you run on))$/.test(q);
+}
 function capability(text){
  if(text.length>200)return '';
  const q=norm(request(text)).replace(/^(?:da li |jel )?(?:imas li |imas )?pristup /,'imas pristup ');
@@ -114,7 +122,7 @@ function create(text){
 // Rank full turns within the existing three-pair privacy limit. Preserve replies
 // as assistant content. Never elevate generated text to instructions.
 function relevant(question,topics,sensitive){
- const terms=t=>new Set((norm(t).match(/[a-z0-9]{3,}/g)||[]).filter(w=>!(/^(?:sta|kako|zasto|koji|koja|koje|koliko|onda|ono|ona|sada|jos|molim|moze|mozes|reci|objasni|sam|smo|prije|bilo|ime|what|which|where|about|the|you|can|and|for|from)$/.test(w))));
+ const terms=t=>new Set((norm(t).match(/[a-z0-9]{3,}/g)||[]).filter(w=>!(/^(?:sta|kako|zasto|koji|koja|koje|koliko|onda|ono|ona|sada|jos|molim|moze|mozes|reci|objasni|sam|smo|nas|vam|nam|ima|kod|njih|prije|bilo|ime|what|which|where|about|the|you|can|and|for|from)$/.test(w))));
  const q=terms(question);
  if(!q.size)return;
  const docs=topics.slice(0,-1).map(pair=>{
@@ -122,11 +130,28 @@ function relevant(question,topics,sensitive){
   if(sensitive.test(u.content+' '+a.content))return null;
   return {pair,user:terms(u.content),answer:terms(a.content)};
  }).filter(Boolean);
+ // One typo or adjacent transposition is enough to lose a long topic word.
+ // Only rank an approximate match when it points to one distinct word.
+ const vocabulary=new Set(docs.flatMap(d=>[...d.user,...d.answer]));
+ function match(w){
+  if(vocabulary.has(w)||!/^([a-z]{6,30})$/.test(w))return w;
+  let hit;
+  for(const t of vocabulary){
+   if(!/^[a-z]{5,31}$/.test(t)||Math.abs(t.length-w.length)>1)continue;
+   let i=0;
+   while(i<w.length&&w[i]===t[i])i++;
+   if(!near(w,t)&&!(w.length===t.length&&w[i]===t[i+1]&&w[i+1]===t[i]&&w.slice(i+2)===t.slice(i+2)))continue;
+   if(hit)return w;
+   hit=t;
+  }
+  return hit||w;
+ }
+ const resolved=[...q].slice(0,40).map(w=>[w,match(w)]);
  let best=null,high=0;
  for(const d of docs){
   let score=0;
-  for(const w of q){
-   const weight=d.user.has(w)?2:d.answer.has(w)?1:0;
+  for(const [word,w] of resolved){
+   const weight=(d.user.has(w)?2:d.answer.has(w)?1:0)*(word===w?1:.65);
    if(weight)score+=weight/(1+docs.filter(r=>r.user.has(w)||r.answer.has(w)).length);
   }
   if(score&&score>=high){best=d.pair;high=score;}
@@ -139,6 +164,15 @@ function relevant(question,topics,sensitive){
 // assistant suggestions, quotations, private notes or tool requests into it.
 const drafting=t=>/\b(?:poruk[auoe]|cestitk[auoe]|objav[auoe]|pozivnic[auoe]|reklam[auoe]|status|mail|mejl|sms|opis|salu|vic|dosjetku|odgovor)\b/.test(norm(t))&&
  /\b(?:napisi|smisli|sastavi|predlozi|formulisi|poslao bih|poslala bih|posaljem|odgovorim|kako da mu|kako da joj|trebam|treba mi|daj|napravi)\b/.test(norm(t));
+function correctionOf(pair,turns){
+ let latest;
+ for(let i=turns.indexOf(pair)+1;i<turns.length;i++){
+  const text=norm(turns[i][0].content);
+  if(!/^(?:(?:ma|ne|pa|e)[, ]+)*(?:ipak|ispravka|ispravak|treba biti|pogrijesio sam|pogrijesila sam|mislio sam|mislila sam|zapravo|umjesto|actually|i meant|correction)\b/.test(text))break;
+  latest=turns[i];
+ }
+ return latest;
+}
 function editing(t){
  const q=norm(clean(t));
  return q.length<=170&&/^(?:(?:pa|ma|a|sad|sada|ali|daj|moze|mozes|li|hajde|ajde|ipak|malo|jos|nek|neka|to|budi|bude)[, ]+)*(?:ne (?:tako|toliko|to|valja|svida|zvuci)|nije (?:to|dobro|smijesno)|previse|predugo|prekratko|bez |krace|duze|skrati|promijeni ton|duhovit|prirodn|normaln|opusten|ljudski|sluzben|formaln|prijateljsk|toplij|smjesn|smijesn|druga verzija|u (?:\w+ )?rijeci|ne zvuci|zvuci kao|kakva|ovo je (?:lose|glupo|sranje)|probaj ponovo|ponovi|pogresno si shvat)/.test(q);
@@ -180,6 +214,24 @@ function select(text,answer){
 async function checkedChat(read,url,options,events){
  let text;
  try{text=JSON.parse(options.body).question;}catch{}
+ // Greetings need the full short answer reviewed before painting any tokens.
+ if(typeof text==='string'&&text.length<=100&&social(text)){
+  const packet=JSON.parse(options.body);
+  if(!packet.webSearch&&!packet.purpose&&!packet.authoring&&!packet.location){
+   const quiet={...events,onFrame(frame,...args){if(frame.type!=='delta')events.onFrame(frame,...args);}};
+   const prefix=packet.locale==='en'?'Answer this greeting informally in one short English sentence, without mentioning hosting: ':'Neformalni pozdrav u razgovoru. Uzvrati prisno na bosanskom, najviše jednom kratkom rečenicom. Bez predstavljanja, lokacije ili ponude usluga. Poruka: ';
+   const result=await read(url,{...options,body:JSON.stringify({...packet,question:prefix+text})},quiet);
+   const fault=s.CLEA7PublicBrain.qualityFault(text,packet.history||[],result.reply);
+   if(!fault)return result;
+   // One repair for plain chat only. Never echo an untrusted draft.
+   if(!result.sources?.length&&!options.signal?.aborted&&!packet.eventContract&&!packet.drawContract){
+    const repair='Uzvrati na opušten pozdrav kratko i prijateljski. Ne navodi server, proizvođača ni svoje usluge. '+text;
+    const next=await read(url,{...options,body:JSON.stringify({...packet,question:repair})},quiet);
+    if(!s.CLEA7PublicBrain.qualityFault(text,packet.history||[],next.reply))return next;
+   }
+   throw Object.assign(new TypeError('Nepotvrđen identitet servisa.'),{code:'CLEA_IDENTITY'});
+  }
+ }
  if(typeof text!=='string'||!text.endsWith(instruction)||!text.includes('\nVrati samo traženi tekst'))return read(url,options,events);
  const quiet={...events,onFrame(frame,...args){
   if(frame.type!=='delta')events.onFrame(frame,...args);
@@ -271,5 +323,5 @@ function offer(body,input,value,consent,history){
  body.append(document.createElement('br'),action);
  action.scrollIntoView({block:'nearest'});
 }
-s.CLEAIntent=Object.freeze({checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
+s.CLEAIntent=Object.freeze({social,hostQuestion,correctionOf,checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
 })(globalThis);
