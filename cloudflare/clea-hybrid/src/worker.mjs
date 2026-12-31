@@ -62,7 +62,9 @@ export function route(question,history){
  // creative prose to avoid spending a second reservation on the same JSON.
  if(requestKind(question)!=='chat')return 'deep';
  if(/(?:nacrtaj|draw|dizajn|design|kreativ|creative|priču|story|ideje|ideas)/i.test(question))return 'creative';
- if(social(question))return 'fast';
+ // Flash needed a second quota reservation for short Bosnian turns
+ // in the live probe. Prefer the working route and budget only a short reply.
+ if(social(question))return 'deep';
  if(history.length===0&&question.length<120&&/^(?:zdravo|ćao|cao|pozdrav|hello|hi|hvala|thanks)\b/i.test(question.trim()))return 'fast';
  return 'deep';
 }
@@ -131,7 +133,7 @@ function instructions(kind){
  const base='You are CLEA AI in BL CLEA 7. Never invent your provider, sources, personal facts, or completed actions.';
  if(kind==='drawing')return base+' Return only compact valid JSON. Reason about the silhouette first. Draw the most recognizable silhouette at large scale. For curved, tapering or hollow parts use ["curve",startX,startY,controlX,controlY,endX,endY,startWidth,endWidth], a thick quadratic stroke. To leave an opening, bend the stroke well away from the body and attach both ends. For a rounded outline use ["smooth",x,y,x,y,...] with 4-10 vertices. Respect relative lengths and direction. Keep the subject inside a 20 px margin. Build the defining outline and visible structural details from overlapping polygons. Avoid generic round substitutes. Use ovals only for genuinely round parts.';
  if(kind==='application')return base+' Return only the requested JSON for local verification. No explanation. Check every reference, number and constraint before answering.';
- return base+' Answer the last turn in context. Respect corrections and requested language. Use natural Bosnian ijekavica for Bosnian. Check reasoning, units and names. Keep the exact subject of a calculation throughout. If unsure about inflection, give the final count without repeating the noun. Write basic calculations in plain text. The client handles Draw, Studio and confirmed web lookups. Do not claim to have used them or infer they are disabled from this text session.';
+ return base+' Speak like a thoughtful conversation partner. Match the user’s register. Respond to the point or feeling first. Read informal spelling in context. Avoid service menus and stock offers of help. A short correction supersedes the earlier detail. Never guess the host or company. Answer the last turn in context. Respect corrections and requested language. Use natural Bosnian ijekavica for Bosnian. Check reasoning, units and names. Keep the exact subject of a calculation throughout. If unsure about inflection, give the final count without repeating the noun. Write basic calculations in plain text. The client handles Draw, Studio and confirmed web lookups. Do not claim to have used them or infer they are disabled from this text session.';
 }
 // Only simplify a complete inline arithmetic expression. Keep fractions
 // grouped. Leave prose, code and unsupported mathematical notation intact.
@@ -185,10 +187,10 @@ export function inspectReply(data,text,reject=()=>{}){
  if(last&&draft.length>75&&clean(last.content)===draft&&clean(data.question)!==clean(data.history.at(-2).content))return null;
  return readable(text);
 }
-export function estimate(model,messages){
+export function estimate(model,messages,maxTokens=MAX_OUTPUT){
  const bytes=new TextEncoder().encode(JSON.stringify(messages)).length;
  // Conservative reservation, not a provider-measured token count.
- return Math.ceil(1.5*((bytes+512)*model.input+MAX_OUTPUT*model.output)+5);
+ return Math.ceil(1.5*((bytes+512)*model.input+maxTokens*model.output)+5);
 }
 export function pilotStatus(row,previous,now){
  const day=Math.floor(now/86400000),minute=Math.floor(now/60000);
@@ -417,7 +419,8 @@ async function handleRequest(request,env){
     const repair=kind==='drawing'&&drawingRepairs[failures[0]];
     const attempt=repair?[...messages.slice(0,-1),{role:'user',content:content+'\nCorrection: '+repair}]:messages;
     const model=MODELS[selected]||EXTRA[selected];
-    const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:estimate(model,attempt),...(network?{network}:{})})});
+    const maxTokens=greeting?384:MAX_OUTPUT;
+    const reserved=await quota.fetch('https://internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:estimate(model,attempt,maxTokens),...(network?{network}:{})})});
     if(!reserved.ok||!(await reserved.json()).ok){
      budgetDenied=true;
      const delay=Number(reserved.headers.get('Retry-After'));
@@ -427,7 +430,7 @@ async function handleRequest(request,env){
     if(request.signal.aborted)return reply({fallback:true},503);
     attempted=true;
     try{
-     const input={messages:attempt,max_tokens:greeting?192:MAX_OUTPUT,temperature:greeting?0.55:0.3,stream:false};
+     const input={messages:attempt,max_tokens:maxTokens,temperature:greeting?0.55:0.3,stream:false};
      if(selected==='deep')input.reasoning_effort='low';
      const result=await env.AI.run(model.id,input);
      let reason='incomplete';

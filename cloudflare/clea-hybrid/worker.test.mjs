@@ -329,7 +329,9 @@ test('Colloquial chat preserves the user turn, rejects invented hosting and uses
   assert.equal(input.messages[2].content,'[unverified]');
  }
  assert.equal(turns[1].content,claim);
- assert.equal(route('Đe si ba?',[]),'fast');
+ assert.equal(route('Đe si ba?',[]),'deep');
+ assert.equal(f.calls[0].input.max_tokens,384);
+ assert.equal(f.calls[0].input.messages[1].content,'gdje si');
  assert.equal(route('Gdje si našla podatke?',[]),'deep');
  assert.equal(route('šta ima novo u Sarajevu?',[]),'deep');
  assert.equal(inspectReply(data,'I am hosted on OpenAI servers.'),null);
