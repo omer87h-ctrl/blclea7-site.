@@ -73,18 +73,24 @@ chosen.add(/prv|first/.test(normalized(question))?topics[0]:topics.at(-2));
 // Include previous answers as well as prompts when resolving a reference.
 const referenced=s.CLEAIntent?null:topics.slice(0,-1).reverse().find(([u,a])=>!sensitive.test(u.content+a.content)&&
  (normalized(a.content).match(/[a-z0-9]{5,}/g)||[]).some(w=>terms.has(w)));
-const extra=s.CLEAIntent?.relevant(question,topics,sensitive)||related||referenced||language;
+const selection={};
+const extra=s.CLEAIntent?.relevant(question,topics,sensitive,selection)||related||referenced||language;
+let focused=false;
 if(extra&&chosen.size<3){
  const change=s.CLEAIntent?.correctionOf?.(extra,turns);
  // Never bring back an outdated uncorrected premise when its revision was sensitive.
  if(!change||!sensitive.test(change.map(m=>m.content).join(' '))){
   if(change&&chosen.size===2&&!chosen.has(change)&&!chosen.has(extra)&&!resume)
    chosen.delete(topics.at(-1));
+  if(selection.focused&&!resume&&turns.at(-1)===topics.at(-1)&&!adjustment(question)){
+   focused=true;
+   chosen.clear();
+  }
   chosen.add(extra);
   if(change&&chosen.size<3)chosen.add(change);
  }
 }
-for(let i=turns.length-1;i>=0&&chosen.size<3;i--)chosen.add(turns[i]);
+if(!focused)for(let i=turns.length-1;i>=0&&chosen.size<3;i--)chosen.add(turns[i]);
 return turns.filter(t=>chosen.has(t)).flat().map(x=>({role:x.role,content:x.content.length<=800?x.content:x.content.slice(0,470)+' … '+x.content.slice(-327)}));
 }
 function paintStream(draw){
@@ -256,15 +262,18 @@ async function checkedCloud(question,rows,payload,send,bs=true){
  const focus=/^(?:a |pa |i |ali |zasto |kako onda |sta ako |ko je (?:on|ona)|moze li |what if |why )/.test(normalized(question))&&payload.history.length;
  const normal=bs&&!/^(?:Respond in English|Explain |Tell me |Write |What |How |Who |Why |Please )|\b(?:in english|na (?!bosansk)[a-z]+skom|translate|prevedi)\b/i.test(normalized(payload.question));
  const guidance=s.CLEAIntent?.social?.(question)?'':normal?'Piši prirodno na bosanskom, ijekavicom. '+(focus?'Odgovori odmah na novo pitanje u kontekstu, bez prepričavanja prethodnog odgovora. ':'')+'Provjeri logiku, podatke i jedinice. Objasni uzrok svojim riječima.':'';
- const notes={greeting:'Uzvrati neformalno na pozdrav. Bez lokacije, predstavljanja i nabrajanja usluga.',dimensions:'Uporedi samo veličine iste vrste, provjeri mjerne jedinice i zaključak.',duplicate:'Odgovori drugim riječima samo na zadnje pitanje.',language:'Piši na bosanskom.',identity:'Identitet je CLEA AI.',revision:'Primijeni posljednju ispravku i tražena ograničenja.'};
+ const caution=normal&&s.CLEAIntent?.recommendation?.(question)?
+  'Samo ako se bira oprema, objasni kriterije i zatraži ključni podatak koji nedostaje u najviše četiri rečenice. Izostavi nepotvrđene tehničke vrijednosti i ne izmišljaj oznake.':'';
+ const notes={rating:'Izostavi brojčane specifikacije koje korisnik nije dao. Pitaj za podatke potrebne za izbor.',greeting:'Uzvrati neformalno na pozdrav. Bez lokacije, predstavljanja i nabrajanja usluga.',dimensions:'Uporedi samo veličine iste vrste, provjeri mjerne jedinice i zaključak.',duplicate:'Odgovori drugim riječima samo na zadnje pitanje.',language:'Piši na bosanskom.',identity:'Identitet je CLEA AI.',revision:'Primijeni posljednju ispravku i tražena ograničenja.'};
  let retry='';
  for(let attempt=0;attempt<2;attempt++){
-  const prompt=[guidance,retry,payload.question].filter(Boolean).join('\n');
+  const prompt=[guidance,caution,retry,payload.question].filter(Boolean).join('\n');
   const response=await send({...payload,question:prompt.length<=3000?prompt:payload.question});
   if(!response)return null;
   const selected=s.CLEAIntent?.select(payload.question,response.reply)??response.reply;
   const text=reviewedText(selected,bs);
-  const fault=qualityFault(question,rows,text)||(reviewRevision(question,rows,text)?'revision':'');
+  const fault=qualityFault(question,rows,text)||
+   (caution&&s.CLEAIntent.unsupportedRating(question,payload.history||[],text)?'rating':'')||(reviewRevision(question,rows,text)?'revision':'');
   if(!fault)return {...response,reply:text};
   retry=normal?notes[fault]:'Recheck your reasoning, constraints, language and units. Avoid repetition.';
  }
@@ -705,7 +714,7 @@ say('Možeš je pokrenuti ovdje, urediti u Studiju ili preuzeti BIL izvor.','Run
 }
 if(h?.executionEngine==='clea7.executed-creation/1')say('Mogu pokušati izraditi i složeniji projekat prema tvom opisu.','I can also try building a more complex project from your description.');
 if(s.CLEA7Visual?.renderLayers)say('Uz dostupan planer mogu izraditi nacrt u Drawu i izvesti PNG.','With a planner I can draft Draw layers and export PNG.');
-if(!h?.webSearch&&s.CLEAResearch?.offer)say('Možeš odabrati Wikipediju ili GitHub i potvrditi pojam za pretragu.','Select Wikipedia or GitHub and confirm a search term.');
+if(!h?.webSearch&&s.CLEAResearch?.offer)say('Možeš odabrati Wikipediju, GitHub, Crossref ili npm i potvrditi pojam za pretragu.','Select Wikipedia, GitHub, Crossref or npm and confirm a search term.');
 if(h?.webSearch)say('Mogu pretražiti internet i navesti izvore.','I can search the web and cite sources.');
 if(!lines.length)say('U Studiju možeš crtati, uređivati BIL i pokrenuti projekat.','In Studio you can draw, edit BIL and run a project.');
 return lines.join('\n\n');
