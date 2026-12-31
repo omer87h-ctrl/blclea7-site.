@@ -725,5 +725,62 @@ const palette=requestedColors(intent);
 const doc=s.CLEA7Visual?.vectorDocument?.(intent,palette);
 return doc?vectorPlan(JSON.stringify(doc),palette):null;
 }
-s.CLEA7PublicBrain=Object.freeze({checkedCloud,qualityFault,imageRequest,lookupRequest,selfInquiry,systemFacts,reviewedText,falseIdentity,vectorIntent,requestedColors,vectorPlan,proposeVector,checkedVector,dialogueHistory,paintStream,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
+// All three chat entry points share only the retry deadline in this tab.
+// Do not store prompts or send a delayed request on the user's behalf.
+const cloudWindow=(()=>{
+ const key='clea.cloud.next.v1';
+ let quota=0,backoff=0;
+ try{
+  const saved=Number(s.sessionStorage?.getItem(key));
+  if(saved>Date.now()&&saved<=Date.now()+86400000)quota=saved;
+ }catch{}
+ return {
+  get quota(){return quota;},
+  get until(){return Math.max(quota,backoff);},
+  note(response){
+   if(response?.status===429){
+    const seconds=Number(response.headers.get('Retry-After'));
+    const wait=Number.isInteger(seconds)&&seconds>0?Math.min(seconds,86400):60;
+    quota=Math.max(quota,Date.now()+wait*1000);
+    try{s.sessionStorage?.setItem(key,String(quota))}catch{}
+   }else if(!response||response.status>=500)backoff=Date.now()+15000;
+  },
+  message(){
+   if(quota<=Date.now())return 'Veza s modelom trenutno nije dostupna.';
+   const left=Math.ceil((quota-Date.now())/1000);
+   const time=new Date(quota).toLocaleTimeString('bs-BA',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+   return 'Dosegnuta je granica zahtjeva. '+(left<90?'Pokušaj ponovo za '+left+' s.':'Sljedeći pokušaj je moguć od '+time+' po tvom vremenu.');
+  }
+ };
+})();
+async function deviceReady(question,language){
+const api=globalThis.LanguageModel;
+if(!api?.availability||!api.create||!cloudChatAllowed(question))return null;
+if(!['bs','en'].includes(language))return null;
+const options={expectedInputs:[{type:'text',languages:[language]}],expectedOutputs:[{type:'text',languages:[language]}]};
+try{
+const available=await Promise.race([api.availability(options),new Promise(resolve=>setTimeout(()=>resolve(null),350))]);
+return available==='available'?options:null;
+}catch{return null;}
+}
+async function deviceAnswer(question,rows,signal,lang){
+let session;
+try{
+const options=await deviceReady(question,lang);
+if(!options||signal.aborted)return null;
+const context=conversationContext(question,{all:()=>rows});
+const language=options.expectedOutputs[0].languages[0];
+const guard=AbortSignal.any([signal,AbortSignal.timeout(30000)]);
+const initialPrompts=[{role:'system',content:language==='bs'?
+'Ti si CLEA AI. Odgovori na bosanskom. Radiš lokalno bez interneta i alata. Ne izmišljaj izvršene radnje.':
+'You are CLEA AI. Reply in English. Offline text only. Never claim to have executed actions.'},...context.history.slice(-6)];
+session=await globalThis.LanguageModel.create({...options,initialPrompts,signal:guard});
+const answer=await session.prompt(context.question,{signal:guard});
+if(guard.aborted||typeof answer!=='string'||!answer.trim()||answer.length>12000||
+qualityFault(question,rows,answer)||reviewRevision(question,rows,answer))return null;
+return reviewedText(answer.trim(),language==='bs');
+}catch{return null;}
+finally{session?.destroy?.();}
+}
+s.CLEA7PublicBrain=Object.freeze({cloudWindow,deviceReady,deviceAnswer,checkedCloud,qualityFault,imageRequest,lookupRequest,selfInquiry,systemFacts,reviewedText,falseIdentity,vectorIntent,requestedColors,vectorPlan,proposeVector,checkedVector,dialogueHistory,paintStream,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);

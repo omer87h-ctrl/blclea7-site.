@@ -84,7 +84,7 @@ function facts(skill,h,en){
 }
 function failure(allowed,until){
  if(!allowed)return 'HP nije dostupan. Ako želiš koristiti Cloudflare AI, u postavkama veze odobri slanje opisa 2D crteža i pokušaj ponovo.';
- if(until>Date.now())return 'HP nije dostupan. Cloudflare je ograničio broj zahtjeva. Pokušaj ponovo za '+Math.ceil((until-Date.now())/1000)+' s.';
+ if(until>Date.now())return globalThis.CLEA7PublicBrain?.cloudWindow?.message()||'Dostignuta je granica zahtjeva za crtanje.';
  return 'Draw nije dobio nacrt koji prolazi provjeru, a HP nije dostupan. Opis je sačuvan.';
 }
 // Use compact geometry to fit curved details and straight strokes in one model response.

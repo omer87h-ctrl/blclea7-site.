@@ -396,7 +396,7 @@ if(!proposal){
 if(CLEA7PublicBrain.vectorIntent(intent)&&!betaState.ready&&Date.now()-betaState.checkedAt<15000&&!canPlanHere(intent)&&!planConsent.checked&&!prefersOffline)throw Error('Za ovaj crtež u postavkama veze odobri slanje opisa na Cloudflare AI ili pokušaj kad HP bude dostupan.');
 if(prefersOffline)throw Error('Lokalna provjera nije uspjela. Opis ostaje na uređaju.');
 const health=await betaHealth(!betaState.ready).catch(()=>{
-if(CLEA7PublicBrain.vectorIntent(intent))throw Error(globalThis.CLEAIntent?.failure(planConsent.checked,quotaUntil)||'Draw trenutno nije dostupan.');
+if(CLEA7PublicBrain.vectorIntent(intent))throw Error(globalThis.CLEAIntent?.failure(planConsent.checked,cloudWindow.quota)||'Draw trenutno nije dostupan.');
 throw Error('Nije uspjela mrežna izrada. Za lokalnu aplikaciju navedi početne vrijednosti i radnju svakog dugmeta. Opis je sačuvan u polju.')});
 elC('ready').textContent=betaCapabilityLabel(health);
 if(health.streaming!==true)throw Error('Prijenos odgovora trenutno nije dostupan.');
@@ -657,7 +657,7 @@ hybridLabel.append(hybridConsent,document.createTextNode(' Dozvoli dodatno cloud
 const planLabel=node('label'),planConsent=node('input');planConsent.type='checkbox';planConsent.id='clea-cloud-plan';
 planLabel.append(planConsent,document.createTextNode(' Dozvoli slanje opisa nove aplikacije ili 2D crteža na Cloudflare AI. Postojeći projekti ostaju na uređaju pri ovoj provjeri.'));
 if(ownerPublicHost)settings.append(hybridLabel,planLabel);
-let cloudRetryAt=0,quotaUntil=0;
+const cloudWindow=CLEA7PublicBrain.cloudWindow;
 // Only a GET is allowed to recover in the background. No user text is queued.
 let reconnectTimer=0,reconnectStep=0;
 function recoverAvailability(){
@@ -704,24 +704,21 @@ function offerPlan(body,question,intent){
 }
 function canPlanHere(q){
 return ownerPublicHost&&!webCheck.checked&&!keepDraft.checked&&
-(globalThis.LanguageModel?.availability||planConsent.checked&&!prefersOffline&&Date.now()>=cloudRetryAt)&&(globalThis.CLEA7PublicBrain?.compactIntent(q)||globalThis.CLEA7PublicBrain?.vectorIntent(q));
+(globalThis.LanguageModel?.availability||planConsent.checked&&!prefersOffline&&Date.now()>=cloudWindow.until)&&(globalThis.CLEA7PublicBrain?.compactIntent(q)||globalThis.CLEA7PublicBrain?.vectorIntent(q));
 }
 async function hybridAnswer(question,history,signal,consent=hybridConsent){
-if(!consent.checked||signal.aborted||Date.now()<cloudRetryAt)return null;
+if(!consent.checked||signal.aborted||Date.now()<cloudWindow.until)return null;
 if(/(?:sk-(?:proj-)?[a-z0-9_-]{16,}|gsk_[a-z0-9]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|password|lozinka|token)\s*[:=]\s*\S+|[\w.+-]+@[\w.-]+\.\w+)/i.test([question,...history.map(m=>m.content)].join('\n')))return null;
 try{
 const res=await fetch('https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid/chat',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(consent===planConsent?45000:betaState.ready?9500:35000)]),body:JSON.stringify({question,history,cloudConsent:true})});
 if(!res.ok){
-if(res.status===429){
-const wait=Number(res.headers.get('Retry-After'));
-quotaUntil=cloudRetryAt=Date.now()+Math.max(60,Number.isFinite(wait)?Math.min(86400,wait):0)*1000;
-}else if(res.status>=500)cloudRetryAt=Date.now()+15000;
+cloudWindow.note(res);
 return null;
 }
 const data=await res.json();
 if(signal.aborted||!consent.checked)return null;
 return data.source==='CLEA Hybrid · Cloudflare'&&typeof data.reply==='string'&&data.reply.trim()&&data.reply.length<=12000?data:null;
-}catch{if(!signal.aborted)cloudRetryAt=Date.now()+15000;return null;}
+}catch{if(!signal.aborted)cloudWindow.note();return null;}
 }
 function hybridEligible(question){
 return (!CLEA7PublicBrain.lookupRequest(question)||!betaState.ready&&/^(?:t?ko je (?:on|ona|autor))[?!. ]*$/i.test(question))&&hybridConsent.checked&&!prefersOffline&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&requestedTask(question)==='chat'&&globalThis.CLEA7PublicBrain.cloudChatAllowed(question);
@@ -849,36 +846,14 @@ offlineHelp.checked=true;elC('retry').click();elC('ready').textContent='CLEA · 
 }
 submit.disabled=false;status.textContent=feedback.textContent;
 }
-async function browserReady(question){
-const api=globalThis.LanguageModel;
-if(!api?.availability||!api.create||webCheck.checked||requestedTask(question)!=='chat'||
-!['auto','chat'].includes(taskMode.value)||!CLEA7PublicBrain.cloudChatAllowed(question))return null;
-const language=locale||elC('language').value;
-if(!['bs','en'].includes(language))return null;
-const options={expectedInputs:[{type:'text',languages:[language]}],expectedOutputs:[{type:'text',languages:[language]}]};
-try{
-const available=await Promise.race([api.availability(options),new Promise(resolve=>setTimeout(()=>resolve(null),350))]);
-return available==='available'?options:null;
-}catch{return null;}
+function deviceEligible(question){
+return !webCheck.checked&&requestedTask(question)==='chat'&&['auto','chat'].includes(taskMode.value);
 }
-async function browserAnswer(question,signal){
-let session;
-try{
-const options=await browserReady(question);
-if(!options||signal.aborted)return null;
-const context=CLEA7PublicBrain.conversationContext(question,betaMemory);
-const language=options.expectedOutputs[0].languages[0];
-const guard=AbortSignal.any([signal,AbortSignal.timeout(30000)]);
-const initialPrompts=[{role:'system',content:language==='bs'?
-'Ti si CLEA AI. Odgovori na bosanskom. Radiš lokalno bez interneta i alata. Ne izmišljaj izvršene radnje.':
-'You are CLEA AI. Reply in English. Offline text only. Never claim to have executed actions.'},...context.history.slice(-6)];
-session=await globalThis.LanguageModel.create({...options,initialPrompts,signal:guard});
-const answer=await session.prompt(context.question,{signal:guard});
-if(guard.aborted||typeof answer!=='string'||!answer.trim()||answer.length>12000||
-CLEA7PublicBrain.reviewRevision(question,betaMemory.all(),answer))return null;
-return answer.trim();
-}catch{return null;}
-finally{session?.destroy?.();}
+function browserReady(question){
+return deviceEligible(question)&&CLEA7PublicBrain.deviceReady(question,locale||elC('language').value);
+}
+function browserAnswer(question,signal){
+return deviceEligible(question)?CLEA7PublicBrain.deviceAnswer(question,betaMemory.all(),signal,locale||elC('language').value):Promise.resolve(null);
 }
 async function betaChat(question,{webSearch=false,localOnly=false,inspect=false}={}){
 if(loading)return;loading=true;submit.disabled=false;submit.textContent='Pošalji';elC('stop').disabled=false;authorController=new AbortController();const controller=authorController;
@@ -927,8 +902,8 @@ if(candidate?.reply&&!CLEA7PublicBrain.reviewRevision(question,betaMemory.all(),
 let h;
 try{h=await betaHealth(!betaState.ready&&!hybridEligible(question));}
 catch(error){
-if(hybridConsent.checked&&Date.now()<quotaUntil&&!webSearch&&hybridEligible(question))
-throw Error('Dostignuto je ograničenje cloud razgovora, a HP nije dostupan. Pokušaj ponovo kasnije.');
+if(hybridConsent.checked&&Date.now()<cloudWindow.quota&&!webSearch&&hybridEligible(question))
+throw Error(cloudWindow.message());
 const cloud=await hybridHealth().catch(()=>null);
 const route=CLEA7PublicBrain.publicTransport(null,cloud,{consent:hybridConsent.checked,cloudChatAllowed:CLEA7PublicBrain.cloudChatAllowed(question)});
 throw Error(route.reason==='cloud-consent-required'?'HP tunel nije dostupan. Označi cloud dozvolu pa pošalji ponovo.':'HP tunel nije dostupan, a Cloudflare CLEA nije vratila odgovor.');
