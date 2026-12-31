@@ -43,11 +43,26 @@ const MAX_OUTPUT=1024, DAILY=5000, PILOT_DAILY=4500, PILOT_UNITS=500;
 function reply(value,status=200){
  return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 }
+function social(text){
+ const q=text.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d').replace(/[,.?!…]+/g,' ').replace(/\s+/g,' ').trim();
+ return /^(?:(?:hej|ej|e|alo|pozdrav|cao|zdravo|clea|bolan|ba) )*(?:(?:gdje|dje|de|gdi) ?si(?: ti)?|sta (?:ima|se radi|ima novo|ima novog)|kako (?:si|ide)|jesi (?:li )?tu|jesil tu|hej|alo|cao|zdravo|pozdrav)(?: (?:ba|bolan|jarane|clea|kod tebe|danas))*$/.test(q);
+}
+// First-person infrastructure attributions, not discussion of other services.
+function inventedHost(t){
+ const vendor='(?:open\\s*ai|chat\\s*gpt|anthropic|google|alibaba|microsoft|meta)\\b';
+ const host='(?:server\\w*|posluzitelj\\w*|infrastruktur\\w*|cloud\\w*|oblak\\w*)';
+ const claim="(?:ja sam|radim|nalazim se|pokrece me|pokrenuta? sam|hostovana? sam|moj[iae]? (?:kod|sistem|model|program|obrada)|clea(?: ai)? (?:radi|je)|i am|i run|i['’]m|i live|i operate|i was|i work)";
+ const gap='[^.!?]{0,85}';
+ return new RegExp('\\b'+claim+'\\b'+gap+'(?:'+host+gap+vendor+'|'+vendor+gap+host+')').test(t)
+  ||new RegExp('\\b(?:moj[iam]?|my) '+host+gap+vendor+'|\\b'+vendor+gap+host+' (?:sam|radim|me pokrecu)\\b').test(t);
+}
+const hostClaim=t=>inventedHost(t.normalize('NFKD').replace(/[\u0300-\u036f*_~`]/g,'').toLowerCase().replace(/[‑‐–—-]/g,' ').replace(/\s+/g,' '));
 export function route(question,history){
  // Both client contracts start with "Design". Match the contract before
  // creative prose to avoid spending a second reservation on the same JSON.
  if(requestKind(question)!=='chat')return 'deep';
  if(/(?:nacrtaj|draw|dizajn|design|kreativ|creative|priču|story|ideje|ideas)/i.test(question))return 'creative';
+ if(social(question))return 'fast';
  if(history.length===0&&question.length<120&&/^(?:zdravo|ćao|cao|pozdrav|hello|hi|hvala|thanks)\b/i.test(question.trim()))return 'fast';
  return 'deep';
 }
@@ -160,6 +175,8 @@ export function inspectReply(data,text,reject=()=>{}){
    return null;
   }
  }
+ if(hostClaim(text)&&! /\b(?:prevedi|translate|quote|citiraj)\b/i.test(data.question))return null;
+ if(social(data.question)&&/(?:serverima|fizi[cč]k[auoe] lokacij|kao (?:virtualni|jezi[cč]ki|ai)|kako (?:vam |ti )?mogu (?:da )?pomo[cć]i)/i.test(text))return null;
  if(/\b(?:prevedi|translate|quote|citiraj|ponovi|repeat|latex|transcribe)\b/i.test(data.question)||text.includes('`'))return text;
  const clean=t=>t.normalize('NFC').toLowerCase().replace(/[*_~]/g,'').replace(/\s+/g,' ').trim();
  const draft=clean(text);
@@ -363,7 +380,10 @@ async function handleRequest(request,env){
   const mode=route(data.question,data.history);
   const kind=requestKind(data.question);
   const content=kind==='drawing'?drawingRequest(data.question):data.question;
-  const messages=[{role:'system',content:instructions(kind)},...data.history,{role:'user',content}];
+  const greeting=kind==='chat'&&social(content);
+  const system=greeting?'Ti si CLEA AI u BL CLEA 7. Ovo je neformalan pozdrav. Uzvrati prisno na bosanskom u jednoj kratkoj rečenici. Ne ponavljaj prethodni pozdrav. Preskoči predstavljanje, lokaciju i ponudu usluga.':instructions(kind);
+  const history=data.history.map(row=>row.role==='assistant'&&hostClaim(row.content)?{role:'assistant',content:'[unverified]'}:row);
+  const messages=[{role:'system',content:system},...history,{role:'user',content}];
   try{
    const quota=env.QUOTA.get(env.QUOTA.idFromName('clea-hybrid-global-v1'));
    // Only inspect user statements from this validated request. This head
@@ -407,7 +427,7 @@ async function handleRequest(request,env){
     if(request.signal.aborted)return reply({fallback:true},503);
     attempted=true;
     try{
-     const input={messages:attempt,max_tokens:MAX_OUTPUT,temperature:0.3,stream:false};
+     const input={messages:attempt,max_tokens:greeting?192:MAX_OUTPUT,temperature:greeting?0.55:0.3,stream:false};
      if(selected==='deep')input.reasoning_effort='low';
      const result=await env.AI.run(model.id,input);
      let reason='incomplete';

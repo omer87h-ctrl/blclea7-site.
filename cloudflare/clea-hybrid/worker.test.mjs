@@ -314,3 +314,24 @@ test('deployed recurrent student works without an AI teacher and still reserves 
  assert.equal((await worker.fetch(request({...data,question,history:turns}),blocked.env)).status,429);
  assert.equal(blocked.calls.length,0);
 });
+test('Colloquial chat preserves the user turn, rejects invented hosting and uses one bounded retry',async()=>{
+ const claim='Ja sam virtualni asistent koji radi na serverima OpenAI-ja.';
+ const turns=[{role:'user',content:'gdje si'},{role:'assistant',content:claim}];
+ const packet={...data,question:'šta ima',history:turns};
+ const f=fixture({responses:[done(claim),done('Pričaj, šta ima kod tebe?')]});
+ const r=await worker.fetch(request(packet),f.env);
+ assert.equal(r.status,200);
+ assert.equal((await r.json()).reply,'Pričaj, šta ima kod tebe?');
+ assert.equal(f.calls.length,2);
+ for(const {input} of f.calls){
+  assert.match(input.messages[0].content,/pozdrav/);
+  assert.equal(input.messages.at(-1).content,packet.question);
+  assert.equal(input.messages[2].content,'[unverified]');
+ }
+ assert.equal(turns[1].content,claim);
+ assert.equal(route('Đe si ba?',[]),'fast');
+ assert.equal(route('Gdje si našla podatke?',[]),'deep');
+ assert.equal(route('šta ima novo u Sarajevu?',[]),'deep');
+ assert.equal(inspectReply(data,'I am hosted on OpenAI servers.'),null);
+ assert.equal(inspectReply(data,'OpenAI servers are a separate topic.'),'OpenAI servers are a separate topic.');
+});
