@@ -2,7 +2,7 @@
 // Same inference module for the owner SDK and the public browser. No teacher,
 // code evaluation, persistent memory or network authority beyond pinned assets.
 (function(s){
-const pin={bytes:252861,sha256:'74cc0e26701579adc90be2e4e6158c4734fe167605df6b371f61e5ec32db7141'};
+const pin={bytes:253603,sha256:'c9749c8e569000bd7085977ecc7309a59193739f1371a9b9c1c10e7edd66f876'};
 const base=typeof document==='object'&&document.currentScript?new URL('.',document.currentScript.src).href:null;
 let pending;
 function load(){
@@ -511,78 +511,100 @@ return {kind:'bil-quantity',text:expression.replaceAll('*','×')+' = '+result, i
 }
 // Token-level recurrent encoder, residual self-attention and feed-forward block.
 // Only an exact subject match may retrieve literal text from a previous user turn.
+const preference=/\b(?:biram|zelim|preferiram|odabirem|sam izabra(?:o|la))\b/;
 function attentionSpan(text,m){
-if(!m||typeof text!=='string'||text.length>180)return null;
-text=text.normalize('NFC').trim().replace(/^molim te[, ]+Reci mi /i,'Reci mi ');
-if(!/^[\p{L} ,\-]+[.!?]?$/u.test(text))return null;
-const tokens=text.match(/[\p{L}]+(?:-[\p{L}]+)*/gu)||[];
-if(tokens.length<3||tokens.length>15)return null;
-const words=tokens.map(normal),q=words.join(' ');
-if(sensitive.test(q)||/\b(ne|nije|ako|ili|mozda|i|nemoj|zaboravi|izbrisi|obrisi|tajni|tajna|zasto|opisi|objasni|li)\b/.test(q))return null;
-const d=m.dim,[E,R,Q,K,V,F,O]=m.w,zeros=Array(d).fill(0);
-const project=(x,w)=>dense(x,w,zeros);
-const softmax=x=>{const a=x.map(v=>Math.exp(v-Math.max(...x))),sum=a.reduce((s,v)=>s+v,0);return a.map(v=>v/sum);};
-let h=zeros;
-const H=words.map(word=>{
-const id=Math.max(1,m.words.indexOf(word.replace(/(.)\1+/g,'$1')));
-h=project(h,R).map((v,j)=>Math.tanh(v+E[id*d+j]));
-return h;
-});
-const keys=H.map(x=>project(x,K)),values=H.map(x=>project(x,V));
-const labels=H.map(x=>{
-const query=project(x,Q);
-const a=softmax(keys.map(k=>k.reduce((s,v,j)=>s+v*query[j],0)/Math.sqrt(d)));
-const z=x.map((v,j)=>v+values.reduce((s,row,k)=>s+a[k]*row[j],0));
-const u=project(z,F).map((v,j)=>z[j]+Math.tanh(v));
-const p=softmax(dense(u,O,[0,0,0,0,0]));
-return p.findIndex(v=>v>=.90);
-});
-if(labels.some(v=>v<1))return null;
-const role=labels.includes(4)?4:2;
-const key=words.filter((_,i)=>labels[i]===role).join(' ');
-if(key.length<2||!/^1*[24]{1,3}(1+3{1,5})?$/.test(labels.join('')))return null;
-if(role===4)return !labels.includes(2)&&labels.at(-1)===4&&(/\bkako se\b/.test(q)||/^(?:koji je|koje je|reci mi|podsjeti me koji je|ponovi|molim te reci mi) (?:(?:sadasnji|novo|sada|tacno) )?(?:naziv|ime) za /.test(q))?{key}:null;
-const start=labels.indexOf(3);
-if(start>=0&&!text.endsWith('?')&&(/^(?:(?:zapamti|upamti|sada|ipak|odsad|od danas|zapravo) )?(?:naziv|ime) za .+ je /.test(q)||/\bnosi (?:naziv|ime) /.test(q)))return {key,value:tokens.slice(start).join(' ')};
-if(start<0||text.endsWith('?')||!/\bse (?:sada |sad |ipak )?zove\b|^(?:od danas|odsad|sada|sad|ipak|zapamti od danas) se .+ zove\b/.test(q))return null;
-return {key,value:tokens.slice(start).join(' ')};
+ if(!m||typeof text!=='string'||text.length>180)return null;
+ text=text.normalize('NFC').trim().replace(/^molim te[, ]+Reci mi /i,'Reci mi ');
+ if(!/^[\p{L} ,\-]+[.!?]?$/u.test(text))return null;
+ const tokens=text.match(/[\p{L}]+(?:-[\p{L}]+)*/gu)||[];
+ if(tokens.length<3||tokens.length>15)return null;
+ const words=tokens.map(normal),q=words.join(' ');
+ if(sensitive.test(q)||/\b(ne|nije|ako|ili|mozda|i|nemoj|zaboravi|izbrisi|obrisi|tajni|tajna|zasto|opisi|objasni|li)\b/.test(q))return null;
+ const d=m.dim,[E,R,Q,K,V,F,O]=m.w,zeros=Array(d).fill(0);
+ const project=(x,w)=>dense(x,w,zeros);
+ const softmax=x=>{const a=x.map(v=>Math.exp(v-Math.max(...x))),sum=a.reduce((s,v)=>s+v,0);return a.map(v=>v/sum);};
+ let h=zeros;
+ const H=words.map(word=>{
+  const id=Math.max(1,m.words.indexOf(word.replace(/(.)\1+/g,'$1')));
+  h=project(h,R).map((v,j)=>Math.tanh(v+E[id*d+j]));
+  return h;
+ });
+ const keys=H.map(x=>project(x,K)),values=H.map(x=>project(x,V));
+ const labels=H.map(x=>{
+  const query=project(x,Q);
+  const a=softmax(keys.map(k=>k.reduce((s,v,j)=>s+v*query[j],0)/Math.sqrt(d)));
+  const z=x.map((v,j)=>v+values.reduce((s,row,k)=>s+a[k]*row[j],0));
+  const u=project(z,F).map((v,j)=>z[j]+Math.tanh(v));
+  const p=softmax(dense(u,O,[0,0,0,0,0]));
+  return p.findIndex(v=>v>=.90);
+ });
+ if(labels.some(v=>v<1))return null;
+ const role=labels.includes(4)?4:2;
+ const key=words.filter((_,i)=>labels[i]===role).join(' ');
+ if(key.length<2||!/^1*[24]{1,3}(1+3{1,5})?$/.test(labels.join('')))return null;
+ const verb=q.match(preference)?.[0];
+ if(verb){
+  if(/\b(?:nikad|nemoj|nisam|nikako|niti|ni)\b/.test(q))return null;
+  const at=labels.indexOf(3);
+  const relation=verb==='zelim'?'wish':verb==='preferiram'?'prefer':'choice';
+  const subject=q.split(' za ').at(-1);
+  if(role===4){
+   return labels.at(-1)===4&&!labels.includes(2)&&at<0&&/\b(sta|sto)\b/.test(q)&&
+    q.includes(' za ')&&subject.endsWith(key)?{key,relation}:null;
+  }
+  return at>=0&&!text.endsWith('?')&&/^(?:(?:zapamti|upamti|ipak|zapravo|sada|od danas) )?za /.test(q)&&
+   words.slice(0,at).join(' ').endsWith(key+' '+verb)?{key,relation,value:tokens.slice(at).join(' ')}:null;
+ }
+ if(role===4)return !labels.includes(2)&&labels.at(-1)===4&&(/\bkako se\b/.test(q)||/^(?:koji je|koje je|reci mi|podsjeti me koji je|ponovi|molim te reci mi) (?:(?:sadasnji|novo|sada|tacno) )?(?:naziv|ime) za /.test(q))?{key}:null;
+ const start=labels.indexOf(3);
+ if(start>=0&&!text.endsWith('?')&&(/^(?:(?:zapamti|upamti|sada|ipak|odsad|od danas|zapravo) )?(?:naziv|ime) za .+ je /.test(q)||/\bnosi (?:naziv|ime) /.test(q)))return {key,value:tokens.slice(start).join(' ')};
+ if(start<0||text.endsWith('?')||!/\bse (?:sada |sad |ipak )?zove\b|^(?:od danas|odsad|sada|sad|ipak|zapamti od danas) se .+ zove\b/.test(q))return null;
+ return {key,value:tokens.slice(start).join(' ')};
 }
 function attentionRecall(text,turns,m){
-const ask=attentionSpan(text,m);
-if(!ask||ask.value)return null;
-const owner=q=>normal(q).match(/\b(moj[ae]?|nas[ae]?)\b/)?.[0];
-const who=owner(text);
-for(const row of turns.slice(-24).reverse()){
-if(row.role!=='user'||typeof row.content!=='string')continue;
-const q=normal(row.content);
-if(/\b(zaboravi|izbrisi|obrisi|nemoj pamtiti)\b/.test(q))return null;
-if(!(' '+q.replace(/[?!.,]/g,' ')+' ').includes(' '+ask.key+' '))continue;
-if(who&&owner(q)!==who)return null;
-const fact=attentionSpan(row.content,m);
-if(!fact)return null;
-if(fact.key===ask.key&&!fact.value)continue;
-if(fact.key===ask.key&&fact.value)return {kind:'recall',text:fact.value,modelFingerprint:m.sha256};
+ const ask=attentionSpan(text,m);
+ if(!ask||ask.value)return null;
+ const owner=q=>normal(q).match(/\b(moj[aeu]?|nas[aeu]?)\b/)?.[0];
+ const who=owner(text);
+ for(const row of turns.slice(-24).reverse()){
+  if(row.role!=='user'||typeof row.content!=='string')continue;
+  const q=normal(row.content);
+  if(/\b(zaboravi|izbrisi|obrisi|nemoj pamtiti)\b/.test(q))return null;
+  if(!(' '+q.replace(/[?!.,]/g,' ')+' ').includes(' '+ask.key+' '))continue;
+  if(who&&owner(q)!==who)return null;
+  const fact=attentionSpan(row.content,m);
+  if(!fact)return null;
+  if(fact.key===ask.key&&(fact.relation!==ask.relation||!fact.value))continue;
+  if(fact.key===ask.key&&fact.value)return {kind:'recall',text:fact.value,modelFingerprint:m.sha256};
+ }
+ return null;
 }
-return null;
+function learnedContext(text,turns,m){
+ const pref=preference.test(normal(text));
+ const result=(!pref&&recall(text,turns,m.context))||attentionRecall(text,turns,m.attention);
+ if(result)return result;
+ if(/^(?:zapamti|upamti)\b/.test(normal(text))){
+  const fact=attentionSpan(text,m.attention);
+  if(fact?.value)return {kind:'noted',text:'Za ovaj razgovor pamtim „'+fact.value+'“.',modelFingerprint:m.attention.sha256};
+ }
+ return null;
 }
 async function context(text,turns){
-const sum=await quantityContext(text,turns);
-if(sum)return sum;
-const task=locationTask(text,turns);
-if(task){
-const geo=await geography(task).catch(()=>null);
-if(geo)return geo;
-}
-const note=/^(?:zapamti|upamti)\b/.test(normal(text))&&(own.test(normal(text))||/\bse\b.+\bzove\b|\bse zove\b|\b(?:ime|naziv) za |\bnosi (?:ime|naziv) /.test(normal(text)));
-if(!note&&((!own.test(normal(text))&&!/\bkako se\b|\b(?:ime|naziv) za /.test(normal(text)))||!turns.length))return null;
-const m=await load().catch(()=>null);
-const result=m&&(recall(text,turns,m.context)||attentionRecall(text,turns,m.attention));
-if(!result&&note&&m){
-const fact=attentionSpan(text,m.attention);
-if(fact?.value)return {kind:'noted',text:'Za ovaj razgovor pamtim „'+fact.value+'“.',modelFingerprint:m.attention.sha256};
-}
-if(!result&&note)return {kind:'unsupported',text:'Bilješka nije spremljena. Koristi kratak naziv bez osjetljivih podataka. Poruka ostaje na uređaju.'};
-return result;
+ const sum=await quantityContext(text,turns);
+ if(sum)return sum;
+ const task=locationTask(text,turns);
+ if(task){
+  const geo=await geography(task).catch(()=>null);
+  if(geo)return geo;
+ }
+ const q=normal(text);
+ const relevant=preference.test(q)||own.test(q)||/\bkako se\b|\b(?:ime|naziv) za |\bnosi (?:ime|naziv) |\bse\b.+\bzove\b|\bse zove\b/.test(q);
+ const note=/^(?:zapamti|upamti)\b/.test(q)&&relevant;
+ if(!relevant||(!note&&!turns.length))return null;
+ const m=await load().catch(()=>null);
+ const result=m&&learnedContext(text,turns,m);
+ if(!result&&note)return {kind:'unsupported',text:'Bilješka nije spremljena. Koristi kratak naziv bez osjetljivih podataka. Poruka ostaje na uređaju.'};
+ return result;
 }
 // Personal length preference. Only coarse numeric features, never message tokens.
 function personalStyle(){
@@ -614,5 +636,5 @@ return Math.abs(y)<.45?text:text+'\n'+(y<0?'Ako odgovara pitanju, sažmi odgovor
 }
 return {sample,apply,reset};
 }
-s.CLEA7SynthesisStudent=Object.freeze({personalStyle,context,attentionRecall,attentionSpan,clearTools,formatted,prose,indexPlaces,locationTask,findPlace,placePin:Object.freeze(placePin),recall,spans,parse,infer,propose,pin:Object.freeze(pin),operation,predictProfile});
+s.CLEA7SynthesisStudent=Object.freeze({personalStyle,context,learnedContext,attentionRecall,attentionSpan,clearTools,formatted,prose,indexPlaces,locationTask,findPlace,placePin:Object.freeze(placePin),recall,spans,parse,infer,propose,pin:Object.freeze(pin),operation,predictProfile});
 })(globalThis);
