@@ -31,6 +31,19 @@ for(const file of ['../runtime.js','living.js','resources.js','resource-host.js'
  assert.equal(result.receipt.results.s3.checks.length,3);
  assert.equal(result.modelProfile,'fixture');
  assert.equal(result.agentTrace[0].attempt,2);
+ const pages={...valid,s:[
+ ['room','Prijem',[['o','z'],['b','Uzmi','useItem'],['n','Pregled','report']]],
+ ['report','Izvještaj',[['o','z'],['b','Vrati','restore'],['n','Nazad','room']]]]};
+ assert.equal(b.compactIntent('Kreiraj aplikaciju sa dva ekrana i dugmadima za količinu.'),true);
+ const multi=await b.proposeCompact('Kreiraj aplikaciju sa dva ekrana i dugmadima za količinu.',null,signal,async()=>message(pages),()=>{});
+ assert.equal(multi.application.bil.ir.ui.screens.length,2);
+ assert.equal(multi.receipt.results.s3.checks.length,3);
+ const reopened=await CLEA7AppAuthoring.restoreDraft(await CLEA7AppAuthoring.saveDraft(multi));
+ assert.equal(reopened.application.bil.ir.ui.screens.length,2);
+ const broken=structuredClone(pages);
+ broken.s[1][2].pop();
+ assert.throws(()=>b.checkedPlan(message(broken)));
+ assert.equal(await b.proposeCompact('Kreiraj aplikaciju sa tri ekrana.',null,signal,async()=>message(pages),()=>{}),null);
  // Correctly predicting a no-op or changing an undisplayed counter isn't enough.
  const inert={...valid,e:[['useItem',[['z','z']]],valid.e[1]],t:[['useItem',{},{z:19}],valid.t[1]]};
  const hidden={...valid,v:[...valid.v,['other',100]],s:[['room','Radionica',[['o','other'],...valid.s[0][2].slice(1)]]]};

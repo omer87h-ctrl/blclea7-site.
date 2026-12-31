@@ -60,3 +60,7 @@ const store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,
 
  console.log('Public CLEA Brain memory, registry, compiler and Runtime passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+assert.equal(brain.qualityFault('Kako radi?',[],'Težina je veća od zapremine.'),'dimensions');
+assert.equal(brain.qualityFault('Kako radi?',[],'Masa je veća od mase uzorka.'),'');
+assert.equal(brain.qualityFault('Prevedi tekst.',[],'Težina je veća od zapremine.'),'');
+assert.equal(brain.qualityFault('Zašto?',[],'Pritisak pritisak raste.'),'duplicate');

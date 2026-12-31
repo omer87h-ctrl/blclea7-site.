@@ -71,6 +71,7 @@ function emitPlan(plan){
    if(++total>256)bad('Plan prelazi ukupni budžet komponenti.');let source;
    switch(item?.kind){
     case 'input':case 'toggle':shape(item,['kind','name','label']);source=item.kind+' '+name(item.name)+' label '+JSON.stringify(text(item.label));break;
+    case 'navigate':shape(item,['kind','label','opens']);source='button '+JSON.stringify(text(item.label))+' opens '+name(item.opens);break;
     case 'button':shape(item,['kind','label','runs']);source='button '+JSON.stringify(text(item.label))+' runs '+name(item.runs);break;
     case 'show':shape(item,['kind','expression']);source='show '+expression(item.expression);break;
     case 'heading':case 'text':shape(item,['kind','label']);source=item.kind+' '+JSON.stringify(text(item.label));break;

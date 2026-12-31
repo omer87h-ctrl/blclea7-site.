@@ -56,11 +56,19 @@ function renderLayers(children){
  if(!Array.isArray(children)||children.length<3||children.length>18)return null;
  const rgb=paintBuffer(800,500,ctx=>{
   sky(ctx,'#FFFFFF','#FFFFFF');
-  for(const {style:b,points,fill} of children){
+  for(const {style:b,points,fill,ink,weight} of children){
    if(!b||!Array.isArray(points)||points.length>48||!/^#[0-9a-f]{6}$/i.test(fill))throw Error('Invalid layer');
    const xy=points.flatMap(([x,y])=>[b.x+b.width*x/1000,b.y+b.height*y/1000]);
    if(xy.some((v,i)=>!Number.isFinite(v)||v< -1||v>(i%2?501:801)))throw Error('Invalid bounds');
    ctx.polygon(xy,hex(fill));
+   if(ink&&ink!==fill&&/^#[0-9a-f]{6}$/i.test(ink)){
+    const color=hex(ink),r=clamp(Number(weight)||1,1,6)/2;
+    for(let j=0;j<xy.length;j+=2){
+     const x=xy[j],y=xy[j+1],dx=xy[(j+2)%xy.length]-x,dy=xy[(j+3)%xy.length]-y;
+     const steps=Math.ceil(Math.hypot(dx,dy));
+     for(let k=0;k<steps;k++)ctx.ellipse(x+dx*k/steps,y+dy*k/steps,r,r,color);
+    }
+   }
   }
  });
  return png(800,500,rgb);

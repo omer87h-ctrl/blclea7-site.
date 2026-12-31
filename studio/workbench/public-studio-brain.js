@@ -222,6 +222,44 @@ const tokens=new Set(normalized(answer).match(/[a-z]+/g)||[]);
 return [['kje','so','lahko','potovanje','tudi','ki','zakaj','boste','nekaj','vedno','tukaj'],
 ['the','this','that','is','are','would','should','can','you','your','it','with','here','was','from','have','what','why']].some(list=>list.filter(w=>tokens.has(w)).length>=3);
 }
+// A reply is never evidence for its own correction. Retry only a failed
+// check, using the original role-separated request, without echoing the draft.
+function qualityFault(question,rows,text){
+ if(!text||falseIdentity(text))return 'identity';
+ if(languageDrift(question,text))return 'language';
+ if(/[\x60]|\b(?:citiraj|prevedi|pjesm\w*|ponovi|repeat|translate|quote)\b/.test(normalized(question)))return '';
+ const prose=normalized(text.replace(/\x60{3}[\s\S]*?\x60{3}|\x60[^\n\x60]*\x60|https?:\/\/\S+|„[^“]*“|"[^"]*"/g,' '));
+ // Reject direct comparisons between different physical dimensions.
+ const units=[['tezina','tezinu','tezine','masa','masu','mase'],['volumen','volumena','zapremina','zapremine','zapreminu'],['duzina','duzinu','duzine'],['temperatura','temperaturu','temperature']];
+ const dimension=w=>units.findIndex(set=>set.includes(w));
+ for(const m of prose.matchAll(/\b([a-z]+) (?:je )?(?:premasuje|prelazi|(?:vec[ai]|manj[ai]|vise|manje) (?:od|nego)) (?:(?:njegov|njen|svoj|ukupn|vlastit)[a-z]* )?([a-z]+)\b/g)){
+  const a=dimension(m[1]),b=dimension(m[2]);
+  if(a>=0&&b>=0&&a!==b)return 'dimensions';
+ }
+ if(/\b([a-z]{5,}) \1\b/.test(prose))return 'duplicate';
+ const prev=rows.at(-1);
+ if(prev?.role==='assistant'&&prev.content.length>75&&normalized(prev.content)===normalized(text)&&normalized(question)!==normalized(rows.at(-2)?.content||''))return 'duplicate';
+ return '';
+}
+async function checkedCloud(question,rows,payload,send,bs=true){
+ if(!payload)return null;
+ const focus=/^(?:a |pa |i |ali |zasto |kako onda |sta ako |ko je (?:on|ona)|moze li |what if |why )/.test(normalized(question))&&payload.history.length;
+ const normal=bs&&!/^(?:Respond in English|Explain |Tell me |Write |What |How |Who |Why |Please )|\b(?:in english|na (?!bosansk)[a-z]+skom|translate|prevedi)\b/i.test(normalized(payload.question));
+ const guidance=normal?'Piši prirodno na bosanskom, ijekavicom. '+(focus?'Odgovori odmah na novo pitanje u kontekstu, bez prepričavanja prethodnog odgovora. ':'')+'Provjeri logiku, podatke i jedinice. Objasni uzrok svojim riječima.':'';
+ const notes={dimensions:'Uporedi samo veličine iste vrste, provjeri mjerne jedinice i zaključak.',duplicate:'Odgovori drugim riječima samo na zadnje pitanje.',language:'Piši na bosanskom.',identity:'Identitet je CLEA AI.',revision:'Primijeni posljednju ispravku i tražena ograničenja.'};
+ let retry='';
+ for(let attempt=0;attempt<2;attempt++){
+  const prompt=[guidance,retry,payload.question].filter(Boolean).join('\n');
+  const response=await send({...payload,question:prompt.length<=3000?prompt:payload.question});
+  if(!response)return null;
+  const selected=s.CLEAIntent?.select(payload.question,response.reply)??response.reply;
+  const text=reviewedText(selected,bs);
+  const fault=qualityFault(question,rows,text)||(reviewRevision(question,rows,text)?'revision':'');
+  if(!fault)return {...response,reply:text};
+  retry=normal?notes[fault]:'Recheck your reasoning, constraints, language and units. Avoid repetition.';
+ }
+ return null;
+}
 function reviewRevision(question,rows,answer){
 if(languageDrift(question,answer))return true;
 const history=dialogueHistory(question,rows);
@@ -260,10 +298,10 @@ const specialized=x=>/\b(3d|ocr|sense|cv|igr[auie]|game|fizik\w*|physics|vektor\
 // Only new scalar BIL projects, never existing source, Draw or external effects.
 function compactIntent(text){
 const q=text.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const app=/\b(?:app|aplikacij\w*|program|alat|application|calculator|kalkulator\w*)\b/.test(q);
+const app=/\b(?:app|aplikacij\w*|program|alat|application|calculator|kalkulator\w*|brojac\w*|counter|evidencij\w*)\b/.test(q);
 const interactive=/\b(?:dugm\w*|tipk\w*|gumb\w*|button\w*|izracun\w*|racuna\w*|calculate\w*|counter|broj\w*|kalkulator\w*|calculator|unos\w*|polj\w*|input\w*|prikaz\w*)\b/.test(q);
 return q.length<=480 && app && interactive
-&& !/\b(?:[23]d|draw|nacrt\w*|crtanj\w*|game|igr\w*|anim\w*|map\w*|graf\w*|slik\w*|camera|vision|internet|web|api|http\w*|podaci|baz\w*|database|kolekc\w*|list\w*|tabel\w*|stor\w*|sprem\w*|sacuv\w*|save|sensor\w*|sense|ocr|cv|timer|clock|vrijeme|screen\w*|ekran\w*|file|datotek\w*|token|tajna|privat\w*|lozink\w*|password|secret)\b|@/.test(q);
+&& !/\b(?:[23]d|draw|nacrt\w*|crtanj\w*|game|igr\w*|anim\w*|map\w*|graf\w*|slik\w*|camera|vision|internet|web|api|http\w*|podaci|baz\w*|database|kolekc\w*|list\w*|tabel\w*|stor\w*|sprem\w*|sacuv\w*|save|sensor\w*|sense|ocr|cv|timer|clock|vrijeme|file|datotek\w*|token|tajna|privat\w*|lozink\w*|password|secret)\b|@/.test(q);
 }
 // Send whole turns only. Never silently remove a sensitive turn and
 // answer a follow-up against a different conversation.
@@ -446,18 +484,26 @@ b.x=round(left+(b.x-x)*scale);b.y=round(repair?base+(b.y-y)*scale:bottom+(b.y-bo
 b.width=round(b.width*scale);b.height=round(b.height*scale);
 }
 }
+// Make the edge visible both on the white PNG and the dark Studio canvas.
+function contrastInk(fill){
+ const rgb=[1,3,5].map(i=>parseInt(fill.slice(i,i+2),16));
+ const light=rgb[0]*.213+rgb[1]*.715+rgb[2]*.072;
+ return light>=210?'#465A67':light<45?'#778999':fill;
+}
 function vectorPlan(raw,palette=[],repair=false){
 const doc=JSON.parse(raw.trim().replace(/^`{3}(?:json)?\s*|\s*`{3}$/gi,''));
 const fail=()=>{throw Error('Invalid vector bounds or composition');};
 const label=x=>typeof x==='string'&&/^[\p{L}\p{N} .-]{1,48}$/u.test(x)&&x.trim();
+if(typeof doc?.title==='string')doc.title=doc.title.replace(/[_:–—]/g,' ').trim().slice(0,48);
 if(!doc||!label(doc.title)||!Array.isArray(doc.layers)||doc.layers.length<3||doc.layers.length>18)fail();
 const children=[],colors=new Set();
 let detail=0;
 for(const layer of doc.layers){
 if(!Array.isArray(layer)||layer.length<3||layer.length>98)fail();
-const name=layer[0];
+const name=typeof layer[0]==='string'?layer[0].replace(/_/g,' '):layer[0];
 const material=typeof layer[1]==='string'&&/^@[1-9]$/.test(layer[1])?Number(layer[1][1]):0;
-const fill=material?palette[material-1]:layer[1];
+let fill=material?palette[material-1]:layer[1];
+if(typeof fill==='string'&&/^#[a-f0-9]{3}$/i.test(fill))fill='#'+[...fill.slice(1)].map(c=>c+c).join('');
 let xy=layer.length===3?layer[2]:layer.slice(2);
 if(s.CLEAIntent)xy=s.CLEAIntent.polygon(xy);
 if(Array.isArray(xy)&&xy.length<=48&&xy.every(p=>Array.isArray(p)&&p.length===2))xy=xy.flat();
@@ -475,7 +521,7 @@ const area=xs.reduce((a,v,i)=>a+v*ys[(i+1)%xs.length]-ys[i]*xs[(i+1)%xs.length],
 if(Math.abs(area)<8)fail();
 if(width*height>300&&Math.abs(area)<1.97*width*height)detail++;
 colors.add(fill.toLowerCase());
-children.push({kind:'drawing',id:'layer_'+children.length,label:name,points,closed:true,fill,ink:fill,weight:1,style:{x,y,width,height}});
+children.push({kind:'drawing',id:'layer_'+children.length,label:name,points,closed:true,fill,ink:contrastInk(fill),weight:3,style:{x,y,width,height}});
 }
 if(!detail||colors.size<2)fail();
 reframe(children,palette,repair);
@@ -514,7 +560,7 @@ async function proposeVector(intent,project,signal,ask,progress){
 if(!vectorIntent(intent))return null;
 const palette=requestedColors(intent);
 const materials=palette.length?' Required subject material slots: '+palette.map((c,i)=>'@'+(i+1)+' means '+c).join(', ')+'. Use each slot string instead of hex in the relevant subject polygon. Never assign slots to the background.':'';
-const prompt='Design an original vector illustration. Identify the distinctive anatomy or structural parts of the subject and show their relative sizes and placement. Give each part a specific name. Never substitute a generic icon or ball. JSON only {"title":"title","layers":[["part","#RRGGBB",[x,y,x,y,x,y,...]],...]}. 6 to 10 layers back to front. '+(s.CLEAIntent?'For ellipses replace the point list with ["oval",cx,cy,rx,ry], for straight strokes ["bar",x1,y1,x2,y2,width]. Otherwise use ':'Use ')+'4 to 9 points per polygon. Use only letters and spaces for names. Canvas 800x500 from top left. Keep x within 0..800 and y within 0..500. Make a recognizable silhouette filling 65% width or 75% height. Join touching parts with overlap, avoid gaps and floating fragments. Use coherent proportions, highlights and shadows. Apply requested colors to actual parts, not scenery. No code.'+materials+' Task: '+intent;
+const prompt='Design an original vector illustration. Preserve the number of requested parts. Separate adjacent forms by contrast. Use natural curves for organic shapes and include characteristic small parts in proportion. Identify the distinctive anatomy or structural parts of the subject and show their relative sizes and placement. Give each part a specific name. Never substitute a generic icon or ball. JSON only {"title":"title","layers":[["part","#RRGGBB",[x,y,x,y,x,y,...]],...]}. 6 to 10 layers back to front. '+(s.CLEAIntent?'For ellipses replace the point list with ["oval",cx,cy,rx,ry], for straight strokes ["bar",x1,y1,x2,y2,width]. Otherwise use ':'Use ')+'4 to 9 points per polygon. Use only letters and spaces for names. Canvas 800x500 from top left. Keep x within 0..800 and y within 0..500. Make a recognizable silhouette filling 65% width or 75% height. Join touching parts with overlap, avoid gaps and floating fragments. Use coherent proportions, highlights and shadows. Apply requested colors to actual parts, not scenery. No code.'+materials+' Task: '+intent;
 let correction='';
 for(let i=0;i<2;i++){
 signal.throwIfAborted();
@@ -547,10 +593,11 @@ if(response.reply.length<1500)correction+=' Previous invalid geometry: '+respons
 return localVector(intent,project,signal,palette,progress);
 }
 function cloudPlanPrompt(intent,repair=''){
-const text='Design a single-screen interactive app in the task language. Only a JSON object with four arrays named v,e,s,t. No markdown or code. '
+const multiple=/\b(?:ekran|screen|stranic)\w*/i.test(intent);
+const text='Design '+(multiple?'a connected interactive app with 1-4 screens, matching the requested screen count':'a single-screen interactive app')+' in the task language. Only a JSON object with four arrays named v,e,s,t. No markdown or code. '
 +'v contains [asciiVariableName,initialNumberOrStringOrBoolean]. e contains [asciiEventName,[[variableName,expressionString],...]]. '
 +'Expressions use declared variables, quoted string literals, arithmetic + - * / and parentheses. No JS. '
-+'s contains one [asciiScreenId,title,items]. Items: ["i",variableName,label] input, ["b",label,eventName] button, ["o",expressionString] output or ["h",label] heading. '
++(multiple?'s is a list of [asciiScreenId,title,items]. Navigation item ["n",buttonLabel,targetScreenId] opens another screen. Provide return navigation on secondary screens. Only one link per target. Each event must have just one button and change an output on its screen. ':'s contains one [asciiScreenId,title,items]. ')+'Items: ["i",variableName,label] input, ["b",label,eventName] button, ["o",expressionString] output or ["h",label] heading. '
 +'t contains sequential tests [eventName,{inputVariable:value},{changedVariable:expectedValue}]. Test EVERY button using real expected values after its click, in order from the initial state. Empty input object if no inputs. Show changes in outputs. No other properties. Task: '+intent;
 return text+(repair?'\nCorrect this invalid candidate: '+repair.slice(0,Math.max(0,2900-text.length)):'');
 }
@@ -560,10 +607,30 @@ const doc=JSON.parse(raw),bad=()=>{throw Error('Plan treba podatke, jedan ekran,
 if(!doc||Object.keys(doc).sort().join()!=='e,s,t,v'||!Array.isArray(doc.t)||!doc.t.length||doc.t.length>20)bad();
 const {v,e,s:screens,t}=doc;
 const plan=s.CLEA7PublicPlan.expand(JSON.stringify({v,e,s:screens}));
-if(plan.screens.length!==1)bad();
-const items=plan.screens[0].items,flows=new Set(items.filter(i=>i.kind==='button').map(i=>i.runs));
+if(plan.screens.length>4)bad();
+for(const screen of plan.screens){
+ const targets=new Set();
+ screen.items=screen.items.filter(item=>{
+  if(item.kind!=='navigate')return true;
+  if(targets.has(item.opens))return false;
+  targets.add(item.opens);return true;
+ });
+}
+const pages=new Map(plan.screens.map(p=>[p.id,p]));
+if(pages.size!==plan.screens.length)bad();
+// Every screen must be reachable and have a path back. Validate before compilation.
+for(const page of pages.values()){
+ const seen=new Set([page]);
+ for(const curr of seen)for(const item of curr.items)if(item.kind==='navigate'){
+  const target=pages.get(item.opens);
+  if(!target||target===curr)bad();
+  seen.add(target);
+ }
+ if(seen.size!==pages.size||page.items.every(i=>i.kind==='navigate'))bad();
+}
+const items=plan.screens.flatMap(p=>p.items),flows=new Set(items.filter(i=>i.kind==='button').map(i=>i.runs));
 const values=new Map(v),handlers=new Map(e);
-if(!flows.size||!items.some(i=>i.kind==='show')||flows.size!==e.length||handlers.size!==e.length||values.size!==v.length)bad();
+if(items.filter(i=>i.kind==='button').length!==flows.size||!flows.size||!items.some(i=>i.kind==='show')||flows.size!==e.length||handlers.size!==e.length||values.size!==v.length)bad();
 const valid=obj=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.entries(obj).every(([k,val])=>values.has(k)&&typeof val===typeof values.get(k));
 const remaining=new Set(flows);
 const checks=t.map(row=>{
@@ -586,6 +653,8 @@ const response=await ask(cloudPlanPrompt(intent,repair),[],signal);
 if(!response||signal.aborted)return null;
 try{
 const candidate=checkedPlan(response);
+const count=intent.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().match(/\b(\d{1,2}|dva|dvije|tri|cetiri|two|three|four) (?:ekran|screen|stranic)/);
+if(count&&JSON.parse(candidate.reply).screens.length!==Number(({dva:2,dvije:2,tri:3,cetiri:4,two:2,three:3,four:4})[count[1]]||count[1]))throw Error('Screen count');
 candidate.trace=[{phase:'plan',model:candidate.modelProfile,attempt:attempt+1,checks:candidate.checks.length}];
 const author=s.CLEA7AppAuthoring.create({generate:async()=>candidate,attempts:1});
 progress('Pokrećem aplikaciju i provjeravam dugmad…');
@@ -656,5 +725,5 @@ const palette=requestedColors(intent);
 const doc=s.CLEA7Visual?.vectorDocument?.(intent,palette);
 return doc?vectorPlan(JSON.stringify(doc),palette):null;
 }
-s.CLEA7PublicBrain=Object.freeze({imageRequest,lookupRequest,selfInquiry,systemFacts,reviewedText,falseIdentity,vectorIntent,requestedColors,vectorPlan,proposeVector,checkedVector,dialogueHistory,paintStream,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
+s.CLEA7PublicBrain=Object.freeze({checkedCloud,qualityFault,imageRequest,lookupRequest,selfInquiry,systemFacts,reviewedText,falseIdentity,vectorIntent,requestedColors,vectorPlan,proposeVector,checkedVector,dialogueHistory,paintStream,readChat,cloudConversation,prose,formatted,compactIntent,cloudChatAllowed,publicTransport,cloudPlanPrompt,checkedPlan,proposeCompact,memory,chatQuestion,conversationContext,reviewRevision,toolPrompt,generateTools,classify,specialized,catalog});
 })(globalThis);

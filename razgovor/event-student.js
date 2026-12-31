@@ -27,9 +27,22 @@ function classify(term){
 function plan(q,builder){
  // Only complete requests. Raw labels stay in UI fields, never in BIL expressions.
  // A compact list of explicit control deltas, independent of subject matter.
+ // Keep user labels separate from instructions and numeric expressions.
+ const free=q.trim().match(/^(?:molim te |možeš li |mozes li )?(?:napravi|izradi|kreiraj|napraviti|kreirati) (?:mi )?(?:brojač|brojac|aplikaciju za brojanje) (?:za )?([\p{L} -]{1,24}?) (?:s|sa) (.+)$/iu);
+ if(free&&!/\b(?:i|bez|ili|ako|s|sa|ne|nemoj|da|koji|radi|kada|kad|za|na|uz)\b/i.test(free[1])){
+  q='Napravi brojač za '+free[1]+' sa '+free[2];
+ }
  const short=q.trim().match(/^((?:napravi|kreiraj|izradi|build|create|make)\s+(?:mi )?(?:an? )?(?:brojač|brojac|counter|aplikaciju|app|application)(?: za [\p{L} -]{1,28}?)?)\s+(?:s|sa|with)\s+(.{1,160})[.!]?$/iu);
  if(short){
- const actions=short[2].replace(/[.!]$/,'').split(/\s*(?:,|\s+i\s+|\s+and\s+)\s*/iu).map(v=>{
+ const actions=short[2].replace(/^(?:dugmadima|tipkama|gumbima|dugmetom|tipkom|buttons?)\s*:?\s*/iu,'').replace(/[.!]$/,'').split(/\s*(?:,|\s+i\s+|\s+and\s+)\s*/iu).map(v=>{
+ v=v.trim().replace(/^resetom$/iu,'Reset');
+ const op=norm(v).match(/^(?:za )?(dodaj|dodavanje|povecaj|oduzmi|oduzimanje|smanji) (?:za )?(\d{1,5}|jedan|jednu|dva|dvije|tri|cetiri|pet|sest|sedam|osam|devet|deset)(?: ([a-z]+))?$/);
+ if(op){
+  if(op[3]&&(!free||!norm(free[1]).startsWith(op[3].slice(0,-1))||op[3].length<3))return null;
+  const n=Number(op[2])||({jedan:1,jednu:1,dva:2,dvije:2,tri:3,cetiri:4,pet:5,sest:6,sedam:7,osam:8,devet:9,deset:10})[op[2]];
+  if(!n)return null;
+  v=(/^(?:dod|pov)/.test(op[1])?'+':'-')+n;
+ }
  if(/^(reset|poništi|ponisti|nula)$/iu.test(v))return 'Button '+v+' reset 0';
  const m=v.match(/^([+-])\s*(\d{1,5})$/);return m?'Button '+(m[1]==='+'?'Plus':'Minus')+' '+m[2]+' '+(m[1]==='+'?'add':'subtract')+' '+m[2]:null;
  });
