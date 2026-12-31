@@ -738,8 +738,8 @@
     },
     {
       "path": "studio/workbench/index.html",
-      "bytes": 19328,
-      "sha256": "c47dc549ec417885c8721ede7224f1f753ff3a6623be787247b0da17a970181c"
+      "bytes": 19398,
+      "sha256": "2222e5af4b2971ea660a7bb270adc3aeec3a8850889d0c1dce11f8a15fe6c3d4"
     },
     {
       "path": "studio/workbench/intelligence.js",

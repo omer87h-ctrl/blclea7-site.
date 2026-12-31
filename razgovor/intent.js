@@ -119,6 +119,73 @@ function create(text){
  return /^(?:napraviti?|kreirati?|izraditi?|izgraditi?|programirati?|napravis|kreiras|izradis|napravi|kreiraj|dizajnirati|sastaviti?|generisati?|build|make|create)\b/.test(t)&&
  /\b(?:aplikacij\w*|app|application|igric\w*|igru|program|kalkulator\w*|brojac|timer|game|calculator|counter|stoperic\w*|planer|kalendar|dnevnik)\b/.test(t);
 }
+// The encoder supplies a score only. It has no authority to send a message,
+// write to storage, run a tool or turn a retrieved claim into a fact.
+let encoder;
+function loadEncoder(){
+ const model=s.CLEARelevanceWeights;
+ if(!model||model.schema!=='clea.relevance/1'||typeof atob!=='function')return;
+ const {hidden:h,topics:k}=model,idx=new Map(model.features.map((g,i)=>[g,i]));
+ const [a,b,c,d]=model.weights.map(([scale,bytes])=>Float32Array.from(atob(bytes),ch=>(ch.charCodeAt(0)-128)*scale));
+ if(a.length!==idx.size*h||b.length!==h||c.length!==h*k||d.length!==k)return;
+ return word=>{
+  if(!/^[a-z]{4,26}$/.test(word))return;
+  const str='^'+word+'$',ids=new Set();
+  let total=0;
+  for(let i=0;i<str.length;i++)for(let n=3;n<=4&&i+n<=str.length;n++){
+   const id=idx.get(str.slice(i,i+n));
+   if(id!==undefined)ids.add(id);
+   total++;
+  }
+  if(ids.size<4||ids.size<.48*total)return;
+  const z=d.slice();
+  for(let j=0;j<h;j++){
+   let sum=0;
+   for(const id of ids)sum+=a[id*h+j];
+   const hidden=Math.tanh(b[j]+sum/Math.sqrt(ids.size));
+   for(let i=0;i<k;i++)z[i]+=hidden*c[j*k+i];
+  }
+  let best=-1,score=0,second=0;
+  for(let i=0;i<k;i++){
+   if(z[i]>score){second=score;score=z[i];best=i;}
+   else second=Math.max(second,z[i]);
+  }
+  if(score>.45&&score-second>.22)return [best,Math.min(1,score)];
+ };
+}
+function sameTopic(question,docs){
+ if(!s.CLEARelevanceWeights||!docs.length)return;
+ try{
+  encoder??=loadEncoder();
+  if(!encoder)return;
+  // Scratch state lasts one query. Discard ambiguous topics instead of
+  // silently choosing an unrelated older conversation.
+  const cache=new Map();
+  function encode(words){
+   const v=new Map();
+   for(const word of words){
+    if(!cache.has(word)){
+     if(cache.size>=300)break;
+     cache.set(word,encoder(word));
+    }
+    const out=cache.get(word);
+    if(out)v.set(out[0],Math.max(v.get(out[0])||0,out[1]));
+   }
+   return v;
+  }
+  const focus=encode(question);
+  if(!focus.size)return;
+  let high=0,next=0,best;
+  for(const doc of docs.slice(-18).reverse()){
+   const terms=encode(doc.user);
+   let value=0;
+   for(const [key,conf] of focus)value+=conf*(terms.get(key)||0);
+   if(value>high){next=high;high=value;best=doc.pair;}
+   else next=Math.max(next,value);
+  }
+  if(high>.34&&high-next>.14)return best;
+ }catch{return;}
+}
 // Rank full turns within the existing three-pair privacy limit. Preserve replies
 // as assistant content. Never elevate generated text to instructions.
 function relevant(question,topics,sensitive){
@@ -156,7 +223,12 @@ function relevant(question,topics,sensitive){
   }
   if(score&&score>=high){best=d.pair;high=score;}
  }
- return best;
+ if(best||!docs.length)return best;
+ // The newest topic is already retained. Let it compete for the same
+ // concept, without displacing a second turn when it wins or ties.
+ const last=topics.at(-1);
+ const hit=sameTopic(q,docs.concat({pair:last,user:terms(last[0].content)}));
+ if(hit!==last)return hit;
 }
 // A short correction is an update to the user's own premises. Recompute
 // instead of copying an obsolete answer into the next generation.
