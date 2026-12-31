@@ -77,7 +77,7 @@ function facts(skill,h,en){
  const studio=s.CLEA7AppAuthoring?.operate;
  if(skill==='web'){
   if(h?.webSearch)return choose('Mogu provjeriti javne izvore. Šta želiš da potražim?','I can check public sources. What should I look up?');
-  if(s.CLEAResearch?.offer)return choose('Za pretragu Wikipedije ili GitHuba napiši „Potraži“ i pojam. Prije slanja možeš ga izmijeniti.','Type “Search” and a topic to review a Wikipedia or GitHub query.');
+  if(s.CLEAResearch?.offer)return choose('Za pretragu Wikipedije, GitHuba, Crossrefa ili registra npm napiši „Potraži“ i pojam. Prije slanja možeš ga izmijeniti.','Type “Search” and a topic to review a Wikipedia, GitHub, Crossref or npm query.');
   return choose('Trenutno nemam potvrđenu vezu za pretragu.','Search is currently unconfirmed.');
  }
  if(skill==='draw'&&s.CLEA7Visual?.renderLayers){
@@ -126,7 +126,11 @@ function loadEncoder(){
  const model=s.CLEARelevanceWeights;
  if(!model||model.schema!=='clea.relevance/1'||typeof atob!=='function')return;
  const {hidden:h,topics:k}=model,idx=new Map(model.features.map((g,i)=>[g,i]));
- const [a,b,c,d]=model.weights.map(([scale,bytes])=>Float32Array.from(atob(bytes),ch=>(ch.charCodeAt(0)-128)*scale));
+ const [a,b,c,d]=model.weights.map(([scale,bytes])=>{
+  const raw=atob(bytes),floats=new Float32Array(raw.length);
+  for(let i=0;i<raw.length;i++)floats[i]=(raw.charCodeAt(i)-128)*scale;
+  return floats;
+ });
  if(a.length!==idx.size*h||b.length!==h||c.length!==h*k||d.length!==k)return;
  return word=>{
   if(!/^[a-z]{4,26}$/.test(word))return;
@@ -188,7 +192,7 @@ function sameTopic(question,docs){
 }
 // Rank full turns within the existing three-pair privacy limit. Preserve replies
 // as assistant content. Never elevate generated text to instructions.
-function relevant(question,topics,sensitive){
+function relevant(question,topics,sensitive,selection={}){
  const terms=t=>new Set((norm(t).match(/[a-z0-9]{3,}/g)||[]).filter(w=>!(/^(?:sta|kako|zasto|koji|koja|koje|koliko|onda|ono|ona|sada|jos|molim|moze|mozes|reci|objasni|sam|smo|nas|vam|nam|ima|kod|njih|prije|bilo|ime|what|which|where|about|the|you|can|and|for|from)$/.test(w))));
  const q=terms(question);
  if(!q.size)return;
@@ -228,7 +232,14 @@ function relevant(question,topics,sensitive){
  // concept, without displacing a second turn when it wins or ties.
  const last=topics.at(-1);
  const hit=sameTopic(q,docs.concat({pair:last,user:terms(last[0].content)}));
- if(hit!==last)return hit;
+ if(!hit||hit===last)return;
+ // A strong return to a distant topic can make the last question noise.
+ // Keep both for comparisons, follow-ups and any shared salient word.
+ const tail=terms(last.map(m=>m.content).join(' '));
+ const linked=/\b(?:uporedi\w*|usporedi\w*|poredi\w*|oba|obje|oboje|povezi|prethodn\w*|posljednj\w*|zadnj\w*|nastavi|umjesto|njih|compare|both|previous|combine|instead)\b/.test(norm(question));
+ selection.focused=topics.indexOf(hit)<topics.length-2&&!linked&&
+  ![...q].some(w=>w.length>=4&&tail.has(w));
+ return hit;
 }
 // A short correction is an update to the user's own premises. Recompute
 // instead of copying an obsolete answer into the next generation.
@@ -395,5 +406,20 @@ function offer(body,input,value,consent,history){
  body.append(document.createElement('br'),action);
  action.scrollIntoView({block:'nearest'});
 }
-s.CLEAIntent=Object.freeze({social,hostQuestion,correctionOf,checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
+// If a user asks which equipment to choose, a general model must not
+// invent a precise rating based on incomplete or unrelated measurements.
+// This is a conservative check for unsupported ratings, not a fact checker.
+function recommendation(q){
+ const t=norm(q);
+ return /\b(?:preporuc\w*|preporuk\w*|odabrati|izabrati|kupiti|recommend\w*)\b/.test(t)&&
+  !/\b(?:primjer|izracun\w*|procijen\w*|procjen\w*|pretpostav\w*|recept\w*|example|calculate|estimate|assume)\b/.test(t);
+}
+function unsupportedRating(q,history,answer){
+ if(!recommendation(q))return false;
+ const ratings=text=>Array.from(norm(text).matchAll(/\b\d+(?:[.,]\d+)?\s*(?:kg|kn|kw|kva|ma|ah|mah|bar|psi|mpa|v|w|nm)\b/g),
+  m=>m[0].replace(/\s+/g,'').replace(',','.'));
+ const given=new Set(ratings([q,...history.filter(m=>m.role==='user').map(m=>m.content)].join('\n')));
+ return ratings(answer).some(x=>!given.has(x));
+}
+s.CLEAIntent=Object.freeze({recommendation,unsupportedRating,social,hostQuestion,correctionOf,checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
 })(globalThis);
