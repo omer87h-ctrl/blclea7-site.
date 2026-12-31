@@ -77,7 +77,7 @@ function facts(skill,h,en){
  const studio=s.CLEA7AppAuthoring?.operate;
  if(skill==='web'){
   if(h?.webSearch)return choose('Mogu provjeriti javne izvore. Šta želiš da potražim?','I can check public sources. What should I look up?');
-  if(s.CLEAResearch?.offer)return choose('Za pretragu Wikipedije ili GitHuba napiši „Potraži“ i pojam. Prije slanja možeš ga izmijeniti.','Type “Search” and a topic to review a Wikipedia or GitHub query.');
+  if(s.CLEAResearch?.offer)return choose('Za pretragu Wikipedije, GitHuba, Crossrefa ili registra npm napiši „Potraži“ i pojam. Prije slanja možeš ga izmijeniti.','Type “Search” and a topic to review a Wikipedia, GitHub, Crossref or npm query.');
   return choose('Trenutno nemam potvrđenu vezu za pretragu.','Search is currently unconfirmed.');
  }
  if(skill==='draw'&&s.CLEA7Visual?.renderLayers){
@@ -119,9 +119,80 @@ function create(text){
  return /^(?:napraviti?|kreirati?|izraditi?|izgraditi?|programirati?|napravis|kreiras|izradis|napravi|kreiraj|dizajnirati|sastaviti?|generisati?|build|make|create)\b/.test(t)&&
  /\b(?:aplikacij\w*|app|application|igric\w*|igru|program|kalkulator\w*|brojac|timer|game|calculator|counter|stoperic\w*|planer|kalendar|dnevnik)\b/.test(t);
 }
+// The encoder supplies a score only. It has no authority to send a message,
+// write to storage, run a tool or turn a retrieved claim into a fact.
+let encoder;
+function loadEncoder(){
+ const model=s.CLEARelevanceWeights;
+ if(!model||model.schema!=='clea.relevance/1'||typeof atob!=='function')return;
+ const {hidden:h,topics:k}=model,idx=new Map(model.features.map((g,i)=>[g,i]));
+ const [a,b,c,d]=model.weights.map(([scale,bytes])=>{
+  const raw=atob(bytes),floats=new Float32Array(raw.length);
+  for(let i=0;i<raw.length;i++)floats[i]=(raw.charCodeAt(i)-128)*scale;
+  return floats;
+ });
+ if(a.length!==idx.size*h||b.length!==h||c.length!==h*k||d.length!==k)return;
+ return word=>{
+  if(!/^[a-z]{4,26}$/.test(word))return;
+  const str='^'+word+'$',ids=new Set();
+  let total=0;
+  for(let i=0;i<str.length;i++)for(let n=3;n<=4&&i+n<=str.length;n++){
+   const id=idx.get(str.slice(i,i+n));
+   if(id!==undefined)ids.add(id);
+   total++;
+  }
+  if(ids.size<4||ids.size<.48*total)return;
+  const z=d.slice();
+  for(let j=0;j<h;j++){
+   let sum=0;
+   for(const id of ids)sum+=a[id*h+j];
+   const hidden=Math.tanh(b[j]+sum/Math.sqrt(ids.size));
+   for(let i=0;i<k;i++)z[i]+=hidden*c[j*k+i];
+  }
+  let best=-1,score=0,second=0;
+  for(let i=0;i<k;i++){
+   if(z[i]>score){second=score;score=z[i];best=i;}
+   else second=Math.max(second,z[i]);
+  }
+  if(score>.45&&score-second>.22)return [best,Math.min(1,score)];
+ };
+}
+function sameTopic(question,docs){
+ if(!s.CLEARelevanceWeights||!docs.length)return;
+ try{
+  encoder??=loadEncoder();
+  if(!encoder)return;
+  // Scratch state lasts one query. Discard ambiguous topics instead of
+  // silently choosing an unrelated older conversation.
+  const cache=new Map();
+  function encode(words){
+   const v=new Map();
+   for(const word of words){
+    if(!cache.has(word)){
+     if(cache.size>=300)break;
+     cache.set(word,encoder(word));
+    }
+    const out=cache.get(word);
+    if(out)v.set(out[0],Math.max(v.get(out[0])||0,out[1]));
+   }
+   return v;
+  }
+  const focus=encode(question);
+  if(!focus.size)return;
+  let high=0,next=0,best;
+  for(const doc of docs.slice(-18).reverse()){
+   const terms=encode(doc.user);
+   let value=0;
+   for(const [key,conf] of focus)value+=conf*(terms.get(key)||0);
+   if(value>high){next=high;high=value;best=doc.pair;}
+   else next=Math.max(next,value);
+  }
+  if(high>.34&&high-next>.14)return best;
+ }catch{return;}
+}
 // Rank full turns within the existing three-pair privacy limit. Preserve replies
 // as assistant content. Never elevate generated text to instructions.
-function relevant(question,topics,sensitive){
+function relevant(question,topics,sensitive,selection={}){
  const terms=t=>new Set((norm(t).match(/[a-z0-9]{3,}/g)||[]).filter(w=>!(/^(?:sta|kako|zasto|koji|koja|koje|koliko|onda|ono|ona|sada|jos|molim|moze|mozes|reci|objasni|sam|smo|nas|vam|nam|ima|kod|njih|prije|bilo|ime|what|which|where|about|the|you|can|and|for|from)$/.test(w))));
  const q=terms(question);
  if(!q.size)return;
@@ -156,7 +227,19 @@ function relevant(question,topics,sensitive){
   }
   if(score&&score>=high){best=d.pair;high=score;}
  }
- return best;
+ if(best||!docs.length)return best;
+ // The newest topic is already retained. Let it compete for the same
+ // concept, without displacing a second turn when it wins or ties.
+ const last=topics.at(-1);
+ const hit=sameTopic(q,docs.concat({pair:last,user:terms(last[0].content)}));
+ if(!hit||hit===last)return;
+ // A strong return to a distant topic can make the last question noise.
+ // Keep both for comparisons, follow-ups and any shared salient word.
+ const tail=terms(last.map(m=>m.content).join(' '));
+ const linked=/\b(?:uporedi\w*|usporedi\w*|poredi\w*|oba|obje|oboje|povezi|prethodn\w*|posljednj\w*|zadnj\w*|nastavi|umjesto|njih|compare|both|previous|combine|instead)\b/.test(norm(question));
+ selection.focused=topics.indexOf(hit)<topics.length-2&&!linked&&
+  ![...q].some(w=>w.length>=4&&tail.has(w));
+ return hit;
 }
 // A short correction is an update to the user's own premises. Recompute
 // instead of copying an obsolete answer into the next generation.
@@ -323,5 +406,20 @@ function offer(body,input,value,consent,history){
  body.append(document.createElement('br'),action);
  action.scrollIntoView({block:'nearest'});
 }
-s.CLEAIntent=Object.freeze({social,hostQuestion,correctionOf,checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
+// If a user asks which equipment to choose, a general model must not
+// invent a precise rating based on incomplete or unrelated measurements.
+// This is a conservative check for unsupported ratings, not a fact checker.
+function recommendation(q){
+ const t=norm(q);
+ return /\b(?:preporuc\w*|preporuk\w*|odabrati|izabrati|kupiti|recommend\w*)\b/.test(t)&&
+  !/\b(?:primjer|izracun\w*|procijen\w*|procjen\w*|pretpostav\w*|recept\w*|example|calculate|estimate|assume)\b/.test(t);
+}
+function unsupportedRating(q,history,answer){
+ if(!recommendation(q))return false;
+ const ratings=text=>Array.from(norm(text).matchAll(/\b\d+(?:[.,]\d+)?\s*(?:kg|kn|kw|kva|ma|ah|mah|bar|psi|mpa|v|w|nm)\b/g),
+  m=>m[0].replace(/\s+/g,'').replace(',','.'));
+ const given=new Set(ratings([q,...history.filter(m=>m.role==='user').map(m=>m.content)].join('\n')));
+ return ratings(answer).some(x=>!given.has(x));
+}
+s.CLEAIntent=Object.freeze({recommendation,unsupportedRating,social,hostQuestion,correctionOf,checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
 })(globalThis);
