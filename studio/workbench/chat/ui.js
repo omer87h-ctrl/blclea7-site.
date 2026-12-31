@@ -890,18 +890,26 @@ feedback.textContent='';elC('ready').textContent='Na uređaju';return;
 }
 }
 if(localOnly)throw Error('Lokalni model nije vratio odgovor. Poruka je sačuvana.');
+const viaCloud=async()=>{
+if(controller.signal.aborted||interrupting)return true;
 if(!webSearch&&(!locale||locale==='bs')&&hybridEligible(question)){
 showPhase('CLEA obrađuje zahtjev…');
 const payload=CLEA7PublicBrain.cloudConversation(question,betaMemory.all(),hybridConsent.checked);
 let prompt=payload&&(adapt&&payload.question===question?style.apply(question):payload.question);
 const candidate=payload&&await CLEA7PublicBrain.checkedCloud(question,betaMemory.all(),{...payload,question:prompt},
  data=>hybridAnswer(data.question,data.history,controller.signal),bs);
-if(controller.signal.aborted||interrupting)return;
-if(candidate?.reply&&!CLEA7PublicBrain.reviewRevision(question,betaMemory.all(),candidate.reply)){body.dataset.engine=candidate.source;body.dataset.model=candidate.model||'';body.parentElement.dataset.mode='hybrid';reply=candidate.reply;update(()=>decorateReply(body,reply));offerLength(body,sample);betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='CLEA je završila odgovor. Provjeri važne tvrdnje.';elC('ready').textContent='Odgovor završen';return;}
+if(controller.signal.aborted||interrupting)return true;
+if(candidate?.reply&&!CLEA7PublicBrain.reviewRevision(question,betaMemory.all(),candidate.reply)){body.dataset.engine=candidate.source;body.dataset.model=candidate.model||'';body.parentElement.dataset.mode='hybrid';reply=candidate.reply;
+await globalThis.CLEAIntent?.reveal?.(body,reply,log,controller.signal);
+if(controller.signal.aborted||interrupting||!body.isConnected)return true;
+update(()=>decorateReply(body,reply));offerLength(body,sample);betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='CLEA je završila odgovor. Provjeri važne tvrdnje.';elC('ready').textContent='Odgovor završen';return true;}
 }
+return false;
+};
 let h;
-try{h=await betaHealth(!betaState.ready&&!hybridEligible(question));}
+try{h=await betaHealth(!betaState.ready&&(!hybridEligible(question)||Date.now()<cloudWindow.until));}
 catch(error){
+if(await viaCloud())return;
 if(hybridConsent.checked&&Date.now()<cloudWindow.quota&&!webSearch&&hybridEligible(question))
 throw Error(cloudWindow.message());
 const cloud=await hybridHealth().catch(()=>null);
@@ -918,7 +926,7 @@ location=await new Promise(resolve=>{navigator.geolocation.getCurrentPosition(po
 if(controller.signal.aborted)return;
 }
 showPhase('Pripremam odgovor…');
-const result=await CLEA7PublicBrain.readChat(publicBetaEndpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},body:JSON.stringify({question:modelQuestion,history,...(locale?{locale}:{}),...(webSearch?{webSearch:true}:{}),...(location?{location}:{})}),credentials:'omit',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300000)])},{
+let result;try{result=await CLEA7PublicBrain.readChat(publicBetaEndpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},body:JSON.stringify({question:modelQuestion,history,...(locale?{locale}:{}),...(webSearch?{webSearch:true}:{}),...(location?{location}:{})}),credentials:'omit',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300000)])},{
 streaming:h.streaming,
 onReconnect(){stream.reset();reply='';sources=[];showPhase('Obnavljam vezu…');},
 onFrame(event,current,refs){
@@ -928,9 +936,17 @@ if(event.type==='sources')globalThis.CLEA7Sources?.render(body.parentElement,ref
 if(event.type==='delta')stream.write(current);
 }
 });
-stream.close();reply=review(result.reply);
+ }catch(error){
+if(!reply&&!location&&(error.code==='CLEA_DISCONNECTED'||error.name==='TimeoutError'||error instanceof TypeError)){
+betaState.ready=false;
+if(await viaCloud())return;
+}
+throw error;
+}
+stream.close();const painted=!!reply;reply=review(result.reply);
 if(!webSearch&&CLEA7PublicBrain.qualityFault(question,betaMemory.all(),reply)){reply='';throw new TypeError('Unverified answer');}
 if(!reply)throw new TypeError('Unverified identity');
+if(!painted)await globalThis.CLEAIntent?.reveal?.(body,reply,log,controller.signal);
 sources=result.sources;body.dataset.engine=result.source;
 if(result.source==='CLEA opis mogućnosti')body.previousElementSibling.textContent='CLEA · opis mogućnosti';
 if(controller.signal.aborted||interrupting)return;body.parentElement.dataset.mode=body.dataset.engine?.startsWith("CLEA")?"tool":"hp";update(()=>{decorateReply(body,reply);globalThis.CLEA7Sources?.render(body.parentElement,sources);});offerLength(body,sample);betaMemory.add(question,reply,persistence.checked);spokenReply=reply;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='';elC('ready').textContent=betaCapabilityLabel(h);
@@ -1086,14 +1102,21 @@ const turns=Array.from(log.querySelectorAll('.chat-message.user>div'),el=>({role
 const epoch=contextEpoch;
 publicRouting=true;
 let answer;
-try{answer=await CLEA7SynthesisStudent.context(studioQuestion,turns).catch(()=>null);}
+try{answer=globalThis.CLEAIntent?.smallTalk?.(studioQuestion,betaMemory.all())||await CLEA7SynthesisStudent.context(studioQuestion,turns).catch(()=>null);}
 finally{publicRouting=false;}
 if(epoch!==contextEpoch||studioQuestion!==input.value.trim())return;
 if(answer){
 message('Ti',studioQuestion);input.value='';
 const body=message('CLEA AI',answer.text);
+if(answer.kind==='social-language'){
+publicRouting=true;
+try{await CLEAIntent.reveal(body,answer.text,log);}
+finally{publicRouting=false;}
+if(!body.isConnected||epoch!==contextEpoch)return;
+}
 body.parentElement.dataset.mode=answer.modelFingerprint?'neural':'interface';if(answer.modelFingerprint)body.dataset.fingerprint=answer.modelFingerprint;
-if(answer.kind==='bil-quantity')betaMemory.add(studioQuestion,answer.text,persistence.checked);
+if(answer.kind==='social-language')body.dataset.engine='CLEA · uređaj';
+if(answer.kind==='bil-quantity'||answer.kind==='social-language')betaMemory.add(studioQuestion,answer.text,persistence.checked);
 body.dataset.contextSpan=answer.kind;if(answer.sources)globalThis.CLEA7Sources?.render(body.parentElement,answer.sources);spokenReply=answer.text;readReply.disabled=false;
 feedback.textContent=status.textContent='';input.focus();return;
 }

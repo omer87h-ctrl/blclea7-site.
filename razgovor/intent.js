@@ -25,6 +25,111 @@ function social(text){
  const q=text.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d').replace(/[,.?!…]+/g,' ').replace(/\s+/g,' ').trim();
  return /^(?:(?:hej|ej|e|alo|pozdrav|cao|zdravo|clea|bolan|ba) )*(?:(?:gdje|dje|de|gdi) ?si(?: ti)?|sta (?:ima|se radi|ima novo|ima novog)|kako (?:si|ide)|jesi (?:li )?tu|jesil tu|hej|alo|cao|zdravo|pozdrav)(?: (?:ba|bolan|jarane|clea|kod tebe|danas))*$/.test(q);
 }
+// Constrain this tiny language head to short standalone conversational acts.
+// Never handle a substantive request, a command or a quoted greeting here.
+function smallAct(text,rows=[]){
+ if(typeof text!=='string'||text.length>80)return;
+ const q=norm(text).replace(/[,.?!…]+/g,' ').trim().replace(/\s+/g,' ');
+ if(!q)return;
+ if(/^(?:hvala(?: ti| puno| lijepo| mnogo)*|fala(?: ti)?|zahvaljujem)$/.test(q))return 'thanks';
+ if(/^(?:dovidenja|do videnja|vidimo se|cujemo se|pozdrav do sutra|idem sad)$/.test(q))return 'bye';
+ if(rows.length&&/\b(?:kako si|kako ti|sta ima|a ti|kod tebe|kako je|kako ide)\b/.test(norm(rows.at(-1).content))){
+  if(/^(?:bas |jako |ma )?(?:dobro sam|odlicno|super sam|super|dobro ide|odlicno sam)(?: hvala)?$/.test(q))return 'good';
+  if(/^(?:bas |jako |ma )?(?:lose sam|nisam dobro|tesko mi je|nije mi dan|ne ide mi|nikako|onako)$/.test(q))return 'rough';
+ }
+ if(/^(?:ej|hej|alo+|e|zdravo|cao|pozdrav|djes|de si|dje si|gdje si|clea)(?: (?:ba|bolan|jarane|clea|hej|alo+|ej|sta|sta ba))*$/.test(q))
+  return /^(?:dje|de|gdje|djes|alo)/.test(q)?'here':'hello';
+ if(!social(text))return;
+ if(/\bsta\b/.test(q))return 'news';
+ if(/\bkako\b/.test(q))return 'how';
+ if(/\b(?:gdje|dje|gdi|de|jesi|jesil|tu|si)\b/.test(q))return 'here';
+ return 'hello';
+}
+let head;
+function smallTalk(text,rows=[]){
+ const model=s.CLEASocialWeights,act=smallAct(text,rows);
+ if(!act||model?.schema!=='clea.social-language/1'||typeof atob!=='function')return;
+ const pref=rows.findLast?.(r=>r.role==='user'&&/^(?:na |in )?(?:engleskom|english|bosanskom|bosnian)[.!? ]*$/i.test(r.content));
+ if(pref&&/engles|english/i.test(pref.content))return;
+ try{
+  const {hidden:h,acts,vocab,mask}=model,k=acts.length,n=vocab.length,index=acts.indexOf(act);
+  if(index<0)return;
+  if(head?.model!==model){
+   const weights=model.weights.map(([scale,bytes])=>{
+    const raw=atob(bytes),f=new Float32Array(raw.length);
+    for(let i=0;i<f.length;i++)f[i]=((raw.charCodeAt(i)<<24)>>24)*scale;
+    return f;
+   });
+   if(weights.some((a,i)=>a.length!==[(k+2*n)*h,h,h*n,n][i]))return;
+   head={model,weights};
+  }
+  const [x,bias,w,out]=head.weights;
+  const recent=new Set(rows.slice(-8).filter(m=>m.role==='assistant').flatMap(m=>m.content.split(/(?<=[.!?])\s+/)));
+  let best,top=-Infinity;
+  for(let sample=0;sample<8;sample++){
+   let a=1,b=1,count=0,score=0;
+   const pieces=[];
+   for(let i=0;i<32;i++){
+    const valid=mask[(index*n+a)*n+b];
+    if(!valid?.length)break;
+    const logits=valid.map(id=>{
+     let z=out[id];
+     for(let j=0;j<h;j++){
+      const hidden=Math.tanh(bias[j]+x[index*h+j]+x[(k+a)*h+j]+x[(k+n+b)*h+j]);
+      z+=hidden*w[j*n+id];
+     }
+     return z;
+    });
+    const mass=logits.map(z=>Math.exp(z-Math.max(...logits)));
+    const total=mass.reduce((p,c)=>p+c,0);
+    let pick=Math.random()*total;
+    const choice=mass.findIndex(v=>(pick-=v)<=0),id=valid[choice];
+    if(id===0){
+     if(count!==2)break;
+     const reply=pieces.join(' ').replace(/ ([,.!?])/g,'$1');
+     const parts=reply.split(/(?<=[.!?])\s+/);
+     if(parts.length!==2||parts[0]===parts[1])break;
+     score=score/pieces.length-(rows.at(-1)?.content===reply?10:0)-parts.filter(t=>recent.has(t)).length*2;
+     if(score>top){best=reply;top=score;}
+     break;
+    }
+    if(id==null||id===1)break;
+    score+=Math.log(mass[choice]/total);
+    const token=vocab[id];pieces.push(token);
+    if(/^[.!?]$/.test(token)){a=0;b=++count===1?1:0;}
+    else{a=b;b=id;}
+   }
+  }
+  if(best)return {text:best,kind:'social-language',modelFingerprint:model.sha256};
+ }catch{return;}
+}
+// Only animate already validated, unstreamed text. Never replay live deltas.
+async function reveal(body,text,log,signal){
+ if(!body.isConnected||signal?.aborted)return;
+ const words=text.match(/\S+\s*|\s+/gu)||[];
+ const reduced=s.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+ if(reduced||document.hidden||words.length<2){body.textContent=text;return;}
+ const busy=body.getAttribute('aria-busy');
+ body.setAttribute('aria-busy','true');
+ body.textContent='Razmišljam…';
+ const start=performance.now(), duration=Math.min(1800,words.length*74);
+ let visible=0;
+ try{
+  while(visible<words.length&&body.isConnected&&!signal?.aborted){
+   await new Promise(resolve=>setTimeout(resolve,38));
+   if(!body.isConnected||signal?.aborted)return;
+   const elapsed=performance.now()-start-125;
+   const next=document.hidden?words.length:Math.min(words.length,Math.ceil(words.length*elapsed/duration));
+   if(next<=visible)continue;
+   const follow=log.scrollHeight-log.scrollTop-log.clientHeight<68;
+   if(!visible)body.replaceChildren();
+   body.append(words.slice(visible,next).join(''));visible=next;
+   if(follow)log.scrollTop=log.scrollHeight;
+  }
+ }finally{
+  if(busy===null)body.removeAttribute('aria-busy');else body.setAttribute('aria-busy',busy);
+ }
+}
 function hostQuestion(text){
  const q=clean(norm(text));
  return /^(?:(?:na |u )?(?:cijim|koji[m]?) (?:serverima|serveru|posluziteljima|oblaku)(?: ti)? (?:radis|se izvrsavas|si|koristis)|gdje (?:se izvrsavas|si hostovan[ao]?|su (?:ti |tvoji )?serveri)|(?:da li |jel )?radis (?:li )?na (?:serverima |infrastrukturi )?openai(?:[ -]?(?:ja|a|jevim))?(?: serverima)?|(?:where are you hosted|whose servers do you run on))$/.test(q);
@@ -421,5 +526,5 @@ function unsupportedRating(q,history,answer){
  const given=new Set(ratings([q,...history.filter(m=>m.role==='user').map(m=>m.content)].join('\n')));
  return ratings(answer).some(x=>!given.has(x));
 }
-s.CLEAIntent=Object.freeze({recommendation,unsupportedRating,social,hostQuestion,correctionOf,checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
+s.CLEAIntent=Object.freeze({reveal,smallTalk,recommendation,unsupportedRating,social,hostQuestion,correctionOf,checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
 })(globalThis);

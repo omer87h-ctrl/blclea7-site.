@@ -27,3 +27,7 @@ body>[data-sense-touch-launch]{display:none}
 :is(#chat-log,#home-chat-log) :is(th,td){padding:.5em .7em;border:1px solid #38555c;min-width:6em;text-align:left;vertical-align:top}
 :is(#chat-log,#home-chat-log) th{color:#9af0d4;background:#132f37}
 :is(#chat-log,#home-chat-log) :is(ol,ul){margin:.35em 0;padding-inline-start:1.45em}
+
+.home-recovery{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.home-recovery button{min-height:44px;padding:6px 12px;color:var(--mint);background:var(--bg);border:1px solid var(--line);border-radius:12px;cursor:pointer}
+#home-question{min-width:0}
