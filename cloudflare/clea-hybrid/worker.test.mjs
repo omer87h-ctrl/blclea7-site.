@@ -362,3 +362,16 @@ test('explicit conversions, ordinary prose and translation are not technical pro
   assert.equal(inspectReply({...data,question},'Rezultat je 48 W.'),'Rezultat je 48 W.');
  }
 });
+test('a complete standalone question can survive an ungrounded claim without a second provider call',async()=>{
+ const prompt={...data,question:'Moj uređaj Ima-706 koristi 48 V. Koji priključak preporučuješ?'};
+ const question='Kolika je struja pri punom opterećenju?';
+ const intro='Naziv uređaja: Ima‑706.';
+ const f=fixture({responses:[done(intro+' Preporučujem tip X-22. '+question)]});
+ const response=await worker.fetch(request(prompt),f.env);
+ assert.equal((await response.json()).reply,intro+' '+question);
+ assert.equal(f.calls.length,1);
+ assert.equal(inspectReply(prompt,'Model Z-33. Koji napon od 77 V želite?'),null);
+ assert.equal(inspectReply(prompt,'Preporuka 77 V. '+question+' https://example.org/'),null);
+ assert.equal(inspectReply(prompt,'Naziv uređaja: Nešto-123. Predlažem 78 V. '+question),question);
+ assert.equal(inspectReply(prompt,'Odgovara IP88. Kako povezati'),null);
+});

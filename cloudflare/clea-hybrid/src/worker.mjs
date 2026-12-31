@@ -182,12 +182,28 @@ function sizing(data){
     /prevedi|citiraj|primjer|izračun|izracun|procijen|procjen|translate|quote|calculate|estimate|example/i.test(ask))return;
  const facts=data.history.filter(m=>m.role==='user').map(m=>m.content).concat(ask).join('\n');
  if(!ratings(facts).size&&!/(?:\b\d+(?:[.,]\d+)?\s*(?:m|cm|mm|kg|l)\b|\b(?:metara|metra|kilograma|litara|centimetara|volti|vati)\b)/i.test(facts))return;
- return {codes:identifiers(facts),values:ratings(facts)};
+ return {codes:identifiers(facts),values:ratings(facts),tokens:new Set(technicalText(facts).split(/[\s:,.]+/))};
 }
 function unsupported(spec,text){
  for(const v of ratings(text))if(!spec.values.has(v))return true;
  for(const v of identifiers(text))if(!spec.codes.has(v))return true;
  return false;
+}
+// Keep only a complete, standalone clarifying question from a completed
+// generation. Never try to salvage truncated model output or tool JSON.
+function clarification(text,spec){
+ if(!text||hostClaim(text)||/[<>@{}\x60]|https?:/i.test(text))return null;
+ const sentences=text.trim().split(/(?<=[.!?])\s+|\n+/u);
+ const question=sentences.find(s=>s.length>=14&&s.length<300&&
+  /^(?:kakv|ko[jl]|gdje |na ko|u ko|s koj|može[šmt]|da li |imate li |what |which |where |how |could you )/iu.test(s)&&
+  s.endsWith('?')&&!unsupported(spec,s)&&!/\b(?:ili ovo|ovaj|takv|ovog|ova dva|above|these|those)\b/i.test(s));
+ if(!question)return null;
+ // Keep a requested identifying detail only if the identifier occurs
+ // verbatim in the user's evidence. No guessed product labels or numbers.
+ const first=sentences[0];
+ const identity=/^(?:naziv |ime |zove se |name |the name )/i.test(first)&&first.length<100&&first.endsWith('.')&&
+  !unsupported(spec,first)&&technicalText(first).split(/[\s:,.]+/).some(word=>word.length>3&&/\d/.test(word)&&spec.tokens.has(word));
+ return identity?first+' '+question:question;
 }
 export function inspectReply(data,text,reject=()=>{}){
  if(!text)return null;
@@ -211,7 +227,11 @@ export function inspectReply(data,text,reject=()=>{}){
   }
  }
  const spec=sizing(data);
- if(spec&&unsupported(spec,text)){reject('unsupported_spec');return null;}
+ if(spec&&unsupported(spec,text)){
+  const safe=clarification(text,spec);
+  if(!safe){reject('unsupported_spec');return null;}
+  text=safe;
+ }
  if(hostClaim(text)&&! /\b(?:prevedi|translate|quote|citiraj)\b/i.test(data.question))return null;
  if(social(data.question)&&/(?:serverima|fizi[cč]k[auoe] lokacij|kao (?:virtualni|jezi[cč]ki|ai)|kako (?:vam |ti )?mogu (?:da )?pomo[cć]i)/i.test(text))return null;
  if(/\b(?:prevedi|translate|quote|citiraj|ponovi|repeat|latex|transcribe)\b/i.test(data.question)||text.includes('`'))return text;
@@ -421,7 +441,7 @@ async function handleRequest(request,env){
   const system=greeting?'Ti si CLEA AI u BL CLEA 7. Ovo je neformalan pozdrav. Uzvrati prisno na bosanskom u jednoj kratkoj rečenici. Ne ponavljaj prethodni pozdrav. Preskoči predstavljanje, lokaciju i ponudu usluga.':instructions(kind);
   const history=data.history.map(row=>row.role==='assistant'&&hostClaim(row.content)?{role:'assistant',content:'[unverified]'}:row);
   const measured=kind==='chat'&&sizing(data);
-  const advice=measured?' For equipment selection, use only measurements given by the user. Do not invent specifications, classes, standards, types or ratings. If a choice depends on missing facts, ask one direct question for the deciding factors before recommending a specific product. Keep it short, using plain words.':'';
+  const advice=measured?' For equipment selection, use only measurements given by the user. Do not invent specifications, classes, standards, types or ratings. When deciding facts are missing, only restate the requested user-supplied detail and ask one short, direct question. Do not suggest a product yet. Use plain words in at most two sentences.':'';
   const messages=[{role:'system',content:system+advice},...history,{role:'user',content}];
   try{
    const quota=env.QUOTA.get(env.QUOTA.idFromName('clea-hybrid-global-v1'));
@@ -478,7 +498,7 @@ async function handleRequest(request,env){
     }catch{failures.push('provider');}
    }
    // Only fixed categories, no model text, prompts, service errors or stack traces.
-   const failure=kind==='drawing'?{fallback:true,failures,limited:budgetDenied}:{fallback:true};
+   const failure=kind==='drawing'||measured?{fallback:true,failures,limited:budgetDenied}:{fallback:true};
    const response=reply(failure,budgetDenied&&!attempted?429:503);
    if(response.status===429&&Number.isFinite(retryAfter))response.headers.set('Retry-After',String(retryAfter));
    return response;
