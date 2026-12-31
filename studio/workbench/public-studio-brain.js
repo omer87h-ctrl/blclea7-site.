@@ -61,7 +61,7 @@ const u=rows[i],a=rows[i+1];
 if(u.role==='user'&&a.role==='assistant'&&u.content.trim()&&a.content.trim())turns.push([u,!sensitive.test(a.content)&&falseIdentity(a.content)?{role:'assistant',content:'[unverified]'}:a]);
 }
 const chosen=new Set(turns.slice(-1));
-const topics=turns.filter(([u])=>!adjustment(u.content));
+const topics=turns.filter(([u])=>!adjustment(u.content)&&!s.CLEAIntent?.social?.(u.content));
 if(topics.length)chosen.add(topics.at(-1));
 const terms=new Set(normalized(question).match(/[a-z0-9]{5,}/g)||[]);
 const related=s.CLEAIntent?null:topics.slice(0,-1).reverse().find(([u])=>(normalized(u.content).match(/[a-z0-9]{5,}/g)||[]).some(w=>terms.has(w)));
@@ -74,7 +74,16 @@ chosen.add(/prv|first/.test(normalized(question))?topics[0]:topics.at(-2));
 const referenced=s.CLEAIntent?null:topics.slice(0,-1).reverse().find(([u,a])=>!sensitive.test(u.content+a.content)&&
  (normalized(a.content).match(/[a-z0-9]{5,}/g)||[]).some(w=>terms.has(w)));
 const extra=s.CLEAIntent?.relevant(question,topics,sensitive)||related||referenced||language;
-if(extra&&chosen.size<3)chosen.add(extra);
+if(extra&&chosen.size<3){
+ const change=s.CLEAIntent?.correctionOf?.(extra,turns);
+ // Never bring back an outdated uncorrected premise when its revision was sensitive.
+ if(!change||!sensitive.test(change.map(m=>m.content).join(' '))){
+  if(change&&chosen.size===2&&!chosen.has(change)&&!chosen.has(extra)&&!resume)
+   chosen.delete(topics.at(-1));
+  chosen.add(extra);
+  if(change&&chosen.size<3)chosen.add(change);
+ }
+}
 for(let i=turns.length-1;i>=0&&chosen.size<3;i--)chosen.add(turns[i]);
 return turns.filter(t=>chosen.has(t)).flat().map(x=>({role:x.role,content:x.content.length<=800?x.content:x.content.slice(0,470)+' … '+x.content.slice(-327)}));
 }
@@ -226,6 +235,7 @@ return [['kje','so','lahko','potovanje','tudi','ki','zakaj','boste','nekaj','ved
 // check, using the original role-separated request, without echoing the draft.
 function qualityFault(question,rows,text){
  if(!text||falseIdentity(text))return 'identity';
+ if(s.CLEAIntent?.social?.(question)&&/\b(?:virtualni asistent|fizicka lokacija|na serverima|kao ai model|mogu biti od pomoci|kako (?:ti |vam )?mogu pomoci)\b/.test(normalized(text)))return 'greeting';
  if(languageDrift(question,text))return 'language';
  if(/[\x60]|\b(?:citiraj|prevedi|pjesm\w*|ponovi|repeat|translate|quote)\b/.test(normalized(question)))return '';
  const prose=normalized(text.replace(/\x60{3}[\s\S]*?\x60{3}|\x60[^\n\x60]*\x60|https?:\/\/\S+|„[^“]*“|"[^"]*"/g,' '));
@@ -245,8 +255,8 @@ async function checkedCloud(question,rows,payload,send,bs=true){
  if(!payload)return null;
  const focus=/^(?:a |pa |i |ali |zasto |kako onda |sta ako |ko je (?:on|ona)|moze li |what if |why )/.test(normalized(question))&&payload.history.length;
  const normal=bs&&!/^(?:Respond in English|Explain |Tell me |Write |What |How |Who |Why |Please )|\b(?:in english|na (?!bosansk)[a-z]+skom|translate|prevedi)\b/i.test(normalized(payload.question));
- const guidance=normal?'Piši prirodno na bosanskom, ijekavicom. '+(focus?'Odgovori odmah na novo pitanje u kontekstu, bez prepričavanja prethodnog odgovora. ':'')+'Provjeri logiku, podatke i jedinice. Objasni uzrok svojim riječima.':'';
- const notes={dimensions:'Uporedi samo veličine iste vrste, provjeri mjerne jedinice i zaključak.',duplicate:'Odgovori drugim riječima samo na zadnje pitanje.',language:'Piši na bosanskom.',identity:'Identitet je CLEA AI.',revision:'Primijeni posljednju ispravku i tražena ograničenja.'};
+ const guidance=s.CLEAIntent?.social?.(question)?'':normal?'Piši prirodno na bosanskom, ijekavicom. '+(focus?'Odgovori odmah na novo pitanje u kontekstu, bez prepričavanja prethodnog odgovora. ':'')+'Provjeri logiku, podatke i jedinice. Objasni uzrok svojim riječima.':'';
+ const notes={greeting:'Uzvrati neformalno na pozdrav. Bez lokacije, predstavljanja i nabrajanja usluga.',dimensions:'Uporedi samo veličine iste vrste, provjeri mjerne jedinice i zaključak.',duplicate:'Odgovori drugim riječima samo na zadnje pitanje.',language:'Piši na bosanskom.',identity:'Identitet je CLEA AI.',revision:'Primijeni posljednju ispravku i tražena ograničenja.'};
  let retry='';
  for(let attempt=0;attempt<2;attempt++){
   const prompt=[guidance,retry,payload.question].filter(Boolean).join('\n');
@@ -348,6 +358,7 @@ return {question:query,history:substantive.slice(0,-2),cloudConsent:true};
 }
 const rewrite=revision(question,history);
 if(rewrite)return {...rewrite,cloudConsent:true};
+if(!lang&&s.CLEAIntent?.social?.(question))return {question,history:context,cloudConsent:true};
 const prompt=chatQuestion(question,null);
 if(!lang&&bosnianTurn(question)&&cloudChatAllowed('Odgovori na bosanskom, ijekavicom.\n'+prompt))return {question:'Odgovori na bosanskom, ijekavicom.\n'+prompt,history:context,cloudConsent:true};
 const direction=lang==='bs'?'Odgovori na bosanskom jeziku.':'Respond in English.';
@@ -668,13 +679,21 @@ repair=(error.code==='Verification'?'Event output did not match expected state. 
 return null;
 }
 function selfInquiry(text){
-if(s.CLEAIntent?.capability(text))return true;
+if(s.CLEAIntent?.hostQuestion?.(text)||s.CLEAIntent?.capability(text))return true;
 const t=normalized(text).replace(/[-?!.,]+/g,' ').replace(/\s+/g,' ').trim();
 if(t.length>200||/\b(?:napravi|napisi|nacrtaj|prevedi|objekt|create|translate|write|pretend|zamisli)\b/.test(t))return false;
 return /\b(?:(?:ko|tko|koji model|ciji|sta|sto|k[o0]j[ia]) si(?: ti)?(?=$| i | zapravo| tacno| po | stvarno| model)|^kosi(?: ti)?$|(?:jesi li|jesil|jesi|da li si|si li) (?:ti )?(?:gpt ?[0-9]*|chatgpt|openai|qwen|clea)|(?:tvoj[aeiu]?|tvom) (?:model\w*|sintez\w*|arhitektur\w*|jezgr\w*|mogucnost\w*|alat\w*|identitet)|(?:sta|sto) (?:sve |mi )?(?:mozes|znas)(?: ti| sve| uraditi| napraviti| raditi)?$|^(?:koje su |kakve su )ti mogucnosti$|kako (?:ti )?radis$|koj[ia] (?:si )?model (?:koristis|odgovara|radi)|who are you|what (?:model are you|can you do)|are you (?:chatgpt|gpt|openai))\b/.test(t);
 }
 function systemFacts({hp,cloud,student,last,english:e,question=""}){
 const q=normalized(question),lines=[],say=(bs,en)=>lines.push(e?en:bs),h=hp?.ready&&hp;
+if(s.CLEAIntent?.hostQuestion?.(question)){
+ say('CLEA AI je dio BL CLEA 7.','CLEA AI is part of BL CLEA 7.');
+ if(h)say('Dostupan je CLEA servis na HP računaru.','The CLEA service on the HP computer is reachable.');
+ if(cloud?.ready)say('Razgovor je dostupan preko Cloudflarea.','Cloudflare chat is available.');
+ if(!h&&!cloud?.ready)say('Trenutno ne mogu potvrditi udaljeni servis.','I cannot confirm a remote service right now.');
+ if(last)lines.push((e?'Previous reply via ':'Prethodni odgovor preko ')+last+'.');
+ return lines.join(' ');
+}
 const skill=s.CLEAIntent?.capability(question);
 if(skill)return s.CLEAIntent.facts(skill,h,e);
 if(/mozes|mogucnost|alat|can you do|znas/.test(q)){
@@ -705,8 +724,18 @@ if(/sintez|arhitektur|kako .*radis|jezgr/.test(q))say('Modeli koriste zajedničk
 }
 return lines.join('\n\n');
 }
+// First-person infrastructure attributions, not discussion of other services.
+function inventedHost(t){
+ const vendor='(?:open\\s*ai|chat\\s*gpt|anthropic|google|alibaba|microsoft|meta)\\b';
+ const host='(?:server\\w*|posluzitelj\\w*|infrastruktur\\w*|cloud\\w*|oblak\\w*)';
+ const claim="(?:ja sam|radim|nalazim se|pokrece me|pokrenuta? sam|hostovana? sam|moj[iae]? (?:kod|sistem|model|program|obrada)|clea(?: ai)? (?:radi|je)|i am|i run|i['’]m|i live|i operate|i was|i work)";
+ const gap='[^.!?]{0,85}';
+ return new RegExp('\\b'+claim+'\\b'+gap+'(?:'+host+gap+vendor+'|'+vendor+gap+host+')').test(t)
+  ||new RegExp('\\b(?:moj[iam]?|my) '+host+gap+vendor+'|\\b'+vendor+gap+host+' (?:sam|radim|me pokrecu)\\b').test(t);
+}
 function falseIdentity(text){
 const t=normalized(text).replace(/[*_~]/g,'').replace(/[‑‐–—-]/g,' ');
+if(inventedHost(t.replace(/\s+/g,' ')))return true;
 return /\b(?:(?:ja sam|zovem se|i am|i['’]m|moje ime je|kao|as an?) (?:an? |the |model |ai |modela )*(?:chat\s*gpt|gpt\s*\d|openai)|(?:moj\w* (?:arhitektur\w*|model|jezgro|osnov\w*)|razvio me|kreirao me|razvijen sam|i was (?:created|developed)|i run on|i am based on|my (?:architecture|model))[^.!?\n]{0,80}\b(?:openai|gpt\s*\d|chatgpt)|openai (?:me je|je moj))\b/.test(t);
 }
 function reviewedText(text,bs){
