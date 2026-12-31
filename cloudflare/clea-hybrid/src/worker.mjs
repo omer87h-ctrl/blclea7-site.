@@ -1,3 +1,4 @@
+import {recall,fingerprint} from './dialogue.mjs';
 import {drawDocument} from './draw.mjs';
 // CLEA Synthesis: no per-model API keys. This Worker has only the AI binding
 // and an isolated quota object, never HP credentials, owner files or tools.
@@ -313,7 +314,7 @@ async function handleRequest(request,env){
   const pilot=url.protocol==='https:'&&/^clea-synthesis-hybrid\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname)&&!url.port;
   if((url.origin!==ORIGIN&&!pilot)||!url.pathname.startsWith(PREFIX))return reply({error:'not_found'},404);
   const ready=env.CLEA_HYBRID_ENABLED==='1'&&!!env.AI&&!!env.QUOTA;
-  if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,...(pilot?{pilot:true,inferenceEnabled:ready&&url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),publicChatConfigured:url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),transport:'direct-public-v2'}:{})},ready?200:503);
+  if(url.pathname===PREFIX+'health'&&request.method==='GET')return reply({service:'CLEA Synthesis Hybrid',ready,consentRequired:true,studentFingerprint:fingerprint,...(pilot?{pilot:true,inferenceEnabled:ready&&url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),publicChatConfigured:url.hostname===DIRECT_HOST&&validToken(env.CLEA_HYBRID_OWNER_TOKEN),transport:'direct-public-v2'}:{})},ready?200:503);
   if(pilot&&[PREFIX+'test/result',PREFIX+'test/status'].includes(url.pathname)&&url.hostname==='clea-synthesis-hybrid.omerhotovic87h.workers.dev'&&request.method==='GET'){
    if(!ready)return reply({error:'not_ready'},503);
    try{
@@ -365,6 +366,24 @@ async function handleRequest(request,env){
   const messages=[{role:'system',content:instructions(kind)},...data.history,{role:'user',content}];
   try{
    const quota=env.QUOTA.get(env.QUOTA.idFromName('clea-hybrid-global-v1'));
+   // Only inspect user statements from this validated request. This head
+   // has no external teacher, account lookup, persistent memory or tool access.
+   // Keep the same network and global limits for local Worker inference.
+   if(kind==='chat'&&data.history.length){
+    const plain=data.question.replace(/^Odgovori na bosanskom(?: jeziku|, ijekavicom)?\.\n/,'');
+    const answer=recall(plain,data.history);
+    if(answer?.kind==='recall'&&answer.modelFingerprint===fingerprint){
+     const permit=await quota.fetch('https://internal/reserve',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({units:1,...(network?{network}:{})})});
+     if(!permit.ok||!(await permit.json()).ok){
+      const denied=reply({fallback:true},permit.status===429?429:503);
+      const wait=Number(permit.headers.get('Retry-After'));
+      if(Number.isInteger(wait)&&wait>0&&wait<=86400)denied.headers.set('Retry-After',String(wait));
+      return denied;
+     }
+     return reply({reply:answer.text,model:'CLEA Synthesis',modelFingerprint:fingerprint,source:'CLEA Hybrid · Cloudflare'});
+    }
+   }
    // Same conversation and identity for each alternative. Never publish
    // partial text; every attempted inference gets its own reservation.
    // Avoid using the potentially slow Flash model as the universal fallback.

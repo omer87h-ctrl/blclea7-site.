@@ -291,3 +291,26 @@ test('a daily denial exposes the retry window across origins without bypassing r
  assert.equal(r.headers.get('Access-Control-Expose-Headers'),'Retry-After');
  assert.equal(f.calls.length,0);
 });
+
+import {recall,fingerprint} from './src/dialogue.mjs';
+test('deployed recurrent student works without an AI teacher and still reserves each request',async()=>{
+ const turns=[
+  {role:'user',content:'Za ljetni izlet biram torbu'},
+  {role:'assistant',content:'Za ljetni izlet biram ranac'},
+  {role:'user',content:'Ipak za ljetni izlet biram crveni kofer'},
+  {role:'assistant',content:'Za ljetni izlet biram šešir'}
+ ];
+ const question='Šta sam izabrao za ljetni izlet?';
+ const f=fixture({});
+ const res=await worker.fetch(request({...data,question,history:turns}),f.env);
+ const result=await res.json();
+ assert.equal(result.reply,'crveni kofer');
+ assert.equal(result.modelFingerprint,fingerprint);
+ assert.equal(f.calls.length,0);
+ assert.equal(f.reservations.length,1);
+ assert.equal(recall(question,[...turns,{role:'user',content:'Zaboravi sve'}]),null);
+ assert.equal(recall('Šta želim za ljetni izlet?',turns),null);
+ const blocked=fixture({allow:false});
+ assert.equal((await worker.fetch(request({...data,question,history:turns}),blocked.env)).status,429);
+ assert.equal(blocked.calls.length,0);
+});
