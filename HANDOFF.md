@@ -35,5 +35,12 @@
 
 ## Tačna naredna operacija
 1. Na HP računaru: u servisu za `/chat/stream` emitovati `{type:"browser",phase:"view"|"scroll",url,title,image:"<base64 JPEG>",y}` tokom Playwright izvršavanja (posle `page.goto` i svakog `scroll`/`click`). Frontend `razgovor/research.js` (`CLEALive.observe`) to već renderuje u CLEA Browser panelu.
-2. Isti most dodati na `/` (npr. u `dashboard.js` ili `index.html` učitati `razgovor/auto-research.js`).
-3. Provjeriti `razgovor/index.html` da drži aktuelne `?v=` hash-eve pri svakoj novoj izmjeni Studio fajlova.
+2. Kad produkcijski DNS proradi, potvrditi početnu stranicu i `/razgovor/` na mobilnom browseru i provjeriti aktuelne `?v=` hash-eve.
+
+## Nastavak rada — 2027-01-01
+- Početni checkout je bio `main` na `02aadb6`; tada su bili otvoreni PR-ovi #100, #88, #41 i #40. Posljednji GitHub Pages build i provjere javnog sajta/standalone razgovora bili su uspješni.
+- `index.html` sada učitava isti automatski web-research most kao `/razgovor/`. Dodane su zaštite za JMBG, IBAN, telefonske brojeve i adresne upite; `tests/test_auto_research.cjs` provjerava automatsko istraživanje, isključenja i tačnu verziju skripte.
+- Lokalni testovi automatskog istraživanja i `tests/test_research_intent.cjs` prolaze.
+- Produkcijski DNS za `clea7.brzoilokalno.com` nije se razriješio u ovoj sesiji, pa se nova izmjena ne može stvarno provjeriti na produkciji. Trenutni HP servis i dalje ne šalje Playwright kadrove ni događaje klika/pokazivača; njegova implementacija je izvan ovog repozitorija. Ne prikazivati simulirani kursor ili statične snimke kao autonomno upravljanje browserom.
+- Prije produkcijske objave treba vratiti DNS/dostupnost, validirati početnu stranicu na mobilnom uređaju i dogovoriti promjenu HP runnera koja emituje samo stvarne izvršene browser akcije i kadrove.
+- Provjerljivi web-research nastavak je na `work/clea-home-auto-research-20270101` (`facebc6`) u PR #171. GitHub PR workflowi su `action_required` bez pokrenutih jobova; lokalne provjere prolaze, ali CI i produkcijska objava nisu potvrđeni.
