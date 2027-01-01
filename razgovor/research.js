@@ -266,7 +266,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
  async function guide(path){
   if(guides.has(path))return guides.get(path);
   const pending=(async()=>{
-   const r=await fetch(path,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-cache',signal:AbortSignal.timeout(5500)});
+   const r=await fetch(path,{credentials:'same-origin',referrerPolicy:'no-referrer',redirect:'error',cache:'no-cache',signal:AbortSignal.timeout(5500)});
    if(!r.ok||!r.headers.get('content-type')?.includes('text/html'))throw Error();
    const raw=await r.text();
    if(raw.length>800000)throw Error();
