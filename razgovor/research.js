@@ -82,6 +82,7 @@ function offer(q,message,input,mode,history=[]){
  if(!['bs','en','git','npm','crossref'].includes(lang)||button.disabled)return;
  if(lang==='npm'&&!/^[a-z0-9][a-z0-9._-]{0,90}$/.test(term)){out.textContent='Unesi samo naziv javnog npm paketa bez prefiksa.';return}
  button.disabled=field.disabled=select.disabled=true;
+ if(body.nextElementSibling?.matches('.clea-browser-slot'))body.nextElementSibling.remove();
  out.textContent='Tražim izvore…';
  const base=lang==='crossref'?'https://api.crossref.org/works?rows=4&filter=type:journal-article&select=title,DOI,published,publisher&query.title=':
  lang==='npm'?'https://registry.npmjs.org/':git?'https://api.github.com/search/repositories?per_page=4&q=':'https://'+lang+'.wikipedia.org/w/api.php?origin=*&action=query&format=json&formatversion=2&generator=search&gsrlimit=4&gsrnamespace=0&prop=extracts&exintro=1&explaintext=1&exchars=320&exlimit=4&gsrsearch=';
@@ -101,6 +102,26 @@ function offer(q,message,input,mode,history=[]){
   };
   if(lang==='npm'){
    if(data.name!==term||typeof data.version!=='string'||!/^\d+\.\d+\.\d+[-+.a-z0-9]*$/i.test(data.version))throw Error();
+   // No HP needed. Validate the release record against the public latest tag.
+   // Both endpoints belong to the same registry. No independent source or render claimed.
+   const url=base+encodeURIComponent(term)+'/latest', release=base+encodeURIComponent(term)+'/'+data.version;
+   const emit=(phase,fields={})=>globalThis.CLEALive?.observe(body,{phase,...fields});
+   emit('search');
+   emit('read',{url,title:term+' · npm latest'});
+   emit('checking',{url:release});
+   try{
+    const record=await fetch(release,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(5500)});
+    if(!record.ok)throw Error();
+    const exact=await record.json();
+    if(!exact?.name||!exact?.version)throw Error();
+    emit('read',{url:release,title:'npm · zapis izdanja'});
+    if(exact.name!==term||exact.version!==data.version||!data.dist?.integrity||data.dist.integrity!==exact.dist?.integrity){
+     emit('inconsistent',{url});
+     out.textContent='Zapisi se ne mogu uskladiti. Pokušaj ponovo.';
+     return;
+    }
+    emit('release',{url,value:data.version,at:new Date().toISOString()});
+   }catch{emit('partial',{url})}
    link('https://www.npmjs.com/package/'+term,term+' '+data.version,'npm latest'+(typeof data.license==='string'?' · '+data.license:''));
   }else{
    for(const row of data.message.items.slice(0,4)){
@@ -140,6 +161,8 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   view:'Pregledam sadržaj',scroll:'Čitam dalje',read:'Pročitano',text:'Dostupni su tekstualni izvori',
   busy:'Preglednik je zauzet. Koristim tekstualne izvore.',skipped:'Stranica nije prikazana.',
   unavailable:'Prikaz nije dostupan. Provjeravam tekstualne izvore.',conflict:'Verzije se razlikuju.',
+  checking:'Provjeravam zapis izdanja…',release:'Podudaraju se oznaka i zapis izdanja.',
+  inconsistent:'Podaci o izdanju nisu potvrđeni.',partial:'Dostupna je samo oznaka latest.',
   match:'Verzija se podudara',complete:'Pregled završen',interrupted:'Pregled je prekinut.'
  };
  function publicLink(value){
@@ -211,7 +234,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
  function compare(url,event){
   if(!/^https:\/\/(?:registry\.npmjs\.org\/[a-z0-9_-]+\/latest|pypi\.org\/project\/[\w.-]+\/)$/.test(url)||
       !/^\d[\w.+-]{0,50}$/.test(event.value)||!Number.isFinite(Date.parse(event.at)))return '';
-  let text='Potvrđeno u registru i prikazu · '+event.value;
+  let text=(event.phase==='release'?'npm · provjerena verzija i oznaka integriteta · ':'Potvrđeno u registru i prikazu · ')+event.value;
   try{
    const entries=JSON.parse(sessionStorage.getItem(key)||'[]');
    const last=entries.find(r=>r.url===url);
@@ -226,7 +249,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   let ui=panels.get(body);
   if(!ui||!ui.root.isConnected){ui=panel(body);panels.set(body,ui)}
   const {frame,status,address,list,note,seen}=ui;
-  if(event.phase==='search'){list.replaceChildren();seen.clear();frame.hidden=true;address.replaceChildren();note.textContent=''}
+  if(event.phase==='search'){ui.root.querySelector('p[role=status]').textContent='';list.replaceChildren();seen.clear();frame.hidden=true;address.replaceChildren();note.textContent=''}
   status.textContent=labels[event.phase];
   ui.root.dataset.phase=event.phase;
   if(url){
@@ -239,12 +262,12 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
    if(event.phase==='read'&&!seen.has(url)&&seen.size<5){
     const li=node('li');li.append(anchor(url,String(event.title||url).slice(0,150)));list.append(li);seen.add(url);
    }
-   if(event.phase==='match')note.textContent=compare(url,event);
+   if(event.phase==='match'||event.phase==='release')note.textContent=compare(url,event);
    if(event.phase==='conflict')note.textContent='Izvori se ne slažu. Vrijednost nije potvrđena.';
   }
   if(event.phase==='complete')status.textContent+=' · '+seen.size+' '+(seen.size===1?'izvor':'izvora');
  }
- document.addEventListener('click',e=>{
+ globalThis.document?.addEventListener('click',e=>{
   if(e.target.closest?.('#clear-home-chat,#chat-clear'))try{sessionStorage.removeItem(key)}catch{}
  });
  globalThis.CLEALive=Object.freeze({observe});
