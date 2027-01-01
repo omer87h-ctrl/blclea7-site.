@@ -1,14 +1,14 @@
 'use strict';
-/* CLEA Living Browser auto-research bridge for the public CLEA pages.
+/* CLEA Living Browser auto-research bridge for the public CLEA AI page.
  * Every ordinary public question starts real internet research on the HP
- * service. The bridge forwards only events the service really sends: browser
- * phases, retrieved pages and completion. No simulated frames or clicks. */
+ * service. The bridge passes the real stream through and mirrors only events
+ * the service really sends: browser phases, retrieved pages and completion.
+ * No simulated frames, clicks or invented sources. */
 (()=>{
  if(location.origin!=='https://clea7.brzoilokalno.com')return;
  const endpoint='voting-crafty-protegee.ngrok-free.dev';
  const originalFetch=globalThis.fetch;
  if(typeof originalFetch!=='function')return;
- const panelState=new WeakMap();
  const node=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el};
  const modeSelect=()=>document.getElementById('clea-ai-task-mode');
  const privateInfo=/(?:token|lozink\w*|password|jmbg|iban|api[ _-]?key|sk-|gsk_|@|\b(?:telefon|adresa|zovem se|privat\w*)\b)/i;
@@ -44,61 +44,65 @@
   if(!body||!body.isConnected)return null;
   let slot=body.parentElement?.querySelector('.clea-browser-slot');
   if(!slot){globalThis.CLEALive?.observe?.(body,{type:'browser',phase:'search'});slot=body.parentElement?.querySelector('.clea-browser-slot')}
-  const root=slot?.querySelector('.clea-live')||null;
-  if(!root)return null;
-  if(!panelState.has(root))panelState.set(root,new Set());
-  return root;
+  return slot?.querySelector('.clea-live')||null;
  }
  function showPages(body,list){
   const root=panelFor(body);if(!root||!Array.isArray(list))return;
   const items=root.querySelector('ol');if(!items)return;
-  const seen=panelState.get(root);
-  let added=0;
+  const existing=new Set([...items.querySelectorAll('a')].map(a=>a.href));
   for(const source of list.slice(0,5)){
-   const url=publicLink(source?.url);if(!url||seen.has(url)||seen.size>=5)continue;
+   const url=publicLink(source?.url);if(!url||existing.has(url)||existing.size>=5)continue;
    const li=node('li'),a=node('a',String(source.title||url).slice(0,150));
    a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
    li.append(a);
    if(source.pageRead===true)li.append(node('small',' · stranica pročitana'));
-   items.append(li);seen.add(url);added++;
+   items.append(li);existing.add(url);
   }
-  if(!seen.size)return;
+  if(!existing.size)return;
   root.dataset.phase='read';
   const output=root.querySelector('output');
-  if(output)output.textContent='Pročitano · '+seen.size+' '+(seen.size===1?'stranica':'stranice');
+  if(output)output.textContent='Pročitano · '+existing.size+' '+(existing.size===1?'stranica':'stranice');
  }
  function finish(body){
-  const root=panelFor(body);if(!root)return;
-  const seen=panelState.get(root)||new Set();
+  const root=body&&panelFor(body);if(!root)return;
+  const count=new Set([...root.querySelectorAll('ol a')].map(a=>a.href)).size;
   root.dataset.phase='complete';
   const output=root.querySelector('output');
-  if(output)output.textContent='Pregled završen · '+seen.size+' '+(seen.size===1?'izvor':'izvora');
+  if(output)output.textContent='Pregled završen · '+count+' '+(count===1?'izvor':'izvora');
  }
- function watch(res){
-  if(!res||!res.body||typeof res.body.getReader!=='function')return;
-  let clone;try{clone=res.clone()}catch{return}
-  (async()=>{
-   try{
-    const reader=clone.body.getReader(),decoder=new TextDecoder();
-    let carry='';
-    for(;;){
+ let carry='';
+ const decoder=new TextDecoder();
+ function feed(value,flush){
+  carry+=decoder.decode(value,{stream:!!flush});
+  const lines=carry.split('\n');carry=lines.pop();
+  if(carry.length>131072)carry='';
+  for(const line of lines){
+   if(!line.trim())continue;
+   let frame;try{frame=JSON.parse(line)}catch{continue}
+   const body=messageBody();if(!body)continue;
+   if(frame.type==='browser'&&frame.phase)globalThis.CLEALive?.observe?.(body,frame);
+   else if(frame.type==='sources'&&Array.isArray(frame.sources))showPages(body,frame.sources);
+   else if(frame.type==='done')finish(body);
+  }
+ }
+ function mirror(res){
+  if(!res||!res.body||typeof res.body.getReader!=='function')return res;
+  const reader=res.body.getReader();
+  const stream=new ReadableStream({
+   async pull(controller){
+    try{
      const part=await reader.read();
-     if(part.done)break;
-     carry+=decoder.decode(part.value,{stream:!part.done});
-     const lines=carry.split('\n');carry=lines.pop();
-     if(carry.length>131072)carry='';
-     for(const line of lines){
-      if(!line.trim())continue;
-      let frame;try{frame=JSON.parse(line)}catch{continue}
-      const body=messageBody();if(!body)continue;
-      if(frame.type==='browser'&&frame.phase)globalThis.CLEALive?.observe?.(body,frame);
-      else if(frame.type==='sources'&&Array.isArray(frame.sources))showPages(body,frame.sources);
-      else if(frame.type==='done')finish(body);
+     if(part.done){
+      try{feed(new Uint8Array(),true);finish(messageBody())}catch{}
+      controller.close();return;
      }
-    }
-    if(carry.trim()){try{const frame=JSON.parse(carry);if(frame.type==='done')finish(messageBody())}catch{}}
-   }catch{}
-  })();
+     try{feed(part.value)}catch{}
+     controller.enqueue(part.value);
+    }catch(error){controller.error(error)}
+   },
+   cancel(reason){return reader.cancel(reason)}
+  });
+  return new Response(stream,{status:res.status,statusText:res.statusText,headers:res.headers});
  }
  globalThis.fetch=function(input,init){
   try{
@@ -113,7 +117,7 @@
    const result=originalFetch.call(this,input,init);
    if(typeof init?.body==='string'&&/\/chat\/stream$/.test(url.split('?')[0])&&url.includes(endpoint)){
     let inject=false;try{inject=JSON.parse(init.body).webSearch===true}catch{}
-    if(inject)return result.then(res=>{watch(res);return res;});
+    if(inject)return result.then(res=>{carry='';return mirror(res);});
    }
    return result;
   }catch{return originalFetch.call(this,input,init)}
