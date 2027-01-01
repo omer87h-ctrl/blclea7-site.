@@ -156,3 +156,11 @@ body[data-clea-audience="public"] .page-intro{padding-top:0}
  body[data-clea-audience="public"] #chat-question{min-height:62px;height:68px}
  body[data-clea-audience="public"] #chat-form{padding:12px 18px}
 }
+
+[data-draw-editor] {margin-block:.75rem}
+[data-draw-editor] summary {cursor:pointer;font-weight:650}
+[data-draw-editor]>div:first-of-type {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr));gap:.5rem;margin-block:.75rem}
+[data-draw-editor] label {display:grid;min-width:0;font-size:.88rem}
+[data-draw-editor] :is(input,select) {box-sizing:border-box;width:100%;min-width:0;min-height:44px;color:inherit;background:transparent;border:1px solid #63837f;border-radius:9px;padding:6px}
+[data-draw-editor] select {background:#173337;color:#eaf3f0}
+[data-draw-editor] button {max-width:100%;margin:0 .35rem .35rem 0}

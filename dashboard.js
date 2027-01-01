@@ -1,6 +1,6 @@
 'use strict';
 (function(){
- const $=id=>document.getElementById(id),suite=document.querySelector('.suite'),status=$('home-ai-status'),log=$('home-chat-log'),question=$('home-question'),send=$('home-chat-form').querySelector('button');
+ const $=id=>document.getElementById(id),suite=document.querySelector('.suite'),status=$('home-ai-status'),log=$('home-chat-log'),question=$('home-question'),send=$('home-chat-form').querySelector('button[type=submit]');
  let busy=false,loaded=false,health=null,healthAt=0,checking=null,controller=null,generation=0;
  const local=globalThis.CLEA7Chat?.create({onLoading:()=>{if(!busy&&!generation&&!health&&!hybrid)status.textContent='Pripremam lokalnu pomoć…';}});
  const endpoint='https://voting-crafty-protegee.ngrok-free.dev',hybridEndpoint='https://clea-synthesis-hybrid.omerhotovic87h.workers.dev/api/clea-hybrid',history=[];
@@ -64,6 +64,7 @@
    onFrame(frame,reply,sources){
     if(signal.aborted)return;
     if(frame.type==='sources')globalThis.CLEALive?.evidence(body,frame.sources);
+    if(frame.type==='preliminary')globalThis.CLEALive?.preliminary(body,frame);
     if(frame.type==='browser')globalThis.CLEALive?.observe(body,frame);
     if(frame.type==='delta'){
      stream.write(reply);
@@ -99,6 +100,12 @@
   if(visual?.kind==='vector'){handoff(visual.drawPrompt);return;}
   if(action==='create'&&!globalThis.CLEA7Chat?.lesson(value)&&!/^zapamti|^upamti/i.test(value)){handoff(value);return;}
   const ticket=++generation;busy=true;send.disabled=true;$('clear-home-chat').disabled=false;controller=new AbortController();message('Ti',value);question.value='';const body=message('CLEA','Razmišljam…');
+  body.setAttribute('aria-busy','true');
+  body.addEventListener('clea:cancel',()=>{
+   if(ticket!==generation||!busy)return;
+   controller?.abort();local?.cancel();cloudRequest?.abort();
+   body.textContent=status.textContent='Zaustavljeno.';if(!question.value)question.value=value;
+  },{once:true});
   try{
    let reply;
    if(CLEA7PublicBrain.selfInquiry(value)){
@@ -236,7 +243,7 @@
    body.append(actions);
    status.textContent=partial?'Odgovor je prekinut.':'Poruka je ostala u razgovoru.';log.scrollTop=log.scrollHeight;
   }
-  finally{if(ticket===generation){busy=false;send.disabled=false;controller=null;question.focus();}}
+  finally{body.setAttribute("aria-busy","false");if(ticket===generation){busy=false;send.disabled=false;controller=null;question.focus();}}
  };
  $('clear-home-chat').onclick=async()=>{globalThis.CLEA7SynthesisStudent?.clearTools?.();generation++;controller?.abort();local?.cancel();busy=false;send.disabled=false;history.length=0;await local?.clear();log.replaceChildren(text('p','Šta želiš napraviti?'));question.value='';status.textContent=capabilityLabel(health,hybrid);question.focus();};
  const settings=$('settings-dialog'),gallery=$('gallery-info');

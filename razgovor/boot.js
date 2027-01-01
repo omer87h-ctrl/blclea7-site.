@@ -95,4 +95,4 @@
 })();
 
 // CLEA Living Browser: start automatic internet research on the public CLEA AI page.
-(function(){if(location.origin!=="https://clea7.brzoilokalno.com")return;var s=document.createElement("script");s.src="auto-research.js?v=5cffcd40ab03a7a5";s.defer=true;(document.head||document.documentElement).appendChild(s);})();
+(function(){if(location.origin!=="https://clea7.brzoilokalno.com")return;var s=document.createElement("script");s.src="auto-research.js?v=91e32e64a6188951";s.defer=true;(document.head||document.documentElement).appendChild(s);})();

@@ -37,3 +37,6 @@
 1. Na HP računaru: u servisu za `/chat/stream` emitovati `{type:"browser",phase:"view"|"scroll",url,title,image:"<base64 JPEG>",y}` tokom Playwright izvršavanja (posle `page.goto` i svakog `scroll`/`click`). Frontend `razgovor/research.js` (`CLEALive.observe`) to već renderuje u CLEA Browser panelu.
 2. Isti most dodati na `/` (npr. u `dashboard.js` ili `index.html` učitati `razgovor/auto-research.js`).
 3. Provjeriti `razgovor/index.html` da drži aktuelne `?v=` hash-eve pri svakoj novoj izmjeni Studio fajlova.
+
+## 2027-01-01 · Razgovor, istraživanje i Studio
+Integrisane izmjene #171 uz očuvanje privatnosti i eksplicitnog isključenja pretrage. Samo CLEA zahtjev prolazi obradu. Kontrole pregleda, odvojeni preliminarni izvod, izbornik alata, stanje aplikacije za Sense, slojevi i animacije kanonskih DRAW nacrta. Na kandidatu prošlo 78 Python testova i Chromium provjere 390 i 1280 px. Kućni limit HTTP 429 i transport testa zasebnog prozora koriste kontrolisane odgovore. Stvarni Runtime, izvoz, lokalna pohrana i ponovno otvaranje provjereni. Provjeriti javnu verziju nakon objave.

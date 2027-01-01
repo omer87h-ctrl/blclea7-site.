@@ -22,6 +22,7 @@ jobs:
       - run: python scripts/check_public.py
       - run: python scripts/check_host_assets.py
       - run: python scripts/check_search_visibility.py
+      - run: node tests/test_auto_research.cjs
       - run: python -m unittest discover -s tests -v
       - name: Actual original local model and shared conversation Runtime
         env:

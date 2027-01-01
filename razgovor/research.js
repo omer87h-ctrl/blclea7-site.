@@ -173,7 +173,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
  const node=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el};
  const labels={
   search:'Tražim javne izvore…',starting:'Pokrećem izolovani preglednik…',open:'Otvaram stranicu…',
-  view:'Pregledam sadržaj',scroll:'Čitam dalje',read:'Pročitano',text:'Dostupni su tekstualni izvori',
+  move:'Pomjeram pokazivač',click:'Biram polje za pretragu',type:'Unosim pojam',view:'Pregledam sadržaj',scroll:'Čitam dalje',read:'Pročitano',text:'Dostupni su tekstualni izvori',
   busy:'Preglednik je zauzet. Koristim tekstualne izvore.',skipped:'Stranica nije prikazana.',
   unavailable:'Prikaz nije dostupan. Provjeravam tekstualne izvore.',conflict:'Verzije se razlikuju.',
   checking:'Provjeravam zapis izdanja…',release:'Podudaraju se oznaka i zapis izdanja.',
@@ -211,14 +211,63 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
    catch(error){if(error.code!=='Cancelled')caption.textContent+=' · Čitanje nije uspjelo.'}
    finally{speaking=false;listen.textContent='Pročitaj pregled'}
   };
-  head.append(fold,enlarge,listen);inner.append(address,list,note);root.append(head,status,caption,inner);
+  const stage=node('div'),marker=node('span','➤'),title=node('strong'),nav=node('nav'),prev=node('button','←'),next=node('button','→'),position=node('span'),control=node('button');
+  const preview=node('p'),article=body.closest('article'),home=!!body.closest('#home-chat-log');
+  const question=article?.previousElementSibling?.querySelector(':scope>div')?.textContent;
+  const active=()=>body.getAttribute('aria-busy')==='true';
+  stage.className='clea-screen';marker.className='clea-pointer';marker.setAttribute('aria-hidden','true');
+  marker.hidden=nav.hidden=true;stage.append(frame,marker);
+  nav.setAttribute('aria-label','Zabilježeni prikazi');
+  preview.className='clea-preliminary';preview.setAttribute('role','status');
+  const history=[];let cursor=-1;
+  for(const b of [prev,next,control])b.type='button';
+  prev.setAttribute('aria-label','Prethodni prikaz');next.setAttribute('aria-label','Sljedeći prikaz');
+  prev.onclick=()=>display(cursor-1);next.onclick=()=>display(cursor+1);
+  nav.append(prev,position,next);
+  function refresh(){
+   const last=article?.parentElement?.querySelector('article:last-of-type')===article;
+   control.hidden=!question||!last||(!active()&&root.dataset.phase==='guide');
+   control.textContent=active()?'Zaustavi':'Ponovi upit';
+   if(!active())preview.textContent='';
+  }
+  control.onclick=()=>{
+   if(active()){
+    if(home)body.dispatchEvent(new Event('clea:cancel'));
+    else document.getElementById('chat-stop')?.click();
+    return;
+   }
+   const input=document.getElementById(home?'home-question':'chat-question');
+   if(!input?.form||input.disabled)return;
+   if(input.value.trim()&&input.value.trim()!==question.trim()){input.focus();status.textContent='Dovrši započetu poruku prije ponavljanja.';return}
+   if(dialog.open)dialog.close();
+   input.value=question;input.dispatchEvent(new Event('input',{bubbles:true}));input.form.requestSubmit();
+  };
+  head.append(fold,enlarge,listen,control);inner.append(title,address,stage,nav,list,note);root.append(head,status,caption,inner);
   const dialog=node('dialog');
   dialog.className='clea-browser-dialog';dialog.setAttribute('aria-label','Prošireni pregled istraživanja');
-  const slot=node('section');slot.className='clea-browser-slot';slot.append(root,dialog);
+  const slot=node('section');slot.className='clea-browser-slot';slot.append(preview,root,dialog);
   body.after(slot);
   let imageURL;
-  function showJPEG(data){
-   if(!frame.isConnected)address.after(frame);
+  function reset(){
+   history.length=0;cursor=-1;nav.hidden=marker.hidden=frame.hidden=true;title.textContent=preview.textContent='';
+   frame.removeAttribute('src');if(imageURL)URL.revokeObjectURL(imageURL);imageURL=null;
+  }
+  function showJPEG(data,event,url){
+   history.push({data,url,pointer:event.pointer,title:String(event.title||'').slice(0,150),y:Number(event.y)||0});
+   if(history.length>6)history.shift();
+   display(history.length-1);
+  }
+  function display(i){
+   if(!history[i])return;
+   cursor=i;const {data,url,pointer,title:label,y}=history[i];
+   title.textContent=label||new URL(url).hostname;
+   address.replaceChildren(anchor(url,url));nav.hidden=false;
+   prev.disabled=!i;next.disabled=i===history.length-1;
+   position.textContent=(i+1)+' / '+history.length+' · '+y+' px';
+   frame.alt='Snimak stranice '+new URL(url).hostname+' · položaj '+y+' px';
+   marker.hidden=!(Number.isFinite(pointer?.x)&&Number.isFinite(pointer?.y)&&pointer.x>=0&&pointer.x<820&&pointer.y>=0&&pointer.y<490);
+   if(!marker.hidden){marker.style.left=pointer.x/820*100+'%';marker.style.top=pointer.y/490*100+'%'}
+
    if(imageURL)URL.revokeObjectURL(imageURL);
    if(location.pathname.startsWith('/studio/')){
     const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
@@ -227,9 +276,13 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
    }else frame.src='data:image/jpeg;base64,'+data;
    frame.hidden=false;
   }
+  refresh();
+  const state=new MutationObserver(refresh);
+  state.observe(body,{attributes:true,attributeFilter:['aria-busy']});
+  if(article?.parentElement)state.observe(article.parentElement,{childList:true});
   const cleanup=new MutationObserver(()=>{
    if(slot.isConnected)return;
-   cleanup.disconnect();if(imageURL)URL.revokeObjectURL(imageURL);if(speaking)speaker.stop();
+   cleanup.disconnect();state.disconnect();if(imageURL)URL.revokeObjectURL(imageURL);if(speaking)speaker.stop();
   });
   cleanup.observe(document.body,{childList:true,subtree:true});
   function expand(show){
@@ -244,7 +297,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   };
   dialog.onclose=()=>{slot.prepend(root);enlarge.textContent='Proširi';enlarge.focus({preventScroll:true})};
   root.scrollIntoView({block:'nearest'});
-  return {root,frame,status,address,list,note,showJPEG,expand,seen:new Set(),dialog};
+  return {root,frame,status,address,list,note,preview,reset,refresh,marker,showJPEG,expand,seen:new Set(),dialog};
  }
  // Only confirmed public registry observations. Keep at most 12 in the tab.
  function compare(url,event){
@@ -298,7 +351,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   const path='/dokumentacija.html',url=new URL(path,location.origin).href;
   root.dataset.phase='guide';status.textContent='Pretražujem javne upute BL CLEA 7 na uređaju…';
   address.replaceChildren(anchor(url,'clea7.brzoilokalno.com'+path));
-  const tokens=new Set(words(q).filter(w=>!['sto','sta','kako','sam','ako','ili','koji','gdje','ima','mogu','sve','koja','moze','ovo','ono','mene','zasto','ali','dali'].includes(w)));
+  const tokens=new Set(words(q).filter(w=>!['sto','sta','kako','naziv','kratak','samo','daj','tako','napisi','bez','nije','sada','onda','jedan','ovo','prema','koje','kada','dok','ovaj','kao','moj','gdje','nam','nakon','iste','isti','sam','ako','ili','koji','gdje','ima','mogu','sve','koja','moze','ovo','ono','mene','zasto','ali','dali'].includes(w)));
   try{
    const lines=await guide(path);
    if(!root.isConnected||root.dataset.phase!=='guide')return;
@@ -330,6 +383,12 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   });
   watch.observe(document.documentElement,{childList:true,subtree:true});
  }
+ function preliminary(body,event){
+  if(!body?.isConnected||!publicLink(event.url)||typeof event.text!=='string')return;
+  let ui=panels.get(body);
+  if(!ui){ui=panel(body);panels.set(body,ui)}
+  ui.preview.textContent=event.text.slice(0,330);
+ }
  function observe(body,event){
   if(!body?.isConnected||!Object.hasOwn(labels,event.phase))return;
   const url=publicLink(event.url);
@@ -339,15 +398,15 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
    ui.reader?.remove();ui.address.replaceChildren();ui.expand(true);
   }
   const {frame,status,address,list,note,seen}=ui;
-  if(event.phase==='search'){ui.root.querySelector('p[role=status]').textContent='';list.replaceChildren();seen.clear();frame.hidden=true;address.replaceChildren();note.textContent=''}
+  if(event.phase==='search'){ui.reset();ui.reader?.remove();ui.root.querySelector('p[role=status]').textContent='';list.replaceChildren();seen.clear();frame.hidden=true;address.replaceChildren();note.textContent=''}
   status.textContent=labels[event.phase];
-  ui.root.dataset.phase=event.phase;
+  ui.root.dataset.phase=event.phase;ui.refresh();
   if(url){
    if(event.excerpt)excerpt(ui,[{text:event.excerpt.slice(0,600)}],0);
-   if(address.firstChild?.href!==url){address.replaceChildren(anchor(url,url));frame.hidden=true}
-   if(['view','scroll'].includes(event.phase)&&typeof event.image==='string'&&event.image.length<=63000&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(event.image)){
+   if(address.firstChild?.href!==url){address.replaceChildren(anchor(url,url));frame.hidden=ui.marker.hidden=true}
+   if(['view','scroll','type','move','click'].includes(event.phase)&&typeof event.image==='string'&&event.image.length<=63000&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(event.image)){
     frame.alt='Snimak stranice '+new URL(url).hostname+' · položaj '+Number(event.y)+' px';
-    ui.showJPEG(event.image);
+    ui.showJPEG(event.image,event,url);
     if(event.phase==='scroll')status.textContent+=' · '+Number(event.y)+' px';
    }
    if(event.phase==='read'&&!seen.has(url)&&seen.size<5){
@@ -374,6 +433,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
  }
  // Only the existing live user request, never cloud or background resubmission.
  async function request(url,options,reconnect){
+  options=globalThis.CLEAAutoResearch?.(url,options)||options;
   const res=await fetch(url,options);
   if(res.status!==429||options.signal?.aborted)return res;
   const seconds=Number(res.headers.get('Retry-After'));
@@ -389,7 +449,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   options.signal.throwIfAborted();
   return fetch(url,options);
  }
- globalThis.CLEALive=Object.freeze({observe,evidence,request});
+ globalThis.CLEALive=Object.freeze({observe,evidence,request,preliminary});
 })();
 
 // Reflect the compiler's own events. A verification receipt describes just
@@ -427,5 +487,115 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   }
   trail.after(details);
  }
- globalThis.CLEAStudioLive={step,receipt};
+ // Read only the *current* visible controls and outputs. Never inspect
+ // input values, hidden screens, the project source or chat history.
+ function sense(host,surface){
+  const wrap=document.createElement('details'),title=document.createElement('summary');
+  title.textContent='Sense · stanje aplikacije';
+  const caption=document.createElement('p'),button=document.createElement('button');
+  button.type='button';button.textContent='Pročitaj stanje';caption.setAttribute('role','status');
+  const voice=globalThis.CLEA7SenseSDK?.speaker?.();
+  let speaking=false;
+  function update(){
+   if(!wrap.open)return;
+   const entries=[];
+   for(const el of surface.querySelectorAll('button,output')){
+    if(!el.getClientRects().length||el.closest('[hidden],[aria-hidden=true]'))continue;
+    const label=el.getAttribute('aria-label')||'';
+    const value=el.innerText.trim();
+    const text=el.tagName==='OUTPUT'?[label,value].filter(Boolean).join(' '):'Dugme '+(label||value)+(el.disabled?' (nedostupno)':'');
+    if(text.trim())entries.push(text.slice(0,110));
+    if(entries.length===20)break;
+   }
+   const next=entries.join('. ')||'U ovom prikazu nema vidljivih dugmadi ni izlaznih vrijednosti.';
+   if(next!==caption.textContent)caption.textContent=next;
+  }
+  const watcher=new MutationObserver(update);
+  wrap.ontoggle=()=>{
+   watcher.disconnect();
+   if(!wrap.open){if(speaking)voice.stop();return}
+   watcher.observe(surface,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','aria-label','aria-hidden','disabled']});
+   update();
+  };
+  const cleanup=new MutationObserver(()=>{
+   if(wrap.isConnected)return;
+   watcher.disconnect();cleanup.disconnect();if(speaking)voice.stop();
+  });
+  cleanup.observe(document.body,{childList:true,subtree:true});
+  const hint=document.createElement('p');hint.setAttribute('role','status');
+  button.onclick=async()=>{
+   if(speaking){voice.stop();return}
+   update();
+   const voices=voice?.voices?.()||[];
+   const v=['bs','hr','sr'].map(code=>voices.find(x=>x.local&&x.language?.toLowerCase().split('-')[0]===code)).find(Boolean);
+   if(!v){hint.textContent='Nema odgovarajućeg lokalnog glasa. Stanje je dostupno čitaču ekrana.';return}
+   hint.textContent='';speaking=true;button.textContent='Zaustavi čitanje';
+   try{await voice.speak(caption.textContent,{approved:true,voiceName:v.name})}
+   catch(e){if(e.code!=='Cancelled')hint.textContent='Glas nije dostupan. Stanje je prikazano tekstom.'}
+   finally{speaking=false;button.textContent='Pročitaj stanje'}
+  };
+  wrap.append(title,caption,button,hint);surface.before(wrap);
+ }
+ globalThis.CLEAStudioLive={step,receipt,sense};
+})();
+
+// Shortcuts share the existing composer, permissions, Runtime and Studio.
+(()=>{
+ if(!globalThis.document?.body||!globalThis.MutationObserver)return;
+ const by=id=>document.getElementById(id);
+ const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el};
+ function install(){
+  const field=by('chat-question')||by('home-question');
+  if(!field?.form||field.form.querySelector('.clea-pick'))return;
+  const home=field.id==='home-question',open=node('button',home?'+':'＋ Alati');
+  const sheet=node('dialog',''),head=node('header',''),grid=node('div',''),dismiss=node('button','Zatvori');
+  open.className='clea-pick';open.type=dismiss.type='button';open.setAttribute('aria-label','CLEA alati');open.setAttribute('aria-haspopup','dialog');
+  sheet.className='clea-sheet';sheet.setAttribute('aria-label','CLEA alati');
+  head.append(node('strong','CLEA · Alati'),dismiss);sheet.append(head,grid);
+  document.body.append(sheet);
+  if(home)field.before(open);else field.form.querySelector('.chat-composer-actions')?.prepend(open);
+  dismiss.onclick=()=>sheet.close();
+  function choose(name,fn){
+   const b=node('button',name);b.type='button';b.onclick=()=>{sheet.close();fn()};grid.append(b);
+  }
+  function jump(name,path){
+   const a=node('a',name);a.href=path;a.target='_blank';a.rel='noopener';a.onclick=()=>sheet.close();grid.append(a);
+  }
+  function expose(el){
+   for(let a=el.parentElement;a;a=a.parentElement)if(a.tagName==='DETAILS')a.open=true;
+   el.scrollIntoView({block:'center'});el.focus();
+  }
+  open.onclick=()=>{
+   grid.replaceChildren();
+   const mode=by('clea-ai-task-mode');
+   function select(value,prefix=''){
+    if(mode){mode.value=value;mode.dispatchEvent(new Event('change',{bubbles:true}))}
+    if(prefix&&!field.value.toLowerCase().startsWith(prefix.toLowerCase())){
+     field.value=prefix+field.value;field.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    field.focus();field.setSelectionRange(field.value.length,field.value.length);
+   }
+   if(mode)choose('Automatski',()=>select('auto'));
+   if(mode)choose('Razgovor',()=>select('chat'));else jump('Cijeli razgovor','/razgovor/');
+   choose('Pretraži web',()=>select('web',mode?'':'Pretraži '));
+   const live=field.form.closest('.clea-chat-room,.ai-phone')?.querySelectorAll('.clea-live');
+   if(live?.length)choose('Proširi CLEA Browser',()=>live[live.length-1].querySelector('header button:nth-child(2)').click());
+   choose('Kreiraj aplikaciju',()=>select('create','Napravi aplikaciju za '));
+   choose('Generiši sliku',()=>select('auto','Generiši sliku '));
+   choose('Nacrtaj',()=>select('auto','Nacrtaj '));
+   const editor=document.querySelectorAll('[data-draw-editor]');
+   if(editor.length)choose('Slojevi i animacija',()=>{const e=editor[editor.length-1];e.open=true;expose(e.querySelector('summary'))});
+   choose('3D scena',()=>select('auto','Napravi 3D scenu '));
+   const studio='/studio/workbench/?workspace=';
+   for(const [title,id] of [['DRAW i dizajn','draw'],['BIL programiranje','bil'],['Moji projekti','projects']])jump(title,studio+id);
+   jump('Analiza dokumenata','/sense/?action=compare');jump('Slika u tekst · OCR','/sense/?action=ocr');
+   jump('Sense','/sense/');
+   for(const [name,id] of [['Čitanje odgovora','clea-chat-speak-replies'],['Pamćenje razgovora','clea-save-conversation']]){
+    const el=by(id);if(el&&!el.disabled&&!el.closest('[hidden]'))choose(name,()=>expose(el));
+   }
+   sheet.showModal();
+  };
+ }
+ const watch=new MutationObserver(()=>{install();if(by('chat-form')?.querySelector('.clea-pick')||by('home-chat-form')?.querySelector('.clea-pick'))watch.disconnect()});
+ watch.observe(document.body,{subtree:true,childList:true});install();
 })();
