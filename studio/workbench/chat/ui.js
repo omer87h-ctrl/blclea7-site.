@@ -370,13 +370,13 @@ activeDraft.capsule=capsule;
 refreshBuildDrafts();
 }catch{feedback.textContent='Preglednik nije uspio sačuvati napredak izrade.';}
 }
-const publicExecutionAuthor=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>CLEA7PublicPlan.requestText(intent,{...options,authoring:{...options.authoring,...(activeDraft?{draft:{client:activeDraft.client,...(activeDraft.capsule?{capsule:activeDraft.capsule}:{})}}:{})},onBrowser:e=>globalThis.CLEALive?.observe(publicProgress?.parentElement,e),onCheckpoint:checkpointReceived,onStatus:message=>{feedback.textContent=message;status.textContent=message;if(publicProgress)publicProgress.textContent=message;}}),attempts:1,onEvent:event=>{if(event.phase==='verification'){feedback.textContent='Projekat je izvršen. Provjeravam ga i u ovom Studiju…';if(publicProgress)publicProgress.textContent=feedback.textContent;}}});
+const publicExecutionAuthor=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>CLEA7PublicPlan.requestText(intent,{...options,authoring:{...options.authoring,...(activeDraft?{draft:{client:activeDraft.client,...(activeDraft.capsule?{capsule:activeDraft.capsule}:{})}}:{})},onBrowser:e=>globalThis.CLEALive?.observe(publicProgress?.parentElement,e),onCheckpoint:checkpointReceived,onStatus:message=>{feedback.textContent=message;status.textContent=message;if(publicProgress)publicProgress.textContent=message;}}),attempts:1,onEvent:event=>{globalThis.CLEAStudioLive?.step(publicProgress?.parentElement,event.event);if(event.phase==='verification'){feedback.textContent='Projekat je izvršen. Provjeravam ga i u ovom Studiju…';if(publicProgress)publicProgress.textContent=feedback.textContent;}}});
 async function publicCreate(question,mode='create',intent=question,resumeDraft=null){
 if(loading)return;closeAIPreview();
 if(!publicExecutionAuthor){feedback.textContent='CLEA izvršni operator nije učitan.';return;}
 if(mode==='change'&&!globalThis.CLEA7Workbench&&!mobileDraft){feedback.textContent='Izaberi postojeći projekt za izmjenu.';return;}
 loading=true;submit.disabled=false;submit.textContent='Pošalji';elC('stop').disabled=false;authorController=new AbortController();input.value='';
-const body=message('CLEA AI','Pripremam projekt…');const progress=document.createElement('p');progress.setAttribute('role','status');body.append(progress);publicProgress=progress;
+const body=message('CLEA AI','Pripremam projekt…');const progress=node('p');progress.setAttribute('role','status');body.append(progress);publicProgress=progress;
 try{
 const project=globalThis.CLEA7Workbench?.snapshot?.()||null,selected=mode==='change'?globalThis.CLEA7StudioTests?.activeChecks():null,continuing=mode==='change'&&!project&&mobileDraft;
 let proposal=null;
@@ -425,22 +425,25 @@ if(activeDraft&&!proposal.previewOnly){try{localStorage.removeItem(draftPrefix+a
 feedback.textContent=proposal.previewOnly?'Nacrt možeš otvoriti i uređivati. Izgled još nije potvrđen.':'Projekat je prošao lokalnu provjeru. Pregledaj ga prije primjene.';
 if(proposal.toolSaved!==undefined)feedback.textContent+=proposal.toolSaved?' Alat je sačuvan u ovoj kartici.':' Alat nije sačuvan. Provjeri naziv i prostor za spremanje.';
 status.textContent=feedback.textContent;taskMode.value='auto';taskMode.onchange();
-}catch(error){body.textContent=error.name==='TypeError'&&/fetch|network/i.test(error.message)?'Veza s AI servisom je prekinuta.':String(error.message).replace(/Napredak i zahtjev ostaju sačuvani\. (?=Za ovaj zahtjev nema sačuvane faze)/,'');if(error.trace||error.attempts){const detail=document.createElement('details'),title=document.createElement('summary'),pre=document.createElement('pre');title.textContent='Prikaži dijagnostiku izrade';pre.textContent=JSON.stringify(error.trace||error.attempts,null,2);detail.append(title,pre);body.append(detail);}if(!interrupting&&!input.value&&!queuedQuestion)input.value=question;feedback.textContent=activeDraft?.capsule?'Izradu možeš nastaviti iz sačuvane faze na ovom uređaju.':'Izrada nije završena. Opis je vraćen u polje za poruku.';body.parentElement.dataset.mode='interrupted';
+}catch(error){body.textContent=error.name==='TypeError'&&/fetch|network/i.test(error.message)?'Veza s AI servisom je prekinuta.':String(error.message).replace(/Napredak i zahtjev ostaju sačuvani\. (?=Za ovaj zahtjev nema sačuvane faze)/,'');if(error.trace||error.attempts){const detail=node('details'),title=node('summary'),pre=node('pre');title.textContent='Prikaži dijagnostiku izrade';pre.textContent=JSON.stringify(error.trace||error.attempts,null,2);detail.append(title,pre);body.append(detail);}if(!interrupting&&!input.value&&!queuedQuestion)input.value=question;feedback.textContent=activeDraft?.capsule?'Izradu možeš nastaviti iz sačuvane faze na ovom uređaju.':'Izrada nije završena. Opis je vraćen u polje za poruku.';body.parentElement.dataset.mode='interrupted';
 if(!interrupting&&mode==='create'&&!resumeDraft)offerPlan(body,question,intent);status.textContent=feedback.textContent;body.parentElement.scrollIntoView({block:'nearest'});}
 finally{activeDraft=null;publicProgress=null;authorController=null;loading=false;submit.disabled=false;submit.textContent='Pošalji';elC('stop').disabled=true;drainQueued();}
 }
-const author=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>client.ask(intent,{authoring:options.authoring,onDelta:options.onDelta,language:elC('language').value}),onEvent:event=>{if(event.phase==='model')feedback.textContent='Model sastavlja BIL aplikaciju · pokušaj '+event.attempt+'.';if(event.phase==='repair')feedback.textContent='Kompajler je odbio prijedlog. Model dobija stvarnu dijagnostiku za ispravku.';if(event.phase==='runtime'&&event.event.pillar){const list=elC('events'),li=document.createElement('li');li.textContent=event.event.pillar+' · '+event.event.state;list.prepend(li);while(list.children.length>40)list.lastElementChild.remove();}}});
-function downloadSource(source){const url=URL.createObjectURL(new Blob([source],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='moja-clea-aplikacija.bil';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+const author=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>client.ask(intent,{authoring:options.authoring,onDelta:options.onDelta,language:elC('language').value}),onEvent:event=>{if(event.phase==='model')feedback.textContent='Model sastavlja BIL aplikaciju · pokušaj '+event.attempt+'.';if(event.phase==='repair')feedback.textContent='Kompajler je odbio prijedlog. Model dobija stvarnu dijagnostiku za ispravku.';if(event.phase==='runtime'&&event.event.pillar){const list=elC('events'),li=node('li');li.textContent=event.event.pillar+' · '+event.event.state;list.prepend(li);while(list.children.length>40)list.lastElementChild.remove();}}});
+function downloadSource(source){const url=URL.createObjectURL(new Blob([source],{type:'text/plain;charset=utf-8'})),a=node('a');a.href=url;a.download='moja-clea-aplikacija.bil';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 let aiPreview=null,trial=null;
 function closeAIPreview(){if(aiPreview){const ticket=aiPreview;aiPreview=null;ticket.engine?.close();if(ticket.host.open)ticket.host.close();ticket.host.remove();if(ticket.previousFocus?.isConnected)ticket.previousFocus.focus({preventScroll:true});}}
-async function showAIPreview(proposal){
+async function showAIPreview(proposal,inline){
+if(!inline&&aiPreview?.proposal===proposal&&aiPreview.inline){
+const t=aiPreview,d=node('dialog');d.className=t.host.className;d.setAttribute('aria-label',t.host.getAttribute('aria-label'));d.dataset.aiAppPreview='true';d.append(...t.host.childNodes);t.host.replaceWith(d);document.body.append(d);t.host=d;t.inline=null;d.onclose=()=>{if(aiPreview===t)closeAIPreview()};d.showModal();return;
+}
 closeAIPreview();
-const mobile=matchMedia('(max-width:600px)').matches;
-const host=document.createElement(mobile?'dialog':'section'),header=document.createElement('h2'),note=document.createElement('p'),surface=document.createElement('div'),close=document.createElement('button');
+const mobile=!inline&&matchMedia('(max-width:600px)').matches;
+const host=node(mobile?'dialog':'section'),header=node('h2'),note=node('p'),surface=node('div'),close=node('button');
 host.className='panel ai-app-preview';host.dataset.aiAppPreview='true';host.setAttribute('aria-label','Pregled aplikacije: '+proposal.application.name);surface.className='ai-preview-surface';header.textContent=(proposal.previewOnly?'Vizuelno neprovjereno · ':'')+proposal.application.name;note.textContent='Interaktivni pregled · privremeni podaci · postojeći projekt nije promijenjen.';
 close.type='button';close.textContent='Zatvori pregled';close.onclick=closeAIPreview;
-const previousFocus=document.activeElement;host.append(header,note,close,surface);if(mobile)document.body.append(host);else form.after(host);
-const ticket={host,engine:null,previousFocus};aiPreview=ticket;if(mobile){host.addEventListener('cancel',event=>{event.preventDefault();closeAIPreview();});host.addEventListener('close',()=>{if(aiPreview===ticket)closeAIPreview();});host.showModal();}
+const previousFocus=document.activeElement;host.append(header,note,close,surface);if(inline)inline.after(host);else if(mobile)document.body.append(host);else form.after(host);
+const ticket={host,engine:null,previousFocus,proposal,inline};aiPreview=ticket;if(mobile){host.addEventListener('cancel',event=>{event.preventDefault();closeAIPreview();});host.addEventListener('close',()=>{if(aiPreview===ticket)closeAIPreview();});host.showModal();}
 try{
 const candidate=new CLEA7Engine.Engine(proposal.application,{vault:new CLEA7.MemoryVault(),reality:'SHADOW',modules:null,cacheEnabled:false,notify:message=>{note.textContent=message;},render:engine=>{if(aiPreview===ticket&&!engine.closed)CLEA7Engine.mount(surface,engine);}});
 ticket.engine=candidate;await candidate.open();
@@ -474,20 +477,20 @@ return panel;
 function lab(host,src='',preview=false,verified=true){globalThis.CLEATrial?.editor(host,src,p=>proposalUI(message('CLEA AI',''),p),preview,verified);}
 function proposalUI(body,proposal){
 trial?.close();trial=globalThis.CLEATrial?.prepare(proposal)||null;
-body.replaceChildren();const heading=document.createElement('h3');heading.textContent=proposal.previewOnly?'Nacrt · vizuelno neprovjereno':proposal.sourceOrigin==='local-studio-tools'?'Studio radnje su izvršene u provjeri':'BIL aplikacija je pripremljena za pregled';
-const summary=document.createElement('p'),screens=proposal.application.bil.ir.ui.screens;summary.textContent=(proposal.modelInvoked===false?'Lokalni Studio alati · bez neuronskog modela. ':'')+screens.length+' ekrana · '+Object.keys(proposal.application.bil.ir.handlers||{}).length+' događaja. Kompajler i izolovano pokretanje su prošli. Ponašanje provjeri na stvarnim kontrolama.';
+body.replaceChildren();const heading=node('h3');heading.textContent=proposal.previewOnly?'Nacrt · vizuelno neprovjereno':proposal.sourceOrigin==='local-studio-tools'?'Studio radnje su izvršene u provjeri':'BIL aplikacija je pripremljena za pregled';
+const summary=node('p'),screens=proposal.application.bil.ir.ui.screens;summary.textContent=(proposal.modelInvoked===false?'Lokalni Studio alati · bez neuronskog modela. ':'')+screens.length+' ekrana · '+Object.keys(proposal.application.bil.ir.handlers||{}).length+' događaja. Kompajler i izolovano pokretanje su prošli. Ponašanje provjeri na stvarnim kontrolama.';
 if(proposal.previewOnly){
 heading.dataset.unverified='true';
 summary.textContent='BIL se pokreće. Vision nije potvrdio da prikaz odgovara zahtjevu. Pregledaj nacrt ili ga doradi u Studiju.';
 }
-const structure=document.createElement('ul');for(const screen of screens){const li=document.createElement('li');li.textContent=(screen.label||screen.id)+' · Broj komponenti: '+screen.children.length;structure.append(li);}
-const details=document.createElement('details'),title=document.createElement('summary'),code=document.createElement('pre');title.textContent='Pregledaj BIL izvor i stvarnu provjeru';code.textContent=proposal.source;const evidence=document.createElement('pre');evidence.textContent=JSON.stringify({scope:proposal.scope,checks:proposal.receipt.results.s3.checks,execution:proposal.execution||null,impact:proposal.impact,conversion:proposal.conversion,attempts:proposal.attempts,agentTrace:proposal.agentTrace||[]},null,2);details.append(title,code,evidence);
-const label=document.createElement('label'),review=document.createElement('input');review.type='checkbox';review.dataset.aiAppReviewed='true';label.append(review,document.createTextNode(' Pregledao/la sam prijedlog i želim ga primijeniti.'));
-const apply=document.createElement('button');apply.type='button';apply.dataset.aiAppApply='true';apply.disabled=true;apply.textContent=globalThis.CLEA7Workbench?'Primijeni i pokreni u Studiju':'Nastavi s aplikacijom u Studiju';review.onchange=()=>apply.disabled=!review.checked;
-const result=document.createElement('p');result.setAttribute('role','status');result.dataset.aiAppStatus='true';
-const download=document.createElement('button');download.type='button';download.textContent=proposal.previewOnly?'Preuzmi BIL nacrt':'Preuzmi BIL izvor';download.onclick=()=>downloadSource(proposal.source);
+const structure=node('ul');for(const screen of screens){const li=node('li');li.textContent=(screen.label||screen.id)+' · Broj komponenti: '+screen.children.length;structure.append(li);}
+const details=node('details'),title=node('summary'),code=node('pre');title.textContent='Pregledaj BIL izvor i stvarnu provjeru';code.textContent=proposal.source;const evidence=node('pre');evidence.textContent=JSON.stringify({scope:proposal.scope,checks:proposal.receipt.results.s3.checks,execution:proposal.execution||null,impact:proposal.impact,conversion:proposal.conversion,attempts:proposal.attempts,agentTrace:proposal.agentTrace||[]},null,2);details.append(title,code,evidence);
+const label=node('label'),review=node('input');review.type='checkbox';review.dataset.aiAppReviewed='true';label.append(review,document.createTextNode(' Pregledao/la sam prijedlog i želim ga primijeniti.'));
+const apply=node('button');apply.type='button';apply.dataset.aiAppApply='true';apply.disabled=true;apply.textContent=globalThis.CLEA7Workbench?'Primijeni i pokreni u Studiju':'Nastavi s aplikacijom u Studiju';review.onchange=()=>apply.disabled=!review.checked;
+const result=node('p');result.setAttribute('role','status');result.dataset.aiAppStatus='true';
+const download=node('button');download.type='button';download.textContent=proposal.previewOnly?'Preuzmi BIL nacrt':'Preuzmi BIL izvor';download.onclick=()=>downloadSource(proposal.source);
 let applied=null;
-const undo=document.createElement('button');undo.type='button';undo.textContent='Poništi ovu AI izmjenu';undo.hidden=true;
+const undo=node('button');undo.type='button';undo.textContent='Poništi ovu AI izmjenu';undo.hidden=true;
 undo.onclick=async()=>{try{const studio=globalThis.CLEA7Workbench;if(CLEA7.stable(studio.snapshot())!==applied)throw Error('Nakon primjene je napravljen novi rad. Koristi Studio historiju da ga sačuvaš.');if(typeof studio.undo==='function')await studio.undo();else document.getElementById('undo').click();undo.disabled=true;result.textContent='Vraćen je prethodni projekt kroz stvarnu Studio historiju.';}catch(error){result.textContent=error.message;}};
 apply.onclick=async()=>{if(!review.checked)return;apply.disabled=true;try{
 const studio=globalThis.CLEA7Workbench;
@@ -496,7 +499,7 @@ const boundTests=proposalTests.get(proposal);if(boundTests&&globalThis.CLEA7Stud
 const before=studio.snapshot(),application=await CLEA7AppAuthoring.recheck(proposal,before);closeAIPreview();studio.applyReviewed(application,before);applied=CLEA7.stable(studio.snapshot());undo.hidden=false;
 document.querySelector('[data-panel="draw"]')?.click();const drawRun=document.getElementById('draw-run');if(drawRun)await drawRun.onclick();else await studio.run();const active=studio.engine;if(!active||active.closed||active.project?.bil?.source!==application.bil.source)throw Error('Nije potvrđeno pokretanje aplikacije. Projekat ostaje otvoren u Studiju.');const player=document.getElementById('player');if(player){player.tabIndex=-1;player.setAttribute('aria-label',application.name);player.scrollIntoView({block:'nearest'});player.focus({preventScroll:true});}result.textContent=proposal.previewOnly?'Nacrt je otvoren. Provjeri izgled u Drawu.':'Aplikacija je stvarno pokrenuta. Isprobaj unos, dugmad i navigaciju, a zatim izvezi CLEA7 paket.';status.textContent=result.textContent;
 }catch(error){result.textContent=error.message;apply.disabled=!review.checked;}};
-body.append(heading,summary,structure);if(!proposal.application.remote)lab(body,proposal.source,!!proposal.previewOnly);if(trial)body.append(node('p',trial.hint));
+body.append(heading);globalThis.CLEAStudioLive?.receipt(body,proposal);body.append(summary,structure);if(!proposal.application.remote)lab(body,proposal.source,!!proposal.previewOnly);if(trial)body.append(node('p',trial.hint));
 if(proposal.previewOnly&&globalThis.CLEA7Visual?.renderLayers&&!globalThis.CLEAIntent?.preview(body,screens)){
  const art=screens[0]?.children?.find(n=>n.id==='bilui_artwork'&&n.type==='space');
  if(art?.children?.every(n=>n.type==='drawing'&&n.closed)){
@@ -504,7 +507,7 @@ if(proposal.previewOnly&&globalThis.CLEA7Visual?.renderLayers&&!globalThis.CLEAI
  png.onclick=()=>{try{
  const bytes=CLEA7Visual.renderLayers(art.children);
  if(!bytes)throw Error();
- const link=document.createElement('a');link.download='CLEA-Draw.png';
+ const link=node('a');link.download='CLEA-Draw.png';
  link.href=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
  }catch{result.textContent='PNG nije izvezen. BIL nacrt je sačuvan u pregledu.';}};
  body.append(png);
@@ -516,8 +519,8 @@ const compared=imageReview.status==='reviewed'&&imageReview.renderedImageInspect
 body.append(node('p',compared?'Vision je uporedio render sa zahtjevom.':'Izgled aplikacije nije potvrđen vizuelnim modelom.'));
 }
 if(Array.isArray(proposal.execution?.researchSources)&&proposal.execution.researchSources.length){
-const evidenceTitle=document.createElement('h4'),sources=document.createElement('ul');evidenceTitle.textContent='Javni izvori korišteni pri izradi';
-for(const source of proposal.execution.researchSources.slice(0,5)){try{const u=new URL(source.url);if(u.protocol!=='https:'||u.username||u.password)continue;const a=document.createElement('a'),li=document.createElement('li');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=String(source.title||u.hostname).slice(0,180);li.append(a,document.createTextNode(source.pageRead?' · stranica pročitana':' · rezultat pretrage'));sources.append(li);}catch{}}
+const evidenceTitle=node('h4'),sources=node('ul');evidenceTitle.textContent='Javni izvori korišteni pri izradi';
+for(const source of proposal.execution.researchSources.slice(0,5)){try{const u=new URL(source.url);if(u.protocol!=='https:'||u.username||u.password)continue;const a=node('a'),li=node('li');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=String(source.title||u.hostname).slice(0,180);li.append(a,document.createTextNode(source.pageRead?' · stranica pročitana':' · rezultat pretrage'));sources.append(li);}catch{}}
 if(sources.children.length)body.append(evidenceTitle,sources);
 }
 body.append(details,label,apply,download,undo,result);
@@ -546,7 +549,7 @@ if(!r.ok||/text\/html/i.test(r.headers.get('Content-Type')||''))throw Error('Ned
 return r.text();
 }});
 file=new File([html],'CLEA-aplikacija.html',{type:'text/html'});
-const a=document.createElement('a'),url=URL.createObjectURL(file);
+const a=node('a'),url=URL.createObjectURL(file);
 a.download=file.name;a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 result.textContent='Otvori preuzetu HTML datoteku u pregledniku.';
 share.hidden=!(navigator.share&&navigator.canShare?.({files:[file]}));
@@ -561,7 +564,7 @@ catch(error){if(error.name!=='AbortError')result.textContent='Datoteku možeš p
 finally{share.disabled=false;}
 };
 body.append(htmlDownload,share);
-const openWindow=document.createElement('button');openWindow.type='button';openWindow.textContent='Otvori aplikaciju u zasebnom prozoru';openWindow.dataset.aiAppWindow='true';
+const openWindow=node('button');openWindow.type='button';openWindow.textContent='Otvori aplikaciju u zasebnom prozoru';openWindow.dataset.aiAppWindow='true';
 openWindow.onclick=()=>{
 const id=CLEA7Format.newId('view'),key='clea.app-window.'+id;
 try{
@@ -577,11 +580,11 @@ result.textContent='Prozor aplikacije je otvoren. Projekt nastavljaš uređivati
 }
 
 if(proposal.projectZip&&!proposal.previewOnly){
-const projectDownload=document.createElement('button');projectDownload.type='button';projectDownload.textContent='Preuzmi Studio projekat';projectDownload.dataset.aiProjectDownload='true';
-projectDownload.onclick=async()=>{projectDownload.disabled=true;try{const z=proposal.projectZip,raw=Uint8Array.from(atob(z.base64),c=>c.charCodeAt(0));if(raw.length!==z.bytes)throw Error('Paket nije potpun.');const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',raw))].map(x=>x.toString(16).padStart(2,'0')).join('');if(hash!==z.sha256)throw Error('Paket ne odgovara provjerenom projektu.');const url=URL.createObjectURL(new Blob([raw],{type:'application/zip'})),link=document.createElement('a');link.href=url;link.download='CLEA-Studio-project.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}catch(error){result.textContent=error.message;}finally{projectDownload.disabled=false;}};body.insertBefore(projectDownload,download);
+const projectDownload=node('button');projectDownload.type='button';projectDownload.textContent='Preuzmi Studio projekat';projectDownload.dataset.aiProjectDownload='true';
+projectDownload.onclick=async()=>{projectDownload.disabled=true;try{const z=proposal.projectZip,raw=Uint8Array.from(atob(z.base64),c=>c.charCodeAt(0));if(raw.length!==z.bytes)throw Error('Paket nije potpun.');const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',raw))].map(x=>x.toString(16).padStart(2,'0')).join('');if(hash!==z.sha256)throw Error('Paket ne odgovara provjerenom projektu.');const url=URL.createObjectURL(new Blob([raw],{type:'application/zip'})),link=node('a');link.href=url;link.download='CLEA-Studio-project.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}catch(error){result.textContent=error.message;}finally{projectDownload.disabled=false;}};body.insertBefore(projectDownload,download);
 }
 body.dataset.aiAppProposal='true';const reopened=['restored-checked-draft','explicit-browser-handoff'].includes(proposal.sourceOrigin);
-if((reopened||proposal.execution||proposal.agentTrace?.length||proposal.conversion?.representation==='tools')&&!proposal.application.remote){const preview=document.createElement('button');preview.type='button';preview.textContent='Prikaži interaktivnu aplikaciju';preview.onclick=()=>showAIPreview(proposal);body.insertBefore(preview,details);if(!reopened&&!matchMedia('(max-width:600px)').matches)void showAIPreview(proposal);}
+if((reopened||proposal.execution||proposal.agentTrace?.length||proposal.conversion?.representation==='tools')&&!proposal.application.remote){const preview=node('button');preview.type='button';preview.textContent='Prikaži interaktivnu aplikaciju';preview.onclick=()=>showAIPreview(proposal);body.insertBefore(preview,details);if(!reopened)void showAIPreview(proposal,matchMedia('(max-width:600px)').matches?heading:null);}
 }
 async function authorApplication(body,question,mode){
 if(!author)throw Error('CLEA koordinacija kreiranja nije učitana. Nije korišten rezervni predložak.');

@@ -391,3 +391,41 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
  }
  globalThis.CLEALive=Object.freeze({observe,evidence,request});
 })();
+
+// Reflect the compiler's own events. A verification receipt describes just
+// the checks it ran. It says nothing about semantic or image quality.
+(()=>{
+ const names=new Map([
+  ['request.validate','Ulaz'],['source.snapshot','BIL izvor'],['bil.compile','Kompajler'],
+  ['runtime.shadow','Runtime'],['interface.describe','Studio'],['verification.report','Provjera']
+ ]);
+ function step(body,e){
+  if(!body?.isConnected||!names.has(e?.capability))return;
+  let list=body.querySelector('.clea-steps');
+  if(!list){
+   list=document.createElement('ol');list.className='clea-steps';
+   list.setAttribute('aria-label','Rad Studija');list.setAttribute('aria-live','polite');body.append(list);
+  }
+  let pill=Array.from(list.children).find(item=>item.dataset.tool===e.capability);
+  if(!pill){pill=document.createElement('li');pill.dataset.tool=e.capability;list.append(pill)}
+  pill.textContent=names.get(e.capability)+(e.state==='completed'?' ✓':' …');
+  pill.dataset.state=e.state;
+  pill.title='Od početka provjere '+Math.round(e.elapsedMs)+' ms';
+ }
+ function receipt(body,proposal){
+  for(const e of proposal.receipt?.events||[])step(body,e);
+  const checks=proposal.receipt?.results?.s3?.checks;
+  const trail=body.querySelector('.clea-steps');
+  if(!trail||!checks)return;
+  const details=document.createElement('details'),label=document.createElement('summary');
+  label.textContent='Runtime · '+checks.filter(t=>t.passed).length+' od '+checks.length+' provjera';
+  details.append(label);
+  for(const check of checks){
+   const row=document.createElement('p');
+   row.textContent=(check.passed?'✓ ':'✗ ')+(check.name==='initialization'?'Pokretanje':check.name);
+   details.append(row);
+  }
+  trail.after(details);
+ }
+ globalThis.CLEAStudioLive={step,receipt};
+})();
