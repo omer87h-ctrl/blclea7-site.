@@ -10,7 +10,7 @@
  const originalFetch=globalThis.fetch;
  if(typeof originalFetch!=='function')return;
  const modeSelect=()=>document.getElementById('clea-ai-task-mode');
- const privateInfo=/(?:token|lozink\w*|password|jmbg|iban|api[ _-]?key|sk-|gsk_|@|\b(?:telefon|adresa|zovem se|privat\w*)\b)/i;
+ const privateInfo=/(?:token|lozink\w*|password|jmbg|iban|api[ _-]?key|sk-|gsk_|@|\b\d{13}\b|\b[A-Z]{2}\d{2}(?:[\s-]*\d){10,30}\b|\+\d{1,3}[\s()./-]*(?:\d[\s()./-]*){7,12}|\b0\d{2}[\s./-]?\d{3}[\s./-]?\d{3,4}\b|\b(?:phone|telefon|address|adresa|ulica|ul\.|zovem se|privat\w*)\b)/i;
  function requestedTask(q){
   const mode=modeSelect()?.value||'auto';
   if(mode!=='auto')return mode;
