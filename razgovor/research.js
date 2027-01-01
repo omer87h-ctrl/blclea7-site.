@@ -84,11 +84,18 @@ function offer(q,message,input,mode,history=[]){
  button.disabled=field.disabled=select.disabled=true;
  if(body.nextElementSibling?.matches('.clea-browser-slot'))body.nextElementSibling.remove();
  out.textContent='Tražim izvore…';
+ const live=(phase,fields={})=>globalThis.CLEALive?.observe(body,{phase,...fields});
+ const wikiHref=(language,title)=>{
+  const slug=String(title||'').trim().replace(/ /g,'_');
+  if(!/^[\p{L}\p{M}\p{N} ._()-]{1,180}$/u.test(slug))return '';
+  return 'https://'+language+'.wikipedia.org/wiki/'+encodeURI(slug);
+ };
+ live('search');
  const base=lang==='crossref'?'https://api.crossref.org/works?rows=4&filter=type:journal-article&select=title,DOI,published,publisher&query.title=':
  lang==='npm'?'https://registry.npmjs.org/':git?'https://api.github.com/search/repositories?per_page=4&q=':'https://'+lang+'.wikipedia.org/w/api.php?origin=*&action=query&format=json&formatversion=2&generator=search&gsrlimit=4&gsrnamespace=0&prop=extracts&exintro=1&explaintext=1&exchars=320&exlimit=4&gsrsearch=';
  try{
  const res=await fetch(base+encodeURIComponent(term)+(lang==='npm'?'/latest':''),{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(8500)});
- if(lang==='npm'&&res.status===404){out.textContent='Nema javnog paketa s tom oznakom. Provjeri naziv.';return}
+ if(lang==='npm'&&res.status===404){out.textContent='Nema javnog paketa s tom oznakom. Provjeri naziv.';live('unavailable');return}
  if(!res.ok)throw Error();
  const data=await res.json();
  if(data.error)throw Error();
@@ -99,51 +106,59 @@ function offer(q,message,input,mode,history=[]){
    a.href=href;a.textContent=title.slice(0,170);a.target='_blank';a.rel='noopener noreferrer';
    p.style.overflowWrap='anywhere';
    p.append(a,doc.createTextNode(' · '+note.slice(0,180)));out.append(p);
+   live('read',{url:href,title:title.slice(0,150)});
   };
   if(lang==='npm'){
    if(data.name!==term||typeof data.version!=='string'||!/^\d+\.\d+\.\d+[-+.a-z0-9]*$/i.test(data.version))throw Error();
    // No HP needed. Validate the release record against the public latest tag.
    // Both endpoints belong to the same registry. No independent source or render claimed.
    const url=base+encodeURIComponent(term)+'/latest', release=base+encodeURIComponent(term)+'/'+data.version;
-   const emit=(phase,fields={})=>globalThis.CLEALive?.observe(body,{phase,...fields});
-   emit('search');
-   emit('read',{url,title:term+' · npm latest'});
-   emit('checking',{url:release});
+   live('read',{url,title:term+' · npm latest'});
+   live('checking',{url:release});
    try{
     const record=await fetch(release,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(5500)});
     if(!record.ok)throw Error();
     const exact=await record.json();
     if(!exact?.name||!exact?.version)throw Error();
-    emit('read',{url:release,title:'npm · zapis izdanja'});
+    live('read',{url:release,title:'npm · zapis izdanja'});
     if(exact.name!==term||exact.version!==data.version||!data.dist?.integrity||data.dist.integrity!==exact.dist?.integrity){
-     emit('inconsistent',{url});
+     live('inconsistent',{url});
      out.textContent='Zapisi se ne mogu uskladiti. Pokušaj ponovo.';
      return;
     }
-    emit('release',{url,value:data.version,at:new Date().toISOString()});
-   }catch{emit('partial',{url})}
+    live('release',{url,value:data.version,at:new Date().toISOString()});
+   }catch{live('partial',{url})}
    link('https://www.npmjs.com/package/'+term,term+' '+data.version,'npm latest'+(typeof data.license==='string'?' · '+data.license:''));
+   live('complete');
   }else{
+   let shown=0;
    for(const row of data.message.items.slice(0,4)){
     if(typeof row?.DOI!=='string'||!/^10\.\d{4,9}\/[-._;()/:a-z0-9]+$/i.test(row.DOI)||typeof row.title?.[0]!=='string')continue;
     const year=row.published?.['date-parts']?.[0]?.[0];
     link('https://doi.org/'+row.DOI,row.title[0], [Number.isInteger(year)?year:null,row.publisher,'Crossref'].filter(Boolean).join(' · '));
+    shown++;
    }
-   if(!out.childElementCount)out.textContent='Nema radova za ovaj pojam. Pokušaj na engleskom.';
+   if(!shown){out.textContent='Nema radova za ovaj pojam. Pokušaj na engleskom.';live('unavailable');}
+   else live('complete');
   }
   return;
  }
  const rows=git?data.items:(data.query?.pages||[]).sort((a,b)=>a.index-b.index);
  out.replaceChildren();
+ let shown=0;
  for(const item of rows.slice(0,4)){
  if(git?!/^[\w.-]+\/[\w.-]+$/.test(item.full_name):!Number.isSafeInteger(item.pageid))continue;
  const a=doc.createElement('a'),p=doc.createElement('p');
- a.href=git?'https://github.com/'+item.full_name:'https://'+lang+'.wikipedia.org/?curid='+item.pageid;
+ const href=git?'https://github.com/'+item.full_name:(wikiHref(lang,item.title)||('https://'+lang+'.wikipedia.org/?curid='+item.pageid));
+ a.href=href;
  a.textContent=String(git?item.full_name:item.title).slice(0,135);a.target='_blank';a.rel='noopener noreferrer';
  p.append(a,doc.createTextNode(' · '+String((git?item.description:item.extract)||'').slice(0,340)));out.append(p);
+ if(!href.includes('?'))live('read',{url:href,title:a.textContent});
+ shown++;
  }
- if(!out.childElementCount)out.textContent='Nema rezultata. Promijeni pojam ili izvor.';
- }catch{out.textContent='Izvor nije odgovorio. Pokušaj drugi izvor.'}
+ if(!shown){out.textContent='Nema rezultata. Promijeni pojam ili izvor.';live('unavailable');}
+ else live('complete');
+ }catch{out.textContent='Izvor nije odgovorio. Pokušaj drugi izvor.';live('unavailable')}
  finally{button.disabled=field.disabled=select.disabled=false}
  };
  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();button.click()}};
