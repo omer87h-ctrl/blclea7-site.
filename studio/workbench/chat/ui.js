@@ -370,7 +370,7 @@ activeDraft.capsule=capsule;
 refreshBuildDrafts();
 }catch{feedback.textContent='Preglednik nije uspio sačuvati napredak izrade.';}
 }
-const publicExecutionAuthor=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>CLEA7PublicPlan.requestText(intent,{...options,authoring:{...options.authoring,...(activeDraft?{draft:{client:activeDraft.client,...(activeDraft.capsule?{capsule:activeDraft.capsule}:{})}}:{})},onCheckpoint:checkpointReceived,onStatus:message=>{feedback.textContent=message;status.textContent=message;if(publicProgress)publicProgress.textContent=message;}}),attempts:1,onEvent:event=>{if(event.phase==='verification'){feedback.textContent='Projekat je izvršen. Provjeravam ga i u ovom Studiju…';if(publicProgress)publicProgress.textContent=feedback.textContent;}}});
+const publicExecutionAuthor=globalThis.CLEA7AppAuthoring?.create({generate:(intent,options)=>CLEA7PublicPlan.requestText(intent,{...options,authoring:{...options.authoring,...(activeDraft?{draft:{client:activeDraft.client,...(activeDraft.capsule?{capsule:activeDraft.capsule}:{})}}:{})},onBrowser:e=>globalThis.CLEALive?.observe(publicProgress?.parentElement,e),onCheckpoint:checkpointReceived,onStatus:message=>{feedback.textContent=message;status.textContent=message;if(publicProgress)publicProgress.textContent=message;}}),attempts:1,onEvent:event=>{if(event.phase==='verification'){feedback.textContent='Projekat je izvršen. Provjeravam ga i u ovom Studiju…';if(publicProgress)publicProgress.textContent=feedback.textContent;}}});
 async function publicCreate(question,mode='create',intent=question,resumeDraft=null){
 if(loading)return;closeAIPreview();
 if(!publicExecutionAuthor){feedback.textContent='CLEA izvršni operator nije učitan.';return;}
@@ -926,10 +926,11 @@ location=await new Promise(resolve=>{navigator.geolocation.getCurrentPosition(po
 if(controller.signal.aborted)return;
 }
 showPhase('Pripremam odgovor…');
-let result;try{result=await CLEA7PublicBrain.readChat(publicBetaEndpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},body:JSON.stringify({question:modelQuestion,history,...(locale?{locale}:{}),...(webSearch?{webSearch:true}:{}),...(location?{location}:{})}),credentials:'omit',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300000)])},{
+let result;try{result=await CLEA7PublicBrain.readChat(publicBetaEndpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{Accept:'application/x-ndjson;profile=clea-live-1','Content-Type':'application/json','ngrok-skip-browser-warning':'1'},body:JSON.stringify({question:modelQuestion,history,...(locale?{locale}:{}),...(webSearch?{webSearch:true}:{}),...(location?{location}:{})}),credentials:'omit',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300000)])},{
 streaming:h.streaming,
 onReconnect(){stream.reset();reply='';sources=[];showPhase('Obnavljam vezu…');},
 onFrame(event,current,refs){
+if(event.type==='browser')globalThis.CLEALive?.observe(body,event);
 if(event.type==='status')showPhase(webSearch?'Provjeravam izvore…':'Pripremam odgovor…');
 if(event.type==='heartbeat'&&!reply)body.textContent=phase+' ('+Math.floor((Date.now()-started)/1000)+' s)';
 if(event.type==='sources')globalThis.CLEA7Sources?.render(body.parentElement,refs);
