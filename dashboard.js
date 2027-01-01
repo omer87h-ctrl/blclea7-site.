@@ -55,7 +55,7 @@
     if(frame.type==='delta'){
      stream.write(reply);
     }else if(frame.type==='sources')globalThis.CLEA7Sources?.render(body.parentElement,sources);
-    else if(frame.type==='status')status.textContent=webSearch?'Provjeravam izvore…':'CLEA AI';
+    else if(frame.type==='status')status.textContent=webSearch?'Provjeravam izvore…':'Razmišljam…';
    }
   });
   if(!signal.aborted){body.dataset.engine=result.source;globalThis.CLEA7Sources?.render(body.parentElement,result.sources);}
@@ -85,7 +85,7 @@
   }
   if(visual?.kind==='vector'){handoff(visual.drawPrompt);return;}
   if(action==='create'&&!globalThis.CLEA7Chat?.lesson(value)&&!/^zapamti|^upamti/i.test(value)){handoff(value);return;}
-  const ticket=++generation;busy=true;send.disabled=true;$('clear-home-chat').disabled=false;controller=new AbortController();message('Ti',value);question.value='';const body=message('CLEA','Pripremam odgovor…');
+  const ticket=++generation;busy=true;send.disabled=true;$('clear-home-chat').disabled=false;controller=new AbortController();message('Ti',value);question.value='';const body=message('CLEA','Razmišljam…');
   try{
    let reply;
    if(CLEA7PublicBrain.selfInquiry(value)){
@@ -94,13 +94,18 @@
     history.push({role:'user',content:value},{role:'assistant',content:facts});if(history.length>80)history.splice(0,history.length-80);
     return;
    }
-   const answer=await globalThis.CLEA7SynthesisStudent?.context(value,turns).catch(()=>null);
+   const answer=globalThis.CLEAIntent?.smallTalk?.(value,history)||await globalThis.CLEA7SynthesisStudent?.context(value,turns).catch(()=>null);
    if(ticket!==generation||controller.signal.aborted)return;
    if(answer){
-    if(answer.kind==="bil-quantity"){history.push({role:"user",content:value},{role:"assistant",content:answer.text});if(history.length>80)history.splice(0,history.length-80);}
+    if(answer.kind==='social-language'){
+     await CLEAIntent.reveal(body,answer.text,log,controller.signal);
+     if(ticket!==generation||controller.signal.aborted)return;
+    }
+    if(answer.kind==="bil-quantity" ||answer.kind==="social-language"){history.push({role:"user",content:value},{role:"assistant",content:answer.text});if(history.length>80)history.splice(0,history.length-80);}
     body.textContent=answer.text;body.dataset.contextSpan=answer.kind;if(answer.sources)globalThis.CLEA7Sources?.render(body.parentElement,answer.sources);
     if(answer.modelFingerprint)body.dataset.fingerprint=answer.modelFingerprint;body.parentElement.dataset.mode=answer.modelFingerprint?'neural':'interface';
-    status.textContent='CLEA AI';log.scrollTop=log.scrollHeight;return;
+    if(answer.kind==='social-language')body.dataset.engine='CLEA · uređaj';
+    status.textContent=body.dataset.engine||'CLEA AI';log.scrollTop=log.scrollHeight;return;
    }
    if(local&&globalThis.CLEA7Chat?.lesson(value)){
     const result=await local.ask(value,{language:'bs',cacheEnabled:false}).catch(()=>null);
@@ -112,7 +117,7 @@
     }
    }
    const signal=controller.signal;
-   const hp=await healthCheck();
+   const hp=await healthCheck(!health&&Date.now()<cloudWindow.until&&Date.now()-healthAt>3000);
    if(signal.aborted||ticket!==generation)return;
    if(hp){
     try{reply=await remoteReply(value,body,signal);}
@@ -126,7 +131,10 @@
    if(ticket!==generation)return;
    const payload=reply?null:CLEA7PublicBrain.cloudConversation(value,history,consent.checked);
    if(payload&&Date.now()<cloudWindow.until)throw Error(cloudWindow.message());
-   if(reply){CLEA7PublicBrain.formatted(body,reply);body.parentElement.dataset.mode='hp';history.push({role:'user',content:value},{role:'assistant',content:reply});if(history.length>80)history.splice(0,history.length-80);status.textContent=capabilityLabel(health,hybrid);}
+   if(reply){
+    if(body.textContent==='Razmišljam…')await globalThis.CLEAIntent?.reveal?.(body,reply,log,signal);
+    if(signal.aborted||ticket!==generation)return;
+    CLEA7PublicBrain.formatted(body,reply);body.parentElement.dataset.mode='hp';history.push({role:'user',content:value},{role:'assistant',content:reply});if(history.length>80)history.splice(0,history.length-80);status.textContent=capabilityLabel(health,hybrid);}
    else if(payload){
     if(ticket!==generation||signal.aborted)return;
     if(!consent.checked)throw Error('Cloud razgovor je isključen.');
@@ -138,18 +146,21 @@
     if(ticket!==generation||signal.aborted)return;
     if(!consent.checked)throw Error('Cloud razgovor je isključen.');
     if(r.status===429)throw Error(cloudWindow.message());
-    if(!r.ok||data?.source!=='CLEA Hybrid · Cloudflare'||typeof data.reply!=='string'||!data.reply.trim()||data.reply.length>12000)throw Error('Cloudflare CLEA nije vratila odgovor. HP tunel i dalje nije dostupan.');
+    if(!r.ok||data?.source!=='CLEA Hybrid · Cloudflare'||typeof data.reply!=='string'||!data.reply.trim()||data.reply.length>12000)throw Error('Nisam dobila odgovor od servisa.');
     return data;
     });
     if(ticket!==generation||signal.aborted)return;
-    const data=result;reply=data?.reply;if(!reply||CLEA7PublicBrain.reviewRevision(value,history,reply))throw Error('Odgovor nije prošao provjeru. Pokušaj ponovo.');CLEA7PublicBrain.formatted(body,reply);body.parentElement.dataset.mode='hybrid';body.dataset.engine=data.source;history.push({role:'user',content:value},{role:'assistant',content:reply});if(history.length>80)history.splice(0,history.length-80);status.textContent='CLEA · cloud razgovor';
+    const data=result;reply=data?.reply;if(!reply||CLEA7PublicBrain.reviewRevision(value,history,reply))throw Error('Odgovor nije prošao provjeru. Pokušaj ponovo.');
+    await globalThis.CLEAIntent?.reveal?.(body,reply,log,signal);
+    if(signal.aborted||ticket!==generation)return;
+    CLEA7PublicBrain.formatted(body,reply);body.parentElement.dataset.mode='hybrid';body.dataset.engine=data.source;history.push({role:'user',content:value},{role:'assistant',content:reply});if(history.length>80)history.splice(0,history.length-80);status.textContent='CLEA · cloud razgovor';
    }
    else{if(ticket!==generation||signal.aborted)return;if(!local)throw Error('Razgovor otvori u Studiju.');if(!loaded){await local.initialize();loaded=true;}const r=await local.ask(value,{language:'bs',cacheEnabled:true});if(ticket!==generation)return;body.textContent=r.text;body.parentElement.dataset.mode=r.mode;if(r.mode!=='abstained'&&r.text){history.push({role:'user',content:value},{role:'assistant',content:r.text});if(history.length>80)history.splice(0,history.length-80);}const scope=text('small',r.mode==='bil'?'BIL provjera':'Provjereni izvori');if(r.mode==='abstained')globalThis.CLEAIntent?.offer(body,question,value,consent,history);else body.prepend(scope);status.textContent=r.mode==='abstained'?'Za duži razgovor otvori CLEA u Studiju.':'CLEA · lokalna pomoć';}
   }catch(error){
    if(ticket!==generation||controller.signal.aborted)return;
    const signal=controller.signal;
    const valid=()=>ticket===generation&&!signal.aborted&&body.isConnected;
-   const partial=body.textContent&&body.textContent!=='Pripremam odgovor…';
+   const partial=body.textContent&&body.textContent!=='Razmišljam…';
    if(!partial&&action!=='create'&&!CLEA7PublicBrain.lookupRequest(value)){
     status.textContent='Provjeravam na uređaju…';
     const device=await CLEA7PublicBrain.deviceAnswer(value,history,signal,'bs');
@@ -171,8 +182,19 @@
    if(!partial)body.replaceChildren();
    const info=text('span',note);
    body.previousElementSibling.textContent='Veza';body.append(info);
-   if(!question.value)question.value=value;
-   status.textContent='Poruka je sačuvana u razgovoru.';log.scrollTop=log.scrollHeight;
+   const actions=text('div','');actions.className='home-recovery';
+   for(const retry of [true,false]){
+    const button=text('button',retry?'Pokušaj ponovo':'Uredi');button.type='button';
+    button.onclick=()=>{
+     if(busy||!body.isConnected)return;
+     if(question.value&&question.value!==value){status.textContent='Prvo završi novu poruku.';question.focus();return;}
+     question.value=value;question.focus();
+     if(retry){healthAt=0;$('home-chat-form').requestSubmit();}
+    };
+    actions.append(button);
+   }
+   body.append(actions);
+   status.textContent=partial?'Odgovor je prekinut.':'Poruka je ostala u razgovoru.';log.scrollTop=log.scrollHeight;
   }
   finally{if(ticket===generation){busy=false;send.disabled=false;controller=null;question.focus();}}
  };

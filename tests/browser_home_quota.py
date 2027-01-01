@@ -47,12 +47,20 @@ with sync_playwright() as pw:
             return p.locator('#home-chat-log article').last.inner_text()
         first=submit('Kako se uči jedrenje?')
         assert 'od ' in first and 'za minutu' not in first,first
+        assert not p.input_value('#home-question')
+        p.locator('.home-recovery button').first.click()
+        p.wait_for_function("()=>!document.querySelector('#home-chat-form button').disabled")
+        assert p.locator('#home-chat-log .user').count()==1
+        p.locator('.home-recovery button').last.click()
         assert p.input_value('#home-question')=='Kako se uči jedrenje?'
         second=submit('šta')
         assert 'za minutu' not in second and 'Cloud trenutno' not in second,second
         submit('šta')
         assert len(posts)==1,posts
         assert p.locator('#home-chat-log .user').count()==2
+        for greeting in ['Alo, šta?', 'Šta ima, ba?', 'Gdje si?', 'Hvala ti']:
+            assert '?' in submit(greeting) or greeting.startswith('Hvala')
+            assert p.locator('[data-context-span="social-language"]').last.get_attribute('data-fingerprint')
         assert '119' in submit('17 * 7')
         assert 'torbu' in submit('Zapamti za ljetni izlet biram zelenu torbu')
         assert 'ruksak' in submit('Zapamti za ljetni izlet biram crveni ruksak')
