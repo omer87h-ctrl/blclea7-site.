@@ -14,3 +14,10 @@
 .clea-browser-dialog{padding:0;border:0;border-radius:16px;width:min(94vw,970px);max-height:90dvh;overflow:auto;background:var(--clea-bg,var(--bg,Canvas));color:inherit}
 .clea-browser-dialog::backdrop{background:#05161ccc}
 .clea-live :focus-visible{outline:3px solid var(--clea-focus,var(--gold,currentColor));outline-offset:2px}
+.clea-live .clea-reader{position:relative;max-block-size:9rem;overflow:auto;overscroll-behavior:contain;border-radius:.5rem;background:#f3faf8;color:#0a282c;padding:.55rem;font-size:.87rem;line-height:1.5;text-align:start}
+.clea-live .clea-reader p{margin:.35em 0;color:inherit;font-size:inherit}
+.clea-live .clea-match{background:#ccf4e9;border-inline-start:3px solid #238576;padding-inline-start:.3rem;display:block}
+.clea-browser-dialog .clea-reader{max-block-size:54vh}
+.clea-live:is([data-phase=no-match],[data-phase=offline]){padding:.25rem .55rem;font-size:.78rem}
+.clea-live:is([data-phase=no-match],[data-phase=offline]) header button:not(:first-child){display:none}
+.clea-live:is([data-phase=no-match],[data-phase=offline]) output{padding:0}

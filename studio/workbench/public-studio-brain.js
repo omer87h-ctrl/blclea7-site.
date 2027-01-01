@@ -108,7 +108,7 @@ for(let attempt=0;attempt<2;attempt++){
 options.signal.throwIfAborted();
 try{
 let res;
-try{res=await fetch(url,options);}catch(e){if(e instanceof TypeError)throw closed();throw e;}
+try{res=await (s.CLEALive?.request||fetch)(url,options,onReconnect);}catch(e){if(e instanceof TypeError)throw closed();throw e;}
 if(!res.ok){
 if([502,503,504].includes(res.status)){await res.body?.cancel().catch(()=>{});throw closed();}
 const err=await res.json().catch(()=>({}));
@@ -788,7 +788,7 @@ const cloudWindow=(()=>{
    if(quota<=Date.now())return 'Veza s modelom trenutno nije dostupna.';
    const left=Math.ceil((quota-Date.now())/1000);
    const time=new Date(quota).toLocaleTimeString('bs-BA',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
-   return 'Dosegnuta je granica zahtjeva. '+(left<90?'Pokušaj ponovo za '+left+' s.':'Sljedeći pokušaj je moguć od '+time+' po tvom vremenu.');
+   return 'Privremeno je popunjena kvota za cloud. '+(left<90?'Pokušaj ponovo za '+left+' s.':'Sljedeći pokušaj je moguć od '+time+' po tvom vremenu.');
   }
  };
 })();
