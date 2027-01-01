@@ -191,6 +191,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   const root=node('section'),head=node('header'),fold=node('button','CLEA Browser'),enlarge=node('button','Proširi');
   const status=node('output'),inner=node('section'),address=node('p'),frame=node('img'),list=node('ol'),note=node('p');
   root.className='clea-live';root.setAttribute('aria-label','CLEA Browser');
+  address.className='clea-url';
   fold.type=enlarge.type='button';fold.setAttribute('aria-expanded','true');
   frame.hidden=true;frame.width=820;frame.height=490;
   status.setAttribute('role','status');status.setAttribute('aria-atomic','true');
@@ -293,6 +294,8 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
  async function begin(body,q){
   if(!q||panels.has(body)||!body.isConnected||document.getElementById('clea-offline-help')?.checked||
    !/^https?:$/.test(location.protocol)||/\b(?:offline|bez interneta|bez mreže|ne pretražuj)\b/iu.test(q))return;
+  // Local product guide only. Ordinary questions use the live internet panel.
+  if(!/\b(?:clea|bil|studio|sense|sdk|runtime)\b/i.test(q))return;
   const ui=panel(body);panels.set(body,ui);
   const {root,status,address}=ui;
   const path='/dokumentacija.html',url=new URL(path,location.origin).href;
@@ -339,7 +342,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
    ui.reader?.remove();ui.address.replaceChildren();ui.expand(true);
   }
   const {frame,status,address,list,note,seen}=ui;
-  if(event.phase==='search'){ui.root.querySelector('p[role=status]').textContent='';list.replaceChildren();seen.clear();frame.hidden=true;address.replaceChildren();note.textContent=''}
+  if(event.phase==='search'){ui.root.querySelector('p[role=status]').textContent='';list.replaceChildren();seen.clear();frame.hidden=true;address.replaceChildren();note.textContent='';ui.root.scrollIntoView({block:'nearest'})}
   status.textContent=labels[event.phase];
   ui.root.dataset.phase=event.phase;
   if(url){
@@ -357,7 +360,29 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
    if(event.phase==='conflict')note.textContent='Izvori se ne slažu. Vrijednost nije potvrđena.';
   }
   if(event.phase==='complete')status.textContent+=' · '+seen.size+' '+(seen.size===1?'izvor':'izvora');
+  if(event.phase==='read'&&url&&/^[a-z]{2}\.wikipedia\.org$/.test(new URL(url).hostname))wikiPage(ui,url);
  }
+ async function wikiPage(ui,url){
+  const page=new URL(url);
+  const title=decodeURIComponent(page.pathname.replace(/^\/wiki\//,''));
+  if(!title||title.includes(':')||ui.wiki===url)return;
+  ui.wiki=url;
+  try{
+   const api='https://'+page.hostname+'/w/api.php?origin=*&action=query&prop=extracts&exintro=1&explaintext=1&exchars=900&format=json&formatversion=2&redirects=1&titles='+encodeURIComponent(title.replace(/_/g,' '));
+   const res=await fetch(api,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(7000)});
+   if(!res.ok||!ui.root.isConnected)return;
+   const row=(await res.json())?.query?.pages?.[0];
+   const text=typeof row?.extract==='string'?row.extract.trim():'';
+   if(!text||ui.root.dataset.phase==='view')return;
+   excerpt(ui,[{heading:true,text:String(row.title||title).slice(0,160)},{heading:false,text:text.slice(0,900)}],0);
+   ui.status.textContent='Wikipedia · tekst stranice';
+  }catch{}
+ }
+ globalThis.document?.addEventListener('clea:live-search',()=>{
+  const nodes=[...document.querySelectorAll('#home-chat-log .home-message:not(.user):not([data-mode="founder"]) > div, #chat-log .chat-message.assistant:not([data-mode="founder"]) > div')];
+  const body=nodes.at(-1);
+  if(body)observe(body,{phase:'search'});
+ });
  globalThis.document?.addEventListener('click',e=>{
   if(e.target.closest?.('#clear-home-chat,#chat-clear'))try{sessionStorage.removeItem(key)}catch{}
  });

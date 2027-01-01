@@ -37,3 +37,14 @@
 1. Na HP računaru: u servisu za `/chat/stream` emitovati `{type:"browser",phase:"view"|"scroll",url,title,image:"<base64 JPEG>",y}` tokom Playwright izvršavanja (posle `page.goto` i svakog `scroll`/`click`). Frontend `razgovor/research.js` (`CLEALive.observe`) to već renderuje u CLEA Browser panelu.
 2. Isti most dodati na `/` (npr. u `dashboard.js` ili `index.html` učitati `razgovor/auto-research.js`).
 3. Provjeriti `razgovor/index.html` da drži aktuelne `?v=` hash-eve pri svakoj novoj izmjeni Studio fajlova.
+
+## 2027-01-01 · nastavak na istom mainu
+
+Isti repozitorij `blclea7-site.` i ista produkcija. Nema paralelne aplikacije.
+
+- Founder rečenica `Founder Omer H 1N his Clea` više se ne šalje modelu ni u pretragu. Na početnoj, u `/razgovor/` i u Studiju otvara postojeći indikator `CLEA FOUNDER MODE — Learning & Evolution`. Trajna baza i jednokratni kod ostaju na HP CLEA7500 (`python -m clea7.clea7500 --founder-code`). Javni ngrok servis tu rutu nema; nije pravljena zamjenska baza.
+- CLEA Browser se na početnoj i u Studiju pokreće za obično javno pitanje (isti `auto-research.js`). Panel je ispod odgovora, sa adresom i većim prikazom. Wikipedia stranica se stvarno čita preko njenog API-ja. Nema lažnih snimaka.
+- JPEG kadrovi i dalje dolaze samo kad HP Chromium pošalje `view`/`scroll`. Instalacija javnog servisa je i dalje zaključana na provjereni izvor; pin instalacije nije diran da se ne ugasi Qwen 9B.
+- Samsung USB: posljednji HP posao 53208930229 nije našao jedinstveni uređaj. Iz ovog okruženja telefon se ne može priključiti.
+
+Test: `node tests/test_founder_gate.cjs`, `node tests/test_research_intent.cjs`, mobilni pregled 390×844 — fraza ne dira `/chat`, panel prikazuje stvarni uvod sa bs.wikipedia.org/wiki/Sarajevo, nema horizontalnog preljeva.

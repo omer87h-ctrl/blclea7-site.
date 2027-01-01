@@ -7,14 +7,16 @@
 .clea-live button[aria-expanded=true]::before{transform:rotate(45deg)}
 .clea-live output{display:block;padding:.35em 0;color:var(--clea-mint,var(--mint,currentColor))}
 .clea-live a{color:inherit;text-decoration:underline;overflow-wrap:anywhere;word-break:break-word}
-.clea-live img:not([hidden]){display:block;width:100%;height:auto;border-radius:9px}
+.clea-live .clea-url{display:flex;align-items:center;min-height:42px;margin:.4rem 0;padding:.35rem .8rem;border:1px solid var(--clea-line,var(--line,currentColor));border-radius:999px;background:color-mix(in srgb,var(--clea-bg,Canvas) 86%,#041016)}
+.clea-live .clea-url a{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clea-live img:not([hidden]){display:block;width:100%;height:auto;max-height:min(54dvh,430px);object-fit:contain;object-position:top center;background:#07141a;border-radius:9px}
 .clea-live [hidden],.clea-live :is(p,ol):empty{display:none!important}
 .clea-live ol{padding-inline-start:1.4em}
 .clea-live :is(p,ol){margin:.4rem 0;font-size:.88em}
 .clea-browser-dialog{padding:0;border:0;border-radius:16px;width:min(94vw,970px);max-height:90dvh;overflow:auto;background:var(--clea-bg,var(--bg,Canvas));color:inherit}
 .clea-browser-dialog::backdrop{background:#05161ccc}
 .clea-live :focus-visible{outline:3px solid var(--clea-focus,var(--gold,currentColor));outline-offset:2px}
-.clea-live .clea-reader{position:relative;max-block-size:9rem;overflow:auto;overscroll-behavior:contain;border-radius:.5rem;background:#f3faf8;color:#0a282c;padding:.55rem;font-size:.87rem;line-height:1.5;text-align:start}
+.clea-live .clea-reader{position:relative;max-block-size:min(48dvh,22rem);overflow:auto;overscroll-behavior:contain;border-radius:.5rem;background:#f3faf8;color:#0a282c;padding:.55rem;font-size:.87rem;line-height:1.5;text-align:start}
 .clea-live .clea-reader p{margin:.35em 0;color:inherit;font-size:inherit}
 .clea-live .clea-match{background:#ccf4e9;border-inline-start:3px solid #238576;padding-inline-start:.3rem;display:block}
 .clea-browser-dialog .clea-reader{max-block-size:54vh}
