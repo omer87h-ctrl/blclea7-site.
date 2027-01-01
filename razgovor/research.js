@@ -211,13 +211,14 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
    catch(error){if(error.code!=='Cancelled')caption.textContent+=' · Čitanje nije uspjelo.'}
    finally{speaking=false;listen.textContent='Pročitaj pregled'}
   };
-  head.append(fold,enlarge,listen);inner.append(address,frame,list,note);root.append(head,status,caption,inner);
+  head.append(fold,enlarge,listen);inner.append(address,list,note);root.append(head,status,caption,inner);
   const dialog=node('dialog');
   dialog.className='clea-browser-dialog';dialog.setAttribute('aria-label','Prošireni pregled istraživanja');
   const slot=node('section');slot.className='clea-browser-slot';slot.append(root,dialog);
   body.after(slot);
   let imageURL;
   function showJPEG(data){
+   if(!frame.isConnected)address.after(frame);
    if(imageURL)URL.revokeObjectURL(imageURL);
    if(location.pathname.startsWith('/studio/')){
     const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
@@ -284,7 +285,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   viewport.setAttribute('aria-label','Tekst stranice u načinu za čitanje');
   const start=Math.max(0,index-2);
   for(const {heading,text} of lines.slice(start,index+4))viewport.append(node(heading?'strong':'p',text));
-  ui.reader?.remove();ui.reader=viewport;ui.frame.after(viewport);
+  ui.reader?.remove();ui.reader=viewport;ui.address.after(viewport);
   const target=viewport.children[index-start];
   target.classList.add('clea-match');
   requestAnimationFrame(()=>{if(viewport.isConnected)viewport.scrollTo({top:target.offsetTop-5,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})});
