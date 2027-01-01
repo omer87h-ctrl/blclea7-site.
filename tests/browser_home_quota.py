@@ -56,13 +56,13 @@ with sync_playwright() as pw:
             if width<850: p.evaluate("document.querySelector('button[data-view=ai]').click()")
             p.fill('#home-question',value)
             p.locator('#home-chat-form').evaluate('f=>f.requestSubmit()')
-            p.wait_for_function("()=>!document.querySelector('#home-chat-form button').disabled")
+            p.wait_for_function("()=>!document.querySelector('#home-chat-form button[type=submit]').disabled")
             return p.locator('#home-chat-log article').last.inner_text()
         first=submit('Kako se uči jedrenje?')
         assert 'od ' in first and 'za minutu' not in first,first
         assert not p.input_value('#home-question')
         p.locator('.home-recovery button').first.click()
-        p.wait_for_function("()=>!document.querySelector('#home-chat-form button').disabled")
+        p.wait_for_function("()=>!document.querySelector('#home-chat-form button[type=submit]').disabled")
         assert p.locator('#home-chat-log .user').count()==1
         p.locator('.home-recovery button').last.click()
         assert p.input_value('#home-question')=='Kako se uči jedrenje?'

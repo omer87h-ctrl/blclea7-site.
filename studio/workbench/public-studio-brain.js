@@ -60,6 +60,7 @@ for(let i=0;i+1<rows.length;i+=2){
 const u=rows[i],a=rows[i+1];
 if(u.role==='user'&&a.role==='assistant'&&u.content.trim()&&a.content.trim())turns.push([u,!sensitive.test(a.content)&&falseIdentity(a.content)?{role:'assistant',content:'[unverified]'}:a]);
 }
+if(!turns.some(t=>sensitive.test(t[0].content+t[1].content))&&s.CLEAIntent?.independent?.(question,turns))return [];
 const chosen=new Set(turns.slice(-1));
 const topics=turns.filter(([u])=>!adjustment(u.content)&&!s.CLEAIntent?.social?.(u.content));
 if(topics.length)chosen.add(topics.at(-1));

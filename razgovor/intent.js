@@ -382,6 +382,21 @@ function freshDraft(text){
   &&/\b(?:sal[au]|vic|dosjetku|stih\w*|pjesm\w*|slogan\w*|naziv\w*|naslov\w*|pricu|cestitk\w*)\b/.test(q)
   && !/\b(?:objasni|ponovi|citiraj|prevedi|doslovno|zadrzi|ukljuci|prepravi|prepis\w*|kod|primjer\w*)\b/.test(q);
 }
+// An independent writing brief need not reprocess unrelated tool results.
+// Keep references, constraints, language choices and matching prior topics.
+function independent(question,turns){
+ if(!freshDraft(question)||!turns.length)return false;
+ const q=norm(question);
+ if(!/\b(?:za|o|na temu) [a-z]{3,}/.test(q)||
+   /\b(?:ga|mu|mi je|joj|ih|im|tebi|nji\w+|tome|to|tom|tog\w*|ono\w*|ov\w*|ist\w*|ranij\w*|gore|opet|ponovo|jos|nov\w*|drugi|drugu|moj\w*|njeg\w*|njen\w*|tvoj\w*|taj|tu|ta|sad\w*|prije|prethod\w*|umjesto|nastav\w*|prema|nama|nas\w*|danas|meni|tamo|njih|od toga)\b/.test(q))return false;
+ const subject=q.split(/\b(?:za|o|na temu) /).slice(1).join(' ').match(/[a-z0-9]{4,}/g)||[];
+ if(!subject.length)return false;
+ return turns.every(([u,a])=>{
+  const prior=norm(u.content+' '+a.content);
+  if(/\b(?:zapamti|uvijek|ubuduce|odsad|od sada|jezik\w*|engles\w+|bosans\w+|english|pis[iu]|nemoj|koristi|bez|stil\w*)\b/.test(norm(u.content)))return false;
+  return !subject.some(w=>prior.includes(w.slice(0,Math.max(4,w.length-2))));
+ });
+}
 function repeatsDraft(rows,answer){
  if(!Array.isArray(rows)||!rows.length)return false;
  const sentences=words(answer).slice(0,128);
@@ -542,5 +557,5 @@ function unsupportedRating(q,history,answer){
  const given=new Set(ratings([q,...history.filter(m=>m.role==='user').map(m=>m.content)].join('\n')));
  return ratings(answer).some(x=>!given.has(x));
 }
-s.CLEAIntent=Object.freeze({freshDraft,repeatsDraft,reveal,smallTalk,recommendation,unsupportedRating,social,hostQuestion,correctionOf,checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
+s.CLEAIntent=Object.freeze({independent,freshDraft,repeatsDraft,reveal,smallTalk,recommendation,unsupportedRating,social,hostQuestion,correctionOf,checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
 })(globalThis);

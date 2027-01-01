@@ -95,5 +95,5 @@
 })();
 
 // CLEA Living Browser: start automatic internet research on the public CLEA AI page.
-(function(){var f=document.createElement("script");f.src="founder-gate.js?v=b134751981f2c6c9";f.defer=true;(document.head||document.documentElement).appendChild(f);})();
-(function(){if(location.origin!=="https://clea7.brzoilokalno.com")return;var s=document.createElement("script");s.src="auto-research.js?v=7326b0597dd7af44";s.defer=true;(document.head||document.documentElement).appendChild(s);})();
+(function(){var f=document.createElement("script");f.src="founder-gate.js?v=0d75432e39557f4e";f.defer=true;(document.head||document.documentElement).appendChild(f);})();
+(function(){if(location.origin!=="https://clea7.brzoilokalno.com")return;var s=document.createElement("script");s.src="auto-research.js?v=0cb79a90e17a90b0";s.defer=true;(document.head||document.documentElement).appendChild(s);})();

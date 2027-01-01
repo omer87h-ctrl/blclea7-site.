@@ -68,6 +68,118 @@ function prepare(proposal){
  }
  return {command,run,close(){closed=true;engine?.close();history=[];},hint:'Odvojena proba u razgovoru. Napiši „Pritisni '+actions.values().next().value.label+'“, „Stanje probe“ ili „Poništi zadnju radnju“. Projekt se ne mijenja.'};
 }
+// Only round-trip Studio's static Draw output. Never run arbitrary pasted BIL
+// in LIVE mode or discard additional logic, comments, bindings or gestures.
+function drawingPlan(source){
+ const page=s.CLEA7BIL.compile(source).ir.ui.screens[0],art=page?.children[0];
+ if(art?.id!=='bilui_artwork'||art.type!=='space'||art.children.length<3||art.children.length>18)return;
+ const children=[];
+ for(const n of art.children){
+  if(n.type!=='drawing'||!n.closed||!n.style||!/^#[0-9a-f]{6}$/i.test(n.fill))return;
+  const {x,y,width,height}=n.style;
+  if(![x,y,width,height].every(Number.isFinite)||x<0||y<0||width<1||height<1||x+width>800||y+height>500)return;
+  if(n.motion&&!['fade','slide','scale'].includes(n.motion.preset))return;
+  const layer={kind:'drawing',id:'layer_'+children.length,label:n.label,points:n.points,closed:true,
+   fill:n.fill,ink:n.ink,weight:n.weight,style:{x,y,width,height}};
+  if(n.motion)layer.motion={...n.motion};
+  children.push(layer);
+ }
+ const plan={format:'clea7.studio-tools/1',operations:[
+  {tool:'project.create',grammar:'classic',screen:'home',title:page.label},
+  {tool:'ui.compose',screen:'home',nodes:[{kind:'space',id:'artwork',label:art.label,size:[800,500],children}]}
+ ],checks:[]};
+ return s.CLEA7StudioTools.emit(plan).source===source?plan:null;
+}
+function drawEditor(host,source,accept,make){
+ let plan;
+ try{plan=drawingPlan(source);}catch{return;}
+ if(!plan)return;
+ const layers=plan.operations[1].nodes[0].children;
+ const section=make('details',''),fields=make('div',''),surface=make('div',''),status=make('p','');
+ section.dataset.drawEditor='true';
+ status.setAttribute('role','status');
+ section.append(make('summary','DRAW · Uredi slojeve i animaciju'),
+  make('p','Vektorski nacrt 800 × 500. X i Y se mjere od gornjeg lijevog ugla. Promjene ostaju u ovoj kartici.'),fields);
+ function field(caption,type,min,max){
+  const label=make('label',caption),el=make(type==='select'?'select':'input','');
+  if(type!=='select')el.type=type;
+  if(type==='number'){el.min=min;el.max=max;el.step='any';el.required=true;}
+  label.append(el);fields.append(label);return el;
+ }
+ function option(el,value,caption){const o=make('option',caption);o.value=value;el.append(o);}
+ const select=field('Sloj','select'),fill=field('Ispuna','color'),x=field('X','number',0,799),y=field('Y','number',0,499);
+ const width=field('Širina','number',1,800),height=field('Visina','number',1,500);
+ const motion=field('Ulazna animacija','select'),duration=field('Trajanje (ms)','number',1,2000);
+ duration.step='1';
+ layers.forEach((n,i)=>option(select,i,(i+1)+' · '+n.label));
+ for(const [key,title] of Object.entries({none:'Bez animacije',fade:'Pojavljivanje',slide:'Klizanje',scale:'Uvećanje'}))option(motion,key,title);
+ const show=make('button','Prikaži izmjene'),save=make('button','Provjeri i dodaj novi nacrt');
+ show.type=save.type='button';
+ section.append(show,save,status,surface);host.append(section);
+ let index=0;
+ function load(){
+  const n=layers[index];
+  fill.value=n.fill;
+  x.value=n.style.x;y.value=n.style.y;width.value=n.style.width;height.value=n.style.height;
+  motion.value=n.motion?.preset||'none';duration.value=n.motion?.duration||700;
+  duration.disabled=motion.value==='none';
+ }
+ function update(){
+  const n=layers[index],w=width.valueAsNumber,h=height.valueAsNumber;
+  const left=x.valueAsNumber,top=y.valueAsNumber;
+  if(![x,y,width,height].every(el=>el.validity.valid)||left+w>800||top+h>500){
+   status.textContent='Sloj mora ostati unutar okvira 800 × 500.';return false;
+  }
+  if(motion.value!=='none'&&!duration.validity.valid){
+   status.textContent='Trajanje treba biti cijeli broj od 1 do 2000 ms.';return false;
+  }
+  n.style={x:left,y:top,width:w,height:h};
+  if(n.fill.toLowerCase()!==fill.value){
+   if(n.ink===n.fill)n.ink=fill.value;
+   n.fill=fill.value;
+  }
+  if(motion.value==='none')delete n.motion;
+  else n.motion={preset:motion.value,duration:duration.valueAsNumber};
+  return true;
+ }
+ load();
+ select.onchange=()=>{if(!update()){select.value=index;return;}index=Number(select.value);load();};
+ motion.onchange=()=>{duration.disabled=motion.value==='none';};
+ fields.oninput=()=>{surface.replaceChildren();status.textContent='';};
+ async function render(add){
+  if(show.disabled||!update())return;
+  const controls=section.querySelectorAll('input,select,button');
+  controls.forEach(el=>el.disabled=true);
+  status.textContent='Provjeravam BIL u Runtimeu…';
+  let engine;
+  try{
+   const candidate=await s.CLEA7AppAuthoring.operate(plan,{mode:'create'});
+   if(!section.isConnected)return;
+   candidate.previewOnly=true;
+   if(add){
+    accept(candidate);
+    status.textContent='Novi nacrt je u razgovoru. Izvornik je sačuvan.';return;
+   }
+   engine=new s.CLEA7Engine.Engine(candidate.application,{vault:new s.CLEA7.MemoryVault(),modules:null,cacheEnabled:false});
+   await engine.open();
+   if(!section.isConnected)return;
+   s.CLEA7Engine.mount(surface,engine);
+   const states=engine.bilPresentation.map(n=>n.appearance?.motion||n.motion);
+   status.textContent=states.includes('reduced-motion')?'Smanjeno kretanje je uključeno.':
+    states.includes('playing')?'Runtime je pokrenuo animaciju.':
+    layers.some(n=>n.motion)?'Animacija nije pokrenuta. Prikazan je statičan nacrt.':'Pregled u Runtimeu.';
+   surface.scrollIntoView({block:'nearest'});
+   const active=engine;
+   Promise.allSettled(active.motion.map(a=>a.finished)).then(()=>active.close());
+   engine=null;
+  }catch(e){status.textContent='Nacrt nije promijenjen. '+String(e.message||e).slice(0,240);}
+  finally{
+   engine?.close();controls.forEach(el=>el.disabled=false);
+   duration.disabled=motion.value==='none';
+  }
+ }
+ show.onclick=()=>render(false);save.onclick=()=>render(true);
+}
 function editor(host,source,accept,previewOnly=false,verified=true){
  const doc=host.ownerDocument;
  const make=(tag,caption)=>{const el=doc.createElement(tag);el.textContent=caption;return el;};
@@ -97,6 +209,7 @@ function editor(host,source,accept,previewOnly=false,verified=true){
    area.focus();
   }finally{run.disabled=area.readOnly=false;restore.disabled=!stable;}
  };
+ if(verified&&previewOnly&&source&&!s.CLEA7Workbench)drawEditor(host,source,accept,make);
  section.append(title,area,run,restore,note);host.append(section);
 }
 s.CLEATrial=Object.freeze({prepare,editor});
