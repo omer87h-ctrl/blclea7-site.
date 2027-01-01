@@ -156,11 +156,33 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   fold.type=enlarge.type='button';fold.setAttribute('aria-expanded','true');
   frame.hidden=true;frame.width=820;frame.height=490;
   status.setAttribute('role','status');status.setAttribute('aria-atomic','true');
-  head.append(fold,enlarge);inner.append(address,frame,list,note);root.append(head,status,inner);
+  const listen=node('button','Pročitaj pregled'),caption=node('p');
+  listen.type='button';caption.setAttribute('role','status');
+  let speaking=false;
+  const speaker=globalThis.CLEA7SenseSDK?.speaker?.();
+  listen.onclick=async()=>{
+   if(speaking){speaker.stop();return}
+   const domains=[...new Set([...list.querySelectorAll('a')].map(a=>a.hostname))];
+   const text=[status.textContent,...domains,note.textContent].filter(Boolean).join('. ');
+   const voices=speaker?.voices()||[];
+   const voice=['bs','hr','sr'].map(lang=>voices.find(v=>v.local&&v.language?.split('-')[0]===lang)).find(Boolean);
+   caption.textContent=text;
+   if(!voice){caption.textContent+=' · Nema odgovarajućeg lokalnog glasa.';return}
+   speaking=true;listen.textContent='Zaustavi čitanje';
+   try{await speaker.speak(text,{approved:true,voiceName:voice.name})}
+   catch(error){if(error.code!=='Cancelled')caption.textContent+=' · Čitanje nije uspjelo.'}
+   finally{speaking=false;listen.textContent='Pročitaj pregled'}
+  };
+  head.append(fold,enlarge,listen);inner.append(address,frame,list,note);root.append(head,status,caption,inner);
   const dialog=node('dialog');
   dialog.className='clea-browser-dialog';dialog.setAttribute('aria-label','Prošireni pregled istraživanja');
   const slot=node('section');slot.className='clea-browser-slot';slot.append(root,dialog);
   body.after(slot);
+  const cleanup=new MutationObserver(()=>{
+   if(slot.isConnected)return;
+   cleanup.disconnect();if(speaking)speaker.stop();
+  });
+  cleanup.observe(document.body,{childList:true,subtree:true});
   function expand(show){
    inner.hidden=!show;fold.setAttribute('aria-expanded',String(show));
    fold.title=show?'Sažmi pregled':'Prikaži pregled';
