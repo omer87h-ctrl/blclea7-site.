@@ -93,3 +93,6 @@
   if (document.readyState === 'complete') start();
   else document.addEventListener('DOMContentLoaded', start, { once: true });
 })();
+
+// CLEA Living Browser: start automatic internet research on the public CLEA AI page.
+(function(){if(location.origin!=="https://clea7.brzoilokalno.com")return;var s=document.createElement("script");s.src="auto-research.js?v=165a4c28377c6feb";s.defer=true;(document.head||document.documentElement).appendChild(s);})();
