@@ -443,7 +443,7 @@ const host=node(mobile?'dialog':'section'),header=node('h2'),note=node('p'),surf
 host.className='panel ai-app-preview';host.dataset.aiAppPreview='true';host.setAttribute('aria-label','Pregled aplikacije: '+proposal.application.name);surface.className='ai-preview-surface';header.textContent=(proposal.previewOnly?'Vizuelno neprovjereno · ':'')+proposal.application.name;note.textContent='Interaktivni pregled · privremeni podaci · postojeći projekt nije promijenjen.';
 close.type='button';close.textContent='Zatvori pregled';close.onclick=closeAIPreview;
 const previousFocus=document.activeElement;host.append(header,note,close,surface);if(inline)inline.after(host);else if(mobile)document.body.append(host);else form.after(host);
-const ticket={host,engine:null,previousFocus,proposal,inline};aiPreview=ticket;if(mobile){host.addEventListener('cancel',event=>{event.preventDefault();closeAIPreview();});host.addEventListener('close',()=>{if(aiPreview===ticket)closeAIPreview();});host.showModal();}
+globalThis.CLEAStudioLive?.sense(host,surface);const ticket={host,engine:null,previousFocus,proposal,inline};aiPreview=ticket;if(mobile){host.addEventListener('cancel',event=>{event.preventDefault();closeAIPreview();});host.addEventListener('close',()=>{if(aiPreview===ticket)closeAIPreview();});host.showModal();}
 try{
 const candidate=new CLEA7Engine.Engine(proposal.application,{vault:new CLEA7.MemoryVault(),reality:'SHADOW',modules:null,cacheEnabled:false,notify:message=>{note.textContent=message;},render:engine=>{if(aiPreview===ticket&&!engine.closed)CLEA7Engine.mount(surface,engine);}});
 ticket.engine=candidate;await candidate.open();
@@ -621,12 +621,12 @@ CLEA7AppAuthoring.adopt(imported.source,{project:CLEA7Workbench.snapshot(),previ
 
 }
 if(globalThis.CLEA7Workbench)receiveHandoff();else addEventListener('clea:studio-ready',receiveHandoff,{once:true});
-const persistenceLabel=document.createElement('label'),persistence=document.createElement('input');persistence.type='checkbox';persistence.id='clea-save-conversation';
+const persistenceLabel=node('label'),persistence=node('input');persistence.type='checkbox';persistence.id='clea-save-conversation';
 persistenceLabel.append(persistence,document.createTextNode(' Sačuvaj historiju na ovom uređaju'));
-const persistenceNote=document.createElement('small');persistenceNote.textContent='Historija javnog razgovora: do 40 razmjena u ovoj kartici; označi za čuvanje i nakon zatvaranja. Nije šifrirana. Model dobija posljednje tri razmjene i relevantni stariji kontekst. Novi razgovor briše historiju.';
+const persistenceNote=node('small');persistenceNote.textContent='Historija javnog razgovora: do 40 razmjena u ovoj kartici; označi za čuvanje i nakon zatvaranja. Nije šifrirana. Model dobija posljednje tri razmjene i relevantni stariji kontekst. Novi razgovor briše historiju.';
 controls.append(persistenceLabel,persistenceNote);
 const style=globalThis.CLEA7SynthesisStudent?.personalStyle?.();
-const learn=document.createElement('input'),learnLabel=document.createElement('label');
+const learn=node('input'),learnLabel=node('label');
 learn.type='checkbox';learn.id='clea-style-optin';learn.autocomplete='off';learn.checked=false;
 learnLabel.append(learn,' Dopuštam lokalno učenje dužine odgovora');
 const styleNotice=node('small','Samo u ovoj kartici. Klik na Kraće ili Opširnije trenira ličnu postavku iz dužine pitanja i izbora, bez teksta. Uputa za dužinu može pratiti naredna pitanja servisu. Isključi ili izbriši razgovor za brisanje naučenog.');
@@ -639,19 +639,19 @@ learn.addEventListener('change',()=>resetStyle(learn.checked));
 addEventListener('pagehide',()=>resetStyle());
 function offerLength(body,sample){
 if(!sample||!learn.checked)return;
-const group=document.createElement('div');group.dataset.lengthFeedback='';
+const group=node('div');group.dataset.lengthFeedback='';
 group.setAttribute('role','group');group.setAttribute('aria-label','Budući odgovori');
 for(const [label,value] of [['Kraće',-1],['Opširnije',1]]){
-const button=document.createElement('button');button.type='button';button.textContent=label;
+const button=node('button');button.type='button';button.textContent=label;
 button.onclick=()=>{if(learn.checked&&sample(value))group.textContent='Zapamćeno za ovu karticu.';};
 group.append(button);
 }
 body.parentElement.append(group);
 }
 
-const webLabel=document.createElement('label'),webCheck=document.createElement('input');webCheck.type='checkbox';webCheck.id='clea-public-sources';webCheck.disabled=true;
+const webLabel=node('label'),webCheck=node('input');webCheck.type='checkbox';webCheck.id='clea-public-sources';webCheck.disabled=true;
 webLabel.append(webCheck,document.createTextNode(' Koristi javne izvore'));
-const webQuery=document.createElement('input');webQuery.id='clea-web-query';webQuery.maxLength=250;webQuery.hidden=true;webQuery.setAttribute('aria-label','Pojam koji se šalje javnoj pretrazi');
+const webQuery=node('input');webQuery.id='clea-web-query';webQuery.maxLength=250;webQuery.hidden=true;webQuery.setAttribute('aria-label','Pojam koji se šalje javnoj pretrazi');
 const webNote=node('small','Možeš navesti opći pojam za istraživanje. Ako ga izostaviš pri izradi, CLEA bira javni pojam na uređaju koji obrađuje zahtjev.');
 webCheck.addEventListener('change',()=>{webQuery.hidden=!webCheck.checked;if(webCheck.checked){webQuery.value='';webQuery.placeholder='Opći pojam';webQuery.focus();}});
 controls.append(webLabel,webQuery,webNote);
@@ -726,20 +726,20 @@ return data.source==='CLEA Hybrid · Cloudflare'&&typeof data.reply==='string'&&
 function hybridEligible(question){
 return (!CLEA7PublicBrain.lookupRequest(question)||!betaState.ready&&/^(?:t?ko je (?:on|ona|autor))[?!. ]*$/i.test(question))&&hybridConsent.checked&&!prefersOffline&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&requestedTask(question)==='chat'&&globalThis.CLEA7PublicBrain.cloudChatAllowed(question);
 }
-const projects=document.createElement('nav');projects.setAttribute('aria-label','CLEA projekti na istom servisu');
+const projects=node('nav');projects.setAttribute('aria-label','CLEA projekti na istom servisu');
 for(const [href,title] of [['/studio/workbench/?workspace=clea-chat','Studio'],['/sense/','Sense'],['/studio/launcher/','Runtime']]){
-const a=document.createElement('a');a.href=href;a.textContent=title;projects.append(a,document.createTextNode(' · '));
+const a=node('a');a.href=href;a.textContent=title;projects.append(a,document.createTextNode(' · '));
 }
 controls.append(projects);
 function decorateReply(body,text){
 body.replaceChildren();let at=0;const pattern=/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
 function prose(value){CLEA7PublicBrain.prose(body,value);}
 for(const match of text.matchAll(pattern)){
-prose(text.slice(at,match.index));const pre=document.createElement('pre'),code=document.createElement('code');code.textContent=match[2];pre.append(code);body.append(pre);at=match.index+match[0].length;
+prose(text.slice(at,match.index));const pre=node('pre'),code=node('code');code.textContent=match[2];pre.append(code);body.append(pre);at=match.index+match[0].length;
 if(match[1].toLowerCase()==='bil'&&globalThis.CLEA7Core){
 lab(body,match[2],false,false);
-const check=document.createElement('button');check.type='button';check.textContent='Provjeri BIL prijedlog';
-const result=document.createElement('p');result.setAttribute('role','status');body.append(check,result);
+const check=node('button');check.type='button';check.textContent='Provjeri BIL prijedlog';
+const result=node('p');result.setAttribute('role','status');body.append(check,result);
 check.onclick=async()=>{
 try{
 const verified=await CLEA7Intelligence.verifyBIL(match[2],{metadata:{id:'ai_proposal_'+Date.now(),name:'Moj CLEA prijedlog'},modelAvailable:true});
@@ -934,6 +934,7 @@ streaming:h.streaming,
 onReconnect(note){stream.reset();reply='';sources=[];showPhase(note||'Obnavljam vezu…');},
 onFrame(event,current,refs){
 if(event.type==='sources')globalThis.CLEALive?.evidence(body,event.sources);
+if(event.type==='preliminary')globalThis.CLEALive?.preliminary(body,event);
 if(event.type==='browser')globalThis.CLEALive?.observe(body,event);
 if(event.type==='status')showPhase(webSearch?'Provjeravam izvore…':'Pripremam odgovor…');
 if(event.type==='heartbeat'&&!reply)body.textContent=phase+' ('+Math.floor((Date.now()-started)/1000)+' s)';

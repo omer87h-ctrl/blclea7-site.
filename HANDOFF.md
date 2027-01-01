@@ -48,3 +48,17 @@ Isti repozitorij `blclea7-site.` i ista produkcija. Nema paralelne aplikacije.
 - Samsung USB: posljednji HP posao 53208930229 nije našao jedinstveni uređaj. Iz ovog okruženja telefon se ne može priključiti.
 
 Test: `node tests/test_founder_gate.cjs`, `node tests/test_research_intent.cjs`, mobilni pregled 390×844 — fraza ne dira `/chat`, panel prikazuje stvarni uvod sa bs.wikipedia.org/wiki/Sarajevo, nema horizontalnog preljeva.
+
+## 2027-01-01 · Razgovor, istraživanje i Studio
+Integrisane izmjene #171 uz očuvanje privatnosti i eksplicitnog isključenja pretrage. Samo CLEA zahtjev prolazi obradu. Kontrole pregleda, odvojeni preliminarni izvod, izbornik alata, stanje aplikacije za Sense, slojevi i animacije kanonskih DRAW nacrta. Na kandidatu prošlo 78 Python testova i Chromium provjere 390 i 1280 px. Kućni limit HTTP 429 i transport testa zasebnog prozora koriste kontrolisane odgovore. Stvarni Runtime, izvoz, lokalna pohrana i ponovno otvaranje provjereni. Provjeriti javnu verziju nakon objave.
+
+Provjera HP prikaza otkrila je prazan element slike prije stvarnog snimka. Slika se sada postavlja tek nakon validnog JPEG događaja. Lokalni test izolacije sadržaja i Sense prošao bez izmjene kriterija.
+
+## 2027-01-01 · Završno objedinjavanje (Evolution, Founder, Browser, UI/CI)
+- Spojen PR #172 (`fix/clea-context-sense-20270101`) sa `main` (`6732da3`), uz očuvanje Founder Gate zaštite i `CLEAAutoResearch` privatnih filtera.
+- Popravljen pad CI-a `scripts/check_host_assets.py` (zbijeni suvišni CSS razmaci bez uklanjanja sadržaja; ukupno 67,106,501 / 67,108,864 B, `-2,363 B` ispod limita 64 MiB).
+- Popravljeni UI defekti sa produkcijske provjere: `Sense CV` prelivanje na desktopu, suženi `"Opiši svoju aplikaciju…"` unos u Studiju, skriveni `TECH` u mobilnoj Studio mreži ikona, kontrast u `Draw` / `Runtime · 7` i širine `<select>` izbornika u `/studio/workbench/`.
+- `razgovor/founder-gate.js`: prepoznaje razvojne/Evolution zahtjeve u Founder Mode i priprema kopirljivu `python -m clea7.evolution enqueue ...` naredbu bez slanja javnom modelu.
+- `tests/test_founder_gate.cjs`: podržava `CLEA_CORE_PATH`, `core/` i `BL-Clea7-by-brzoilokalno/`.
+- Backend (`omer87h-ctrl/BL-Clea7-by-brzoilokalno`, grana `feat/clea-unification-evolution-20270101`, commit `30f5162`): dodan trajni lokalni `clea7/evolution.py` (`request → plan → code_edit → test → repair → commit → approval → deploy → verify_production`), oporavak nakon prekida, attempt memory, backup/rollback, sigurnosne barijere, CLI i povezivanje sa `Founder` modulom; proširena dijagnostika u `usb_compute.py`. Testovi: 29/29 Python + 115/115 Node Evolution.
+- Napomena za HP runner (`ž`, online): zadnji `Install verified reference-assisted Draw on HP` (53209480746) siguran je rollback bez diranja Qwen 9B servisa zbog nedovoljno slobodnog RAM-a (`~1935–2081 MiB`). Za aktiviranje live JPEG kadrova sa HP-a osloboditi RAM na HP računaru i ponovo pokrenuti instalacijski workflow; za Samsung A34 USB provjeriti kabl i ADB autorizaciju.

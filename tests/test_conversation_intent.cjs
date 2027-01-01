@@ -100,3 +100,14 @@ async function streamedIdentityGuard(){
  assert.deepEqual(queries[1].history,topic);
 }
 streamedIdentityGuard().catch(e=>{console.error(e);process.exitCode=1;});
+
+{
+ const history=pair('Kakvo je vrijeme u Tuzli?', 'Vedro.').concat(pair('Kada ide tramvaj?','Prema objavljenom redu vožnje.'));
+ const q='Osmisli duhovit slogan za prodavnicu kišobrana.';
+ assert.deepEqual(dialogueHistory(q,history),[]);
+ assert.deepEqual(cloudConversation(q,history,true).history,[]);
+ assert.ok(dialogueHistory('Napiši stih za taj grad.',history).length>0);
+ assert.ok(dialogueHistory(q,pair('Zovem radnju Kišobran','U redu.')).length>0);
+ assert.ok(dialogueHistory(q,pair('Odgovaraj na engleskom','Sure.')).length>0);
+ assert.equal(cloudConversation(q,pair('lozinka=private','OK'),true),null);
+}

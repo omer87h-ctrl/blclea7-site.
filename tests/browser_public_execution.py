@@ -78,7 +78,7 @@ with sync_playwright() as pw:
     with page.expect_download() as export:
         page.locator('[data-ai-html-download=true]').click()
     exported=export.value.path().read_bytes()
-    standalone=context.new_page()
+    standalone=browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)  # Isolate saved state from the Studio popup.
     standalone.route(origin+'/export.html',lambda route:route.fulfill(body=exported,content_type='text/html'))
     standalone.goto(origin+'/export.html')
     standalone.get_by_role('button',name='Advance',exact=True).click(timeout=5000)
