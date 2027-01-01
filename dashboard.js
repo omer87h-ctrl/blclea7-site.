@@ -58,11 +58,12 @@
    body.textContent=CLEA7PublicBrain.reviewedText(current,true);if(follow)log.scrollTop=log.scrollHeight;
   });
   try{
-  const result=await CLEA7PublicBrain.readChat(endpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',body:JSON.stringify({...turn,...(webSearch?{webSearch:true,question:value}:{})}),signal:AbortSignal.any([signal,AbortSignal.timeout(300000)])},{
+  const result=await CLEA7PublicBrain.readChat(endpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{Accept:'application/x-ndjson;profile=clea-live-1','Content-Type':'application/json','ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',body:JSON.stringify({...turn,...(webSearch?{webSearch:true,question:value}:{})}),signal:AbortSignal.any([signal,AbortSignal.timeout(300000)])},{
    streaming:h.streaming,limit:40000,
    onReconnect(){stream.reset();if(!signal.aborted)status.textContent='Obnavljam vezu…';},
    onFrame(frame,reply,sources){
     if(signal.aborted)return;
+    if(frame.type==='browser')globalThis.CLEALive?.observe(body,frame);
     if(frame.type==='delta'){
      stream.write(reply);
     }else if(frame.type==='sources')globalThis.CLEA7Sources?.render(body.parentElement,sources);
@@ -157,7 +158,7 @@
     }finally{if(cloudRequest===run)cloudRequest=null;}
    };
    let result,firstFailure;
-   if(fast.checked&&consent.checked&&Date.now()>=cloudWindow.until&&!CLEA7PublicBrain.lookupRequest(value)){
+   if(fast.checked&&consent.checked&&Date.now()>=cloudWindow.until&&!CLEA7PublicBrain.lookupRequest(value)&&!/(?:\bpython\w*|\brfc ?\d|\barxiv|https:\/\/|\bpypi\b)/i.test(value)){
     try{result=await cloud(true);}
     catch(error){firstFailure=error;}
    }

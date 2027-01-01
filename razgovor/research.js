@@ -130,3 +130,90 @@ function offer(q,message,input,mode,history=[]){
 }
 globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
 })();
+
+// Render observed events only. Page content is never mounted as HTML.
+(()=>{
+ const panels=new WeakMap(), key='clea.live.versions.v1';
+ const node=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el};
+ const labels={
+  search:'Tražim javne izvore…',starting:'Pokrećem izolovani preglednik…',open:'Otvaram stranicu…',
+  view:'Pregledam sadržaj',scroll:'Čitam dalje',read:'Pročitano',text:'Dostupni su tekstualni izvori',
+  busy:'Preglednik je zauzet. Koristim tekstualne izvore.',skipped:'Stranica nije prikazana.',
+  unavailable:'Prikaz nije dostupan. Provjeravam tekstualne izvore.',conflict:'Verzije se razlikuju.',
+  match:'Verzija se podudara',complete:'Pregled završen',interrupted:'Pregled je prekinut.'
+ };
+ function publicLink(value){
+  try{const u=new URL(value);if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&u.hostname.includes('.'))return u.href;}catch{}
+ }
+ function anchor(url,label){
+  const a=node('a',label);
+  a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';return a;
+ }
+ function panel(body){
+  const root=node('section'),head=node('header'),fold=node('button','CLEA Browser'),enlarge=node('button','Proširi');
+  const status=node('output'),inner=node('section'),address=node('p'),frame=node('img'),list=node('ol'),note=node('p');
+  root.className='clea-live';root.setAttribute('aria-label','CLEA Browser');
+  fold.type=enlarge.type='button';fold.setAttribute('aria-expanded','true');
+  frame.hidden=true;frame.width=820;frame.height=490;
+  status.setAttribute('role','status');status.setAttribute('aria-atomic','true');
+  head.append(fold,enlarge);inner.append(address,frame,list,note);root.append(head,status,inner);
+  const dialog=node('dialog');
+  dialog.className='clea-browser-dialog';dialog.setAttribute('aria-label','Prošireni pregled istraživanja');
+  const slot=node('section');slot.className='clea-browser-slot';slot.append(root,dialog);
+  body.after(slot);
+  function expand(show){
+   inner.hidden=!show;fold.setAttribute('aria-expanded',String(show));
+   fold.title=show?'Sažmi pregled':'Prikaži pregled';
+  }
+  expand(true);
+  fold.onclick=()=>expand(inner.hidden);
+  enlarge.onclick=()=>{
+   if(dialog.open){dialog.close();return}
+   expand(true);dialog.append(root);enlarge.textContent='Vrati u razgovor';dialog.showModal();enlarge.focus();
+  };
+  dialog.onclose=()=>{slot.prepend(root);enlarge.textContent='Proširi';enlarge.focus({preventScroll:true})};
+  root.scrollIntoView({block:'nearest'});
+  return {root,frame,status,address,list,note,seen:new Set(),dialog};
+ }
+ // Only confirmed public registry observations. Keep at most 12 in the tab.
+ function compare(url,event){
+  if(!/^https:\/\/(?:registry\.npmjs\.org\/[a-z0-9_-]+\/latest|pypi\.org\/project\/[\w.-]+\/)$/.test(url)||
+      !/^\d[\w.+-]{0,50}$/.test(event.value)||!Number.isFinite(Date.parse(event.at)))return '';
+  let text='Potvrđeno u registru i prikazu · '+event.value;
+  try{
+   const entries=JSON.parse(sessionStorage.getItem(key)||'[]');
+   const last=entries.find(r=>r.url===url);
+   if(last&&last.value!==event.value&&/^\d[\w.+-]{0,50}$/.test(last.value))text+=' · ranije '+last.value;
+   sessionStorage.setItem(key,JSON.stringify([{url,value:event.value,at:event.at},...entries.filter(r=>r.url!==url)].slice(0,12)));
+  }catch{}
+  return text;
+ }
+ function observe(body,event){
+  if(!body?.isConnected||!Object.hasOwn(labels,event.phase))return;
+  const url=publicLink(event.url);
+  let ui=panels.get(body);
+  if(!ui||!ui.root.isConnected){ui=panel(body);panels.set(body,ui)}
+  const {frame,status,address,list,note,seen}=ui;
+  if(event.phase==='search'){list.replaceChildren();seen.clear();frame.hidden=true;address.replaceChildren();note.textContent=''}
+  status.textContent=labels[event.phase];
+  ui.root.dataset.phase=event.phase;
+  if(url){
+   if(address.firstChild?.href!==url){address.replaceChildren(anchor(url,url));frame.hidden=true}
+   if(['view','scroll'].includes(event.phase)&&typeof event.image==='string'&&event.image.length<=63000&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(event.image)){
+    frame.alt='Snimak stranice '+new URL(url).hostname+' · položaj '+Number(event.y)+' px';
+    frame.src='data:image/jpeg;base64,'+event.image;frame.hidden=false;
+    if(event.phase==='scroll')status.textContent+=' · '+Number(event.y)+' px';
+   }
+   if(event.phase==='read'&&!seen.has(url)&&seen.size<5){
+    const li=node('li');li.append(anchor(url,String(event.title||url).slice(0,150)));list.append(li);seen.add(url);
+   }
+   if(event.phase==='match')note.textContent=compare(url,event);
+   if(event.phase==='conflict')note.textContent='Izvori se ne slažu. Vrijednost nije potvrđena.';
+  }
+  if(event.phase==='complete')status.textContent+=' · '+seen.size+' '+(seen.size===1?'izvor':'izvora');
+ }
+ document.addEventListener('click',e=>{
+  if(e.target.closest?.('#clear-home-chat,#chat-clear'))try{sessionStorage.removeItem(key)}catch{}
+ });
+ globalThis.CLEALive=Object.freeze({observe});
+})();
