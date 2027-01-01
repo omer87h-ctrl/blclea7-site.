@@ -178,9 +178,19 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   dialog.className='clea-browser-dialog';dialog.setAttribute('aria-label','Prošireni pregled istraživanja');
   const slot=node('section');slot.className='clea-browser-slot';slot.append(root,dialog);
   body.after(slot);
+  let imageURL;
+  function showJPEG(data){
+   if(imageURL)URL.revokeObjectURL(imageURL);
+   if(location.pathname.startsWith('/studio/')){
+    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+    imageURL=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));
+    frame.src=imageURL;
+   }else frame.src='data:image/jpeg;base64,'+data;
+   frame.hidden=false;
+  }
   const cleanup=new MutationObserver(()=>{
    if(slot.isConnected)return;
-   cleanup.disconnect();if(speaking)speaker.stop();
+   cleanup.disconnect();if(imageURL)URL.revokeObjectURL(imageURL);if(speaking)speaker.stop();
   });
   cleanup.observe(document.body,{childList:true,subtree:true});
   function expand(show){
@@ -195,7 +205,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   };
   dialog.onclose=()=>{slot.prepend(root);enlarge.textContent='Proširi';enlarge.focus({preventScroll:true})};
   root.scrollIntoView({block:'nearest'});
-  return {root,frame,status,address,list,note,seen:new Set(),dialog};
+  return {root,frame,status,address,list,note,showJPEG,seen:new Set(),dialog};
  }
  // Only confirmed public registry observations. Keep at most 12 in the tab.
  function compare(url,event){
@@ -223,7 +233,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
    if(address.firstChild?.href!==url){address.replaceChildren(anchor(url,url));frame.hidden=true}
    if(['view','scroll'].includes(event.phase)&&typeof event.image==='string'&&event.image.length<=63000&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(event.image)){
     frame.alt='Snimak stranice '+new URL(url).hostname+' · položaj '+Number(event.y)+' px';
-    frame.src='data:image/jpeg;base64,'+event.image;frame.hidden=false;
+    ui.showJPEG(event.image);
     if(event.phase==='scroll')status.textContent+=' · '+Number(event.y)+' px';
    }
    if(event.phase==='read'&&!seen.has(url)&&seen.size<5){
