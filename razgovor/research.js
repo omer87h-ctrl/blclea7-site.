@@ -216,7 +216,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   const question=article?.previousElementSibling?.querySelector(':scope>div')?.textContent;
   const active=()=>body.getAttribute('aria-busy')==='true';
   stage.className='clea-screen';marker.className='clea-pointer';marker.setAttribute('aria-hidden','true');
-  marker.hidden=nav.hidden=true;stage.append(frame,marker);
+  marker.hidden=nav.hidden=true;stage.append(marker);
   nav.setAttribute('aria-label','Zabilježeni prikazi');
   preview.className='clea-preliminary';preview.setAttribute('role','status');
   const history=[];let cursor=-1;
@@ -253,6 +253,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
    frame.removeAttribute('src');if(imageURL)URL.revokeObjectURL(imageURL);imageURL=null;
   }
   function showJPEG(data,event,url){
+   if(!frame.isConnected)stage.prepend(frame);
    history.push({data,url,pointer:event.pointer,title:String(event.title||'').slice(0,150),y:Number(event.y)||0});
    if(history.length>6)history.shift();
    display(history.length-1);

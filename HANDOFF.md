@@ -40,3 +40,5 @@
 
 ## 2027-01-01 · Razgovor, istraživanje i Studio
 Integrisane izmjene #171 uz očuvanje privatnosti i eksplicitnog isključenja pretrage. Samo CLEA zahtjev prolazi obradu. Kontrole pregleda, odvojeni preliminarni izvod, izbornik alata, stanje aplikacije za Sense, slojevi i animacije kanonskih DRAW nacrta. Na kandidatu prošlo 78 Python testova i Chromium provjere 390 i 1280 px. Kućni limit HTTP 429 i transport testa zasebnog prozora koriste kontrolisane odgovore. Stvarni Runtime, izvoz, lokalna pohrana i ponovno otvaranje provjereni. Provjeriti javnu verziju nakon objave.
+
+Provjera HP prikaza otkrila je prazan element slike prije stvarnog snimka. Slika se sada postavlja tek nakon validnog JPEG događaja. Lokalni test izolacije sadržaja i Sense prošao bez izmjene kriterija.
