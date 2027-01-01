@@ -374,6 +374,22 @@ function exactLength(text){
  return n>0&&n<=16?n:0;
 }
 const words=t=>norm(t).match(/[\p{L}\p{N}]+(?:[-'][\p{L}\p{N}]+)*/gu)||[];
+// Retain the conversation for references, but detect a repeated explanation
+// when the latest instruction asks for a short new piece of writing.
+function freshDraft(text){
+ const q=norm(text);
+ return /\b(?:ispricaj|smisli|napisi|sastavi|daj|pretvori|osmisl[i]|predlozi)\b/.test(q)
+  &&/\b(?:sal[au]|vic|dosjetku|stih\w*|pjesm\w*|slogan\w*|naziv\w*|naslov\w*|pricu|cestitk\w*)\b/.test(q)
+  && !/\b(?:objasni|ponovi|citiraj|prevedi|doslovno|zadrzi|ukljuci|prepravi|prepis\w*|kod|primjer\w*)\b/.test(q);
+}
+function repeatsDraft(rows,answer){
+ if(!Array.isArray(rows)||!rows.length)return false;
+ const sentences=words(answer).slice(0,128);
+ const last=rows.filter(m=>m.role==='assistant').slice(-2).map(m=>' '+words(m.content).join(' ')+' ');
+ for(let start=0;start+10<=sentences.length;start++)
+  if(last.some(s=>s.includes(' '+sentences.slice(start,start+10).join(' ')+' ')))return true;
+ return false;
+}
 function select(text,answer){
  if(!text?.endsWith(instruction)||!text.includes('\nVrati samo traženi tekst'))return answer;
  const brief=text.split('\nVrati samo traženi tekst')[0];
@@ -526,5 +542,5 @@ function unsupportedRating(q,history,answer){
  const given=new Set(ratings([q,...history.filter(m=>m.role==='user').map(m=>m.content)].join('\n')));
  return ratings(answer).some(x=>!given.has(x));
 }
-s.CLEAIntent=Object.freeze({reveal,smallTalk,recommendation,unsupportedRating,social,hostQuestion,correctionOf,checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
+s.CLEAIntent=Object.freeze({freshDraft,repeatsDraft,reveal,smallTalk,recommendation,unsupportedRating,social,hostQuestion,correctionOf,checkedChat,select,relevant,revise,offer,polygon,create,visual,capability,preview,facts,failure});
 })(globalThis);

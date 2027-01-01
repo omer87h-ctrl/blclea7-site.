@@ -261,7 +261,8 @@ async function checkedCloud(question,rows,payload,send,bs=true){
  if(!payload)return null;
  const focus=/^(?:a |pa |i |ali |zasto |kako onda |sta ako |ko je (?:on|ona)|moze li |what if |why )/.test(normalized(question))&&payload.history.length;
  const normal=bs&&!/^(?:Respond in English|Explain |Tell me |Write |What |How |Who |Why |Please )|\b(?:in english|na (?!bosansk)[a-z]+skom|translate|prevedi)\b/i.test(normalized(payload.question));
- const guidance=s.CLEAIntent?.social?.(question)?'':normal?'Piši prirodno na bosanskom, ijekavicom. '+(focus?'Odgovori odmah na novo pitanje u kontekstu, bez prepričavanja prethodnog odgovora. ':'')+'Provjeri logiku, podatke i jedinice. Objasni uzrok svojim riječima.':'';
+ const creative=normal&&s.CLEAIntent?.freshDraft?.(question);
+ const guidance=creative?'Piši na bosanskom. Vrati samo novi traženi tekst. Zadrži temu, bez ponovnog rješavanja prethodnog zadatka.':s.CLEAIntent?.social?.(question)?'':normal?'Piši prirodno na bosanskom, ijekavicom. '+(focus?'Odgovori odmah na novo pitanje u kontekstu, bez prepričavanja prethodnog odgovora. ':'')+'Provjeri logiku, podatke i jedinice. Objasni uzrok svojim riječima.':'';
  const caution=normal&&s.CLEAIntent?.recommendation?.(question)?
   'Samo ako se bira oprema, objasni kriterije i zatraži ključni podatak koji nedostaje u najviše četiri rečenice. Izostavi nepotvrđene tehničke vrijednosti i ne izmišljaj oznake.':'';
  const notes={rating:'Izostavi brojčane specifikacije koje korisnik nije dao. Pitaj za podatke potrebne za izbor.',greeting:'Uzvrati neformalno na pozdrav. Bez lokacije, predstavljanja i nabrajanja usluga.',dimensions:'Uporedi samo veličine iste vrste, provjeri mjerne jedinice i zaključak.',duplicate:'Odgovori drugim riječima samo na zadnje pitanje.',language:'Piši na bosanskom.',identity:'Identitet je CLEA AI.',revision:'Primijeni posljednju ispravku i tražena ograničenja.'};
@@ -272,7 +273,7 @@ async function checkedCloud(question,rows,payload,send,bs=true){
   if(!response)return null;
   const selected=s.CLEAIntent?.select(payload.question,response.reply)??response.reply;
   const text=reviewedText(selected,bs);
-  const fault=qualityFault(question,rows,text)||
+  const fault=(creative&&s.CLEAIntent.repeatsDraft(payload.history,text)?'duplicate':'')||qualityFault(question,rows,text)||
    (caution&&s.CLEAIntent.unsupportedRating(question,payload.history||[],text)?'rating':'')||(reviewRevision(question,rows,text)?'revision':'');
   if(!fault)return {...response,reply:text};
   retry=normal?notes[fault]:'Recheck your reasoning, constraints, language and units. Avoid repetition.';

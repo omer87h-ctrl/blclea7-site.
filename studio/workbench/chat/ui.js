@@ -961,7 +961,7 @@ if(controller.signal.aborted||!body.isConnected||interrupting)return;
 if(answer){
 body.dataset.engine='CLEA · preglednik';body.parentElement.dataset.mode='local';
 update(()=>decorateReply(body,answer));betaMemory.add(question,answer,persistence.checked);
-spokenReply=answer;readReply.disabled=false;feedback.textContent='';
+spokenReply=answer;readReply.disabled=false;if(autoSpeech.checked)speakReply();feedback.textContent='';
 elC('ready').textContent='Na uređaju';return;
 }
 }
@@ -1118,7 +1118,7 @@ body.parentElement.dataset.mode=answer.modelFingerprint?'neural':'interface';if(
 if(answer.kind==='social-language')body.dataset.engine='CLEA · uređaj';
 if(answer.kind==='bil-quantity'||answer.kind==='social-language')betaMemory.add(studioQuestion,answer.text,persistence.checked);
 body.dataset.contextSpan=answer.kind;if(answer.sources)globalThis.CLEA7Sources?.render(body.parentElement,answer.sources);spokenReply=answer.text;readReply.disabled=false;
-feedback.textContent=status.textContent='';input.focus();return;
+feedback.textContent=status.textContent='';if(autoSpeech.checked)speakReply();input.focus();return;
 }
 }
 if(ownerPublicHost&&!active&&!prefersOffline&&!webCheck.checked&&['auto','chat'].includes(taskMode.value)&&elC('language').value==='bs'&&globalThis.CLEA7Chat?.lesson(studioQuestion))return betaChat(studioQuestion);

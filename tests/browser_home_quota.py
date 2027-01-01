@@ -39,6 +39,19 @@ with sync_playwright() as pw:
         p.goto(SITE)
         p.evaluate("localStorage.setItem('clea.cloud.chat.v1','1')")
         p.reload()
+        fast=p.locator('#home-cloud-first')
+        assert not fast.is_checked() and fast.is_enabled()
+        fast.evaluate("el=>el.click()")
+        assert fast.is_checked()
+        p.locator('#home-cloud-consent').evaluate("el=>el.click()")
+        assert not fast.is_checked() and fast.is_disabled()
+        p.locator('#home-cloud-consent').evaluate("el=>el.click()")
+        fast.evaluate("el=>el.click()")
+        assert fast.is_checked()
+        assert p.evaluate('''()=>CLEAIntent.freshDraft("Sastavi naslov za tu priču") &&
+           !CLEAIntent.freshDraft("Ponovi naslov i objasni kako je nastao") &&
+           CLEAIntent.repeatsDraft([{role:"assistant",content:"jedan dva tri četiri pet šest sedam osam devet deset"}],
+              "Uvod. Jedan, dva tri četiri PET šest sedam osam devet deset.")''')
         def submit(value):
             if width<850: p.evaluate("document.querySelector('button[data-view=ai]').click()")
             p.fill('#home-question',value)
@@ -69,6 +82,7 @@ with sync_playwright() as pw:
         assert p.locator('#home-chat-log article').last.get_attribute('data-mode')=='neural'
         assert not p.input_value('#home-question')
         p.reload()
+        assert not fast.is_checked()
         assert p.evaluate('CLEA7PublicBrain.cloudWindow.quota-Date.now()>7000000')
         assert 'od ' in submit('Zašto se galebovi vraćaju na obalu?')
         assert len(posts)==1 and not errors,errors
