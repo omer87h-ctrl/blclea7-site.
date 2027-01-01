@@ -60,9 +60,10 @@
   try{
   const result=await CLEA7PublicBrain.readChat(endpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{Accept:'application/x-ndjson;profile=clea-live-1','Content-Type':'application/json','ngrok-skip-browser-warning':'1'},credentials:'omit',cache:'no-store',body:JSON.stringify({...turn,...(webSearch?{webSearch:true,question:value}:{})}),signal:AbortSignal.any([signal,AbortSignal.timeout(300000)])},{
    streaming:h.streaming,limit:40000,
-   onReconnect(){stream.reset();if(!signal.aborted)status.textContent='Obnavljam vezu…';},
+   onReconnect(note){stream.reset();if(!signal.aborted)status.textContent=note||'Obnavljam vezu…';},
    onFrame(frame,reply,sources){
     if(signal.aborted)return;
+    if(frame.type==='sources')globalThis.CLEALive?.evidence(body,frame.sources);
     if(frame.type==='browser')globalThis.CLEALive?.observe(body,frame);
     if(frame.type==='delta'){
      stream.write(reply);

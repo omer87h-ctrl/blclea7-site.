@@ -928,8 +928,9 @@ if(controller.signal.aborted)return;
 showPhase('Pripremam odgovor…');
 let result;try{result=await CLEA7PublicBrain.readChat(publicBetaEndpoint+(h.streaming?'/chat/stream':'/chat'),{method:'POST',headers:{Accept:'application/x-ndjson;profile=clea-live-1','Content-Type':'application/json','ngrok-skip-browser-warning':'1'},body:JSON.stringify({question:modelQuestion,history,...(locale?{locale}:{}),...(webSearch?{webSearch:true}:{}),...(location?{location}:{})}),credentials:'omit',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300000)])},{
 streaming:h.streaming,
-onReconnect(){stream.reset();reply='';sources=[];showPhase('Obnavljam vezu…');},
+onReconnect(note){stream.reset();reply='';sources=[];showPhase(note||'Obnavljam vezu…');},
 onFrame(event,current,refs){
+if(event.type==='sources')globalThis.CLEALive?.evidence(body,event.sources);
 if(event.type==='browser')globalThis.CLEALive?.observe(body,event);
 if(event.type==='status')showPhase(webSearch?'Provjeravam izvore…':'Pripremam odgovor…');
 if(event.type==='heartbeat'&&!reply)body.textContent=phase+' ('+Math.floor((Date.now()-started)/1000)+' s)';

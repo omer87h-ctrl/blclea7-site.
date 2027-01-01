@@ -153,7 +153,7 @@ function offer(q,message,input,mode,history=[]){
  a.href=href;
  a.textContent=String(git?item.full_name:item.title).slice(0,135);a.target='_blank';a.rel='noopener noreferrer';
  p.append(a,doc.createTextNode(' · '+String((git?item.description:item.extract)||'').slice(0,340)));out.append(p);
- if(!href.includes('?'))live('read',{url:href,title:a.textContent});
+ if(!href.includes('?'))live('read',{url:href,title:a.textContent,excerpt:p.textContent});
  shown++;
  }
  if(!shown){out.textContent='Nema rezultata. Promijeni pojam ili izvor.';live('unavailable');}
@@ -211,13 +211,14 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
    catch(error){if(error.code!=='Cancelled')caption.textContent+=' · Čitanje nije uspjelo.'}
    finally{speaking=false;listen.textContent='Pročitaj pregled'}
   };
-  head.append(fold,enlarge,listen);inner.append(address,frame,list,note);root.append(head,status,caption,inner);
+  head.append(fold,enlarge,listen);inner.append(address,list,note);root.append(head,status,caption,inner);
   const dialog=node('dialog');
   dialog.className='clea-browser-dialog';dialog.setAttribute('aria-label','Prošireni pregled istraživanja');
   const slot=node('section');slot.className='clea-browser-slot';slot.append(root,dialog);
   body.after(slot);
   let imageURL;
   function showJPEG(data){
+   if(!frame.isConnected)address.after(frame);
    if(imageURL)URL.revokeObjectURL(imageURL);
    if(location.pathname.startsWith('/studio/')){
     const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
@@ -243,7 +244,7 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   };
   dialog.onclose=()=>{slot.prepend(root);enlarge.textContent='Proširi';enlarge.focus({preventScroll:true})};
   root.scrollIntoView({block:'nearest'});
-  return {root,frame,status,address,list,note,showJPEG,seen:new Set(),dialog};
+  return {root,frame,status,address,list,note,showJPEG,expand,seen:new Set(),dialog};
  }
  // Only confirmed public registry observations. Keep at most 12 in the tab.
  function compare(url,event){
@@ -258,16 +259,91 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
   }catch{}
   return text;
  }
+ // Search a real public guide without sending the question, even if the
+ // remote model is down. Never attach source text to conversational memory.
+ const words=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().match(/[a-z0-9]{3,}/g)||[];
+ const guides=new Map();
+ async function guide(path){
+  if(guides.has(path))return guides.get(path);
+  const pending=(async()=>{
+   const r=await fetch(path,{credentials:'same-origin',referrerPolicy:'no-referrer',redirect:'error',cache:'no-cache',signal:AbortSignal.timeout(5500)});
+   if(!r.ok||!r.headers.get('content-type')?.includes('text/html'))throw Error();
+   const raw=await r.text();
+   if(raw.length>800000)throw Error();
+   // Inert template. Copy only text, never nodes, URLs or handlers.
+   const t=node('template');t.innerHTML=raw;
+   const lines=[...t.content.querySelectorAll('h1,h2,h3,p,li')].filter(e=>!e.closest('nav,footer,header,script,style'))
+     .map(e=>({heading:e.tagName.startsWith('H'),text:e.textContent.trim().replace(/\s+/g,' ').slice(0,400)})).filter(e=>e.text.length>4).slice(0,350);
+   if(!lines.length)throw Error();
+   return lines;
+  })();
+  guides.set(path,pending);
+  try{return await pending}finally{guides.delete(path)}
+ }
+ function excerpt(ui,lines,index){
+  const viewport=node('section');viewport.className='clea-reader';viewport.tabIndex=0;
+  viewport.setAttribute('aria-label','Tekst stranice u načinu za čitanje');
+  const start=Math.max(0,index-2);
+  for(const {heading,text} of lines.slice(start,index+4))viewport.append(node(heading?'strong':'p',text));
+  ui.reader?.remove();ui.reader=viewport;ui.address.after(viewport);
+  const target=viewport.children[index-start];
+  target.classList.add('clea-match');
+  requestAnimationFrame(()=>{if(viewport.isConnected)viewport.scrollTo({top:target.offsetTop-5,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})});
+ }
+ async function begin(body,q){
+  if(!q||panels.has(body)||!body.isConnected||document.getElementById('clea-offline-help')?.checked||
+   !/^https?:$/.test(location.protocol)||/\b(?:offline|bez interneta|bez mreže|ne pretražuj)\b/iu.test(q))return;
+  const ui=panel(body);panels.set(body,ui);
+  const {root,status,address}=ui;
+  const path='/dokumentacija.html',url=new URL(path,location.origin).href;
+  root.dataset.phase='guide';status.textContent='Pretražujem javne upute BL CLEA 7 na uređaju…';
+  address.replaceChildren(anchor(url,'clea7.brzoilokalno.com'+path));
+  const tokens=new Set(words(q).filter(w=>!['sto','sta','kako','sam','ako','ili','koji','gdje','ima','mogu','sve','koja','moze','ovo','ono','mene','zasto','ali','dali'].includes(w)));
+  try{
+   const lines=await guide(path);
+   if(!root.isConnected||root.dataset.phase!=='guide')return;
+   let best=-1,score=0;
+   lines.forEach(({text},i)=>{
+    let n=0;for(const w of new Set(words(text)))if(tokens.has(w))n+=w.length;
+    if(n>score){score=n;best=i}
+   });
+   if(best<0){
+    status.textContent='U javnim uputama nema podudaranja.';root.dataset.phase='no-match';
+    ui.expand(false);return;
+   }
+   status.textContent='BL CLEA 7 · prikaz za čitanje';root.dataset.phase='document';
+   excerpt(ui,lines,best);
+  }catch{
+   if(root.dataset.phase==='guide'){root.dataset.phase='offline';status.textContent='Javne upute nisu dostupne.';ui.expand(false)}
+  }
+ }
+ // Observe only new pairs. Reopening a transcript never repeats a lookup.
+ if(globalThis.document&&globalThis.MutationObserver){
+  const watch=new MutationObserver(records=>{
+   for(const r of records)for(const a of r.addedNodes){
+    if(!a.matches?.('article.chat-message.assistant, article.home-message:not(.user)')||a.hasAttribute('data-restored'))continue;
+    const u=a.previousElementSibling;
+    if(!u?.matches('article.user:not([data-restored])')||!a.closest('#home-chat-log,#chat-log'))continue;
+    const body=a.querySelector(':scope>div');
+    if(body)begin(body,u.querySelector(':scope>div')?.textContent);
+   }
+  });
+  watch.observe(document.documentElement,{childList:true,subtree:true});
+ }
  function observe(body,event){
   if(!body?.isConnected||!Object.hasOwn(labels,event.phase))return;
   const url=publicLink(event.url);
   let ui=panels.get(body);
   if(!ui||!ui.root.isConnected){ui=panel(body);panels.set(body,ui)}
+  if(['guide','no-match','offline','document'].includes(ui.root.dataset.phase)){
+   ui.reader?.remove();ui.address.replaceChildren();ui.expand(true);
+  }
   const {frame,status,address,list,note,seen}=ui;
   if(event.phase==='search'){ui.root.querySelector('p[role=status]').textContent='';list.replaceChildren();seen.clear();frame.hidden=true;address.replaceChildren();note.textContent=''}
   status.textContent=labels[event.phase];
   ui.root.dataset.phase=event.phase;
   if(url){
+   if(event.excerpt)excerpt(ui,[{text:event.excerpt.slice(0,600)}],0);
    if(address.firstChild?.href!==url){address.replaceChildren(anchor(url,url));frame.hidden=true}
    if(['view','scroll'].includes(event.phase)&&typeof event.image==='string'&&event.image.length<=63000&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(event.image)){
     frame.alt='Snimak stranice '+new URL(url).hostname+' · položaj '+Number(event.y)+' px';
@@ -285,5 +361,33 @@ globalThis.CLEAResearch=Object.freeze({wants,offer,queryFor});
  globalThis.document?.addEventListener('click',e=>{
   if(e.target.closest?.('#clear-home-chat,#chat-clear'))try{sessionStorage.removeItem(key)}catch{}
  });
- globalThis.CLEALive=Object.freeze({observe});
+ function evidence(body,rows){
+  if(!body?.isConnected||!Array.isArray(rows)||panels.get(body)?.seen.size)return;
+  const visible=rows.filter(x=>publicLink(x?.url)&&typeof x.excerpt==='string'&&x.excerpt.trim()).slice(0,5);
+  if(!visible.length)return;
+  for(const {url,title} of visible)observe(body,{phase:'read',url,title});
+  const ui=panels.get(body);
+  if(!ui)return;
+  ui.address.replaceChildren(anchor(visible[0].url,visible[0].url));
+  ui.status.textContent='Tekst iz izvora · '+visible.length;
+  excerpt(ui,visible.flatMap(x=>[{text:String(x.title||x.url).slice(0,120),heading:true},{text:x.excerpt.slice(0,650)}]),0);
+ }
+ // Only the existing live user request, never cloud or background resubmission.
+ async function request(url,options,reconnect){
+  const res=await fetch(url,options);
+  if(res.status!==429||options.signal?.aborted)return res;
+  const seconds=Number(res.headers.get('Retry-After'));
+  if(!Number.isInteger(seconds)||seconds<1||seconds>60)return res;
+  await res.body?.cancel().catch(()=>{});
+  options.signal.throwIfAborted();
+  reconnect?.('Nastavljam automatski za '+seconds+' s. Možeš zaustaviti zahtjev.');
+  await new Promise((resolve,reject)=>{
+   const stop=()=>{clearTimeout(timer);reject(options.signal.reason)};
+   const timer=setTimeout(()=>{options.signal.removeEventListener('abort',stop);resolve()},seconds*1000+50);
+   options.signal.addEventListener('abort',stop,{once:true});
+  });
+  options.signal.throwIfAborted();
+  return fetch(url,options);
+ }
+ globalThis.CLEALive=Object.freeze({observe,evidence,request});
 })();
