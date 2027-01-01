@@ -554,7 +554,7 @@
     {
       "path": "studio/workbench/app-window.html",
       "bytes": 2044,
-      "sha256": "dfaa03cbe14e38a0183ac2fd111551664d6ddd5c8d93cd69d5b9d8ac64bfcac4"
+      "sha256": "172704613cc57ec265cbfdcf9db3cbcc3604b092fb0d628011ad3ab5fdab7fb1"
     },
     {
       "path": "studio/workbench/app-window.js",
@@ -739,7 +739,7 @@
     {
       "path": "studio/workbench/index.html",
       "bytes": 19757,
-      "sha256": "b50304a125df6272eb4516a3c974f16fe78cfa52bbd1df0f88c5cdb2d0597999"
+      "sha256": "ba5aaff1810ee34d3a8c173306f453d7bbac341c7ab35613b05f7d7f50369ade"
     },
     {
       "path": "studio/workbench/intelligence.js",
@@ -863,8 +863,8 @@
     },
     {
       "path": "studio/workbench/sense-navigation.css",
-      "bytes": 12423,
-      "sha256": "4bb324db8b129eda06111f41c5d589528340eb5862431e4a8c4f9272ea28aedf"
+      "bytes": 12777,
+      "sha256": "bbd98d5380ff51191f29de6f3dcc4aad1828ed7d829029f0fc0cbf2beb48ef96"
     },
     {
       "path": "studio/workbench/sense-navigation.js",
